@@ -984,6 +984,11 @@ button {
   border-radius: 4px;
 }
 
+.snippet-timestamp.is-manual {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
 .snippet-edited {
   font-size: 11px;
   color: var(--text-faint);
@@ -1139,6 +1144,34 @@ button {
   display: flex;
   justify-content: flex-end;
   gap: 6px;
+}
+
+.snippet-edit-date-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--bg-surface-hover);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.snippet-edit-date-input {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.snippet-edit-date-orig {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.snippet-edit-date-orig[hidden],
+.snippet-edit-date-reset[hidden] {
+  display: none;
 }
 
 /* Empty State */

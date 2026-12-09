@@ -365,6 +365,67 @@
     return year + '-' + month + '-' + day;
   }
 
+  function normalizeManualTimestamp(value) {
+    if (value === null || value === undefined || value === '') {
+      return null;
+    }
+    if (typeof value === 'number') {
+      return Number.isFinite(value) ? value : null;
+    }
+    if (typeof value === 'string') {
+      var trimmed = value.trim();
+      if (!trimmed) {
+        return null;
+      }
+      var localMs = parseLocalDateTime(trimmed);
+      if (localMs !== null) {
+        return localMs;
+      }
+      if (/^-?\d+(\.\d+)?$/.test(trimmed)) {
+        var num = Number(trimmed);
+        return Number.isFinite(num) ? num : null;
+      }
+      var parsed = Date.parse(trimmed);
+      return Number.isFinite(parsed) ? parsed : null;
+    }
+    return null;
+  }
+
+  function getSnippetTimestamp(snippet) {
+    if (!snippet || typeof snippet !== 'object') {
+      return NaN;
+    }
+    var manual = normalizeManualTimestamp(snippet.manual);
+    return manual !== null ? manual : Number(snippet.createdAt);
+  }
+
+  function hasManualTimestamp(snippet) {
+    return Boolean(snippet && normalizeManualTimestamp(snippet.manual) !== null);
+  }
+
+  function resolveManualTimestampEdit(snippet, editedDateTimeStr) {
+    var origCreatedAt = Number(snippet && snippet.createdAt);
+    var existingManual = normalizeManualTimestamp(snippet && snippet.manual);
+    var effectiveBefore = existingManual !== null ? existingManual : origCreatedAt;
+
+    if (typeof editedDateTimeStr !== 'string' || !editedDateTimeStr.trim()) {
+      return existingManual;
+    }
+    var parsedMs = parseLocalDateTime(editedDateTimeStr);
+    if (parsedMs === null) {
+      return existingManual;
+    }
+
+    var parsedSec = Math.floor(parsedMs / 1000);
+    if (Number.isFinite(effectiveBefore) && parsedSec === Math.floor(effectiveBefore / 1000)) {
+      return existingManual;
+    }
+    if (Number.isFinite(origCreatedAt) && parsedSec === Math.floor(origCreatedAt / 1000)) {
+      return null;
+    }
+    return parsedMs;
+  }
+
   function groupByFiveMinuteIncrements(snippets, options) {
     var opts = options || {};
     var sortOrder = opts.sortOrder === 'asc' ? 'asc' : 'desc';
@@ -375,15 +436,15 @@
 
     for (var i = 0; i < list.length; i++) {
       var snippet = list[i];
-      var createdAt = Number(snippet.createdAt);
-      if (!Number.isFinite(createdAt)) {
+      var effectiveTs = getSnippetTimestamp(snippet);
+      if (!Number.isFinite(effectiveTs)) {
         continue;
       }
-      var dayKey = getLocalDayKey(createdAt);
+      var dayKey = getLocalDayKey(effectiveTs);
       if (!dayMap[dayKey]) {
         dayMap[dayKey] = {
           dayKey: dayKey,
-          dayStartMs: getLocalDayStart(createdAt),
+          dayStartMs: getLocalDayStart(effectiveTs),
           snippets: []
         };
       }
@@ -406,7 +467,7 @@
 
       for (var s = 0; s < day.snippets.length; s++) {
         var item = day.snippets[s];
-        var bucketStart = getFiveMinBucketStart(item.createdAt);
+        var bucketStart = getFiveMinBucketStart(getSnippetTimestamp(item));
         if (bucketStart < minBucket) minBucket = bucketStart;
         if (bucketStart > maxBucket) maxBucket = bucketStart;
         if (!bucketMap[bucketStart]) {
@@ -419,8 +480,8 @@
       for (var b = 0; b < bucketStarts.length; b++) {
         bucketMap[bucketStarts[b]].sort(function (a, c) {
           return sortOrder === 'asc'
-            ? a.createdAt - c.createdAt
-            : c.createdAt - a.createdAt;
+            ? getSnippetTimestamp(a) - getSnippetTimestamp(c)
+            : getSnippetTimestamp(c) - getSnippetTimestamp(a);
         });
       }
 
@@ -523,15 +584,16 @@
 
   function parseLocalDateTime(dtStr) {
     if (typeof dtStr !== 'string') return null;
-    var match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(dtStr.trim());
+    var match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(dtStr.trim());
     if (!match) return null;
     var year = parseInt(match[1], 10);
     var monthIndex = parseInt(match[2], 10) - 1;
     var day = parseInt(match[3], 10);
     var hour = parseInt(match[4], 10);
     var minute = parseInt(match[5], 10);
-    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
-    var d = new Date(year, monthIndex, day, hour, minute, 0, 0);
+    var second = match[6] !== undefined ? parseInt(match[6], 10) : 0;
+    if (hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59) return null;
+    var d = new Date(year, monthIndex, day, hour, minute, second, 0);
     if (
       d.getFullYear() !== year ||
       d.getMonth() !== monthIndex ||
@@ -542,15 +604,18 @@
     return d.getTime();
   }
 
-  function formatLocalDateTimeInput(ms) {
+  function formatLocalDateTimeInput(ms, includeSeconds) {
     var d = new Date(ms);
-    return (
+    var base =
       formatLocalDateKey(d) +
       'T' +
       String(d.getHours()).padStart(2, '0') +
       ':' +
-      String(d.getMinutes()).padStart(2, '0')
-    );
+      String(d.getMinutes()).padStart(2, '0');
+    if (includeSeconds) {
+      return base + ':' + String(d.getSeconds()).padStart(2, '0');
+    }
+    return base;
   }
 
   function addCalendarInterval(year, monthIndex, day, frequency, interval) {
@@ -931,7 +996,7 @@
       var rankA = priorityRank[ta.priority] !== undefined ? priorityRank[ta.priority] : 2;
       var rankB = priorityRank[tb.priority] !== undefined ? priorityRank[tb.priority] : 2;
       if (rankA !== rankB) return rankA - rankB;
-      return b.createdAt - a.createdAt;
+      return getSnippetTimestamp(b) - getSnippetTimestamp(a);
     }
 
     ['overdue', 'today', 'tomorrow', 'upcoming', 'unscheduled'].forEach(function (k) {
@@ -939,8 +1004,8 @@
     });
 
     buckets.completed.sort(function (a, b) {
-      var ca = (a.task && a.task.completedAt) || a.updatedAt || a.createdAt;
-      var cb = (b.task && b.task.completedAt) || b.updatedAt || b.createdAt;
+      var ca = (a.task && a.task.completedAt) || a.updatedAt || getSnippetTimestamp(a);
+      var cb = (b.task && b.task.completedAt) || b.updatedAt || getSnippetTimestamp(b);
       return cb - ca;
     });
 
@@ -1475,6 +1540,7 @@
       snippets.push({
         id: generateId(),
         createdAt: tTs,
+        manual: null,
         updatedAt: tTs,
         headerRaw: tEntry.headerRaw,
         title: tMeta.title,
@@ -1504,6 +1570,7 @@
       snippets.push({
         id: generateId(),
         createdAt: pTs,
+        manual: null,
         updatedAt: pTs,
         headerRaw: pEntry.headerRaw,
         title: pMeta.title,
@@ -1531,6 +1598,10 @@
     getFiveMinBucketStart: getFiveMinBucketStart,
     getLocalDayStart: getLocalDayStart,
     getLocalDayKey: getLocalDayKey,
+    normalizeManualTimestamp: normalizeManualTimestamp,
+    getSnippetTimestamp: getSnippetTimestamp,
+    hasManualTimestamp: hasManualTimestamp,
+    resolveManualTimestampEdit: resolveManualTimestampEdit,
     groupByFiveMinuteIncrements: groupByFiveMinuteIncrements,
     parseLocalDateKey: parseLocalDateKey,
     formatLocalDateKey: formatLocalDateKey,
@@ -1609,6 +1680,7 @@
     return {
       id: s.id ? String(s.id) : generateId(),
       createdAt: Number(s.createdAt),
+      manual: normalizeManualTimestamp(s.manual),
       updatedAt: Number.isFinite(Number(s.updatedAt)) ? Number(s.updatedAt) : Number(s.createdAt),
       headerRaw: headerRaw,
       title: headerRaw.trim().length > 0 ? meta.title : typeof s.title === 'string' ? s.title : '',
@@ -2751,6 +2823,7 @@
     var snippet = {
       id: generateId(),
       createdAt: now,
+      manual: null,
       updatedAt: now,
       headerRaw: headerRaw,
       title: meta.title,
@@ -2903,11 +2976,12 @@
     });
   }
 
-  function saveEditedSnippet(id, newHeaderRaw, newBody, taskOutcome) {
+  function saveEditedSnippet(id, newHeaderRaw, newBody, taskOutcome, editedDateTimeStr) {
     var cleanBody = newBody.replace(/\s+$/, '');
     if (!cleanBody.trim()) {
       return;
     }
+    var hasEditedDate = arguments.length >= 5;
     var trimmedHeader = newHeaderRaw.trim();
     var meta = extractSnippetMeta(trimmedHeader, cleanBody, getKnownTagPaths());
     for (var i = 0; i < state.snippets.length; i++) {
@@ -2918,6 +2992,12 @@
         state.snippets[i].inlineTags = meta.inlineTags;
         state.snippets[i].tags = meta.tags;
         state.snippets[i].body = cleanBody;
+        if (hasEditedDate) {
+          state.snippets[i].manual = resolveManualTimestampEdit(
+            state.snippets[i],
+            editedDateTimeStr
+          );
+        }
         if (taskOutcome) {
           state.snippets[i].isTask = Boolean(taskOutcome.isTask && taskOutcome.task);
           state.snippets[i].task = taskOutcome.isTask ? taskOutcome.task : null;
@@ -3024,6 +3104,7 @@
           var normalized = normalizeSnippetRecord({
             id: item.id && !existingIds[item.id] ? String(item.id) : generateId(),
             createdAt: createdAt,
+            manual: item.manual,
             updatedAt: updatedAt,
             headerRaw: typeof item.headerRaw === 'string' ? item.headerRaw : '',
             title: item.title,
@@ -3485,6 +3566,50 @@
       var form = document.createElement('form');
       form.className = 'snippet-edit-form';
 
+      var dateRow = document.createElement('div');
+      dateRow.className = 'snippet-edit-date-row';
+
+      var dateLabel = document.createElement('label');
+      dateLabel.className = 'task-field-label';
+      dateLabel.setAttribute('for', 'snippet-edit-created-' + snippet.id);
+      dateLabel.textContent = 'Created';
+
+      var dateInput = document.createElement('input');
+      dateInput.type = 'datetime-local';
+      dateInput.step = '1';
+      dateInput.id = 'snippet-edit-created-' + snippet.id;
+      dateInput.className = 'task-input snippet-edit-date-input';
+      dateInput.setAttribute('aria-label', 'Snippet creation date and time');
+      dateInput.value = formatLocalDateTimeInput(getSnippetTimestamp(snippet), true);
+
+      var origInfo = document.createElement('span');
+      origInfo.className = 'snippet-edit-date-orig';
+      origInfo.textContent = 'Original: ' + new Date(snippet.createdAt).toLocaleString();
+
+      var resetDateBtn = document.createElement('button');
+      resetDateBtn.type = 'button';
+      resetDateBtn.className = 'quick-pill snippet-edit-date-reset';
+      resetDateBtn.textContent = 'Reset to original';
+
+      function syncDateEditMeta() {
+        var isOverridden = resolveManualTimestampEdit(snippet, dateInput.value) !== null;
+        origInfo.hidden = !isOverridden;
+        resetDateBtn.hidden = !isOverridden;
+      }
+
+      resetDateBtn.addEventListener('click', function () {
+        dateInput.value = formatLocalDateTimeInput(snippet.createdAt, true);
+        syncDateEditMeta();
+      });
+      dateInput.addEventListener('input', syncDateEditMeta);
+      dateInput.addEventListener('change', syncDateEditMeta);
+      syncDateEditMeta();
+
+      dateRow.appendChild(dateLabel);
+      dateRow.appendChild(dateInput);
+      dateRow.appendChild(origInfo);
+      dateRow.appendChild(resetDateBtn);
+
       var headerInput = document.createElement('input');
       headerInput.type = 'text';
       headerInput.className = 'snippet-edit-header';
@@ -3516,6 +3641,7 @@
 
       actionsRow.appendChild(cancelBtn);
       actionsRow.appendChild(saveBtn);
+      form.appendChild(dateRow);
       form.appendChild(headerInput);
       form.appendChild(bodyInput);
       form.appendChild(taskEditor.element);
@@ -3523,13 +3649,34 @@
 
       form.addEventListener('submit', function (e) {
         e.preventDefault();
-        saveEditedSnippet(snippet.id, headerInput.value, bodyInput.value, taskEditor.getResult());
+        saveEditedSnippet(
+          snippet.id,
+          headerInput.value,
+          bodyInput.value,
+          taskEditor.getResult(),
+          dateInput.value
+        );
       });
+
+      function handleEditEscape(e) {
+        if (e.key === 'Escape') {
+          state.editingId = null;
+          renderSnippets();
+        }
+      }
+      dateInput.addEventListener('keydown', handleEditEscape);
+      headerInput.addEventListener('keydown', handleEditEscape);
 
       bodyInput.addEventListener('keydown', function (e) {
         if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
           e.preventDefault();
-          saveEditedSnippet(snippet.id, headerInput.value, bodyInput.value, taskEditor.getResult());
+          saveEditedSnippet(
+            snippet.id,
+            headerInput.value,
+            bodyInput.value,
+            taskEditor.getResult(),
+            dateInput.value
+          );
         } else if (e.key === 'Escape') {
           state.editingId = null;
           renderSnippets();
@@ -3565,10 +3712,17 @@
       metaLeft.appendChild(checkBtn);
     }
 
+    var displayTs = getSnippetTimestamp(snippet);
+    var isManualTs = hasManualTimestamp(snippet);
     var timeBadge = document.createElement('span');
-    timeBadge.className = 'snippet-timestamp';
-    timeBadge.textContent = formatTime(snippet.createdAt, true);
-    timeBadge.title = new Date(snippet.createdAt).toLocaleString();
+    timeBadge.className = 'snippet-timestamp' + (isManualTs ? ' is-manual' : '');
+    timeBadge.textContent = formatTime(displayTs, true);
+    timeBadge.title = isManualTs
+      ? new Date(displayTs).toLocaleString() +
+        ' (manual · originally created ' +
+        new Date(snippet.createdAt).toLocaleString() +
+        ')'
+      : new Date(displayTs).toLocaleString();
     metaLeft.appendChild(timeBadge);
 
     if (snippet.title) {
