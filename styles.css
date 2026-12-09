@@ -17,6 +17,8 @@
   --danger: #c92a2a;
   --danger-soft: #fff5f5;
   --success: #2b8a3e;
+  --wont-do: #78716c;
+  --wont-do-soft: rgba(120, 113, 108, 0.14);
   --shadow-sm: 0 1px 2px rgba(28, 25, 23, 0.05);
   --shadow-md: 0 4px 16px rgba(28, 25, 23, 0.06), 0 1px 3px rgba(28, 25, 23, 0.04);
   --shadow-lg: 0 10px 30px rgba(28, 25, 23, 0.12);
@@ -46,6 +48,8 @@
   --danger: #ff6b6b;
   --danger-soft: rgba(255, 107, 107, 0.14);
   --success: #51cf66;
+  --wont-do: #78716c;
+  --wont-do-soft: rgba(168, 162, 158, 0.16);
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
   --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.35), 0 1px 3px rgba(0, 0, 0, 0.2);
   --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.5);
@@ -1759,6 +1763,13 @@ button {
 }
 
 /* Task Card Elements */
+.task-status-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
 .task-checkbox {
   width: 19px;
   height: 19px;
@@ -1785,12 +1796,56 @@ button {
   color: #ffffff;
 }
 
-.snippet-card.is-task-completed {
+.task-checkbox.is-cancelled {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #ffffff;
+}
+
+.task-checkbox.is-wont-do {
+  background: var(--wont-do);
+  border-color: var(--wont-do);
+  color: #ffffff;
+}
+
+.task-status-menu-btn {
+  width: 14px;
+  height: 19px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-faint);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.task-status-menu-btn:hover,
+.task-status-menu-btn:focus-visible,
+.task-status-menu-btn[aria-expanded="true"] {
+  background: var(--bg-muted);
+  border-color: var(--border);
+  color: var(--text-primary);
+  outline: none;
+}
+
+.snippet-card.is-task-closed,
+.snippet-card.is-task-completed,
+.snippet-card.is-task-cancelled,
+.snippet-card.is-task-wont-do {
   opacity: 0.72;
 }
 
+.snippet-card.is-task-closed .snippet-title,
+.snippet-card.is-task-closed .snippet-body,
 .snippet-card.is-task-completed .snippet-title,
-.snippet-card.is-task-completed .snippet-body {
+.snippet-card.is-task-completed .snippet-body,
+.snippet-card.is-task-cancelled .snippet-title,
+.snippet-card.is-task-cancelled .snippet-body,
+.snippet-card.is-task-wont-do .snippet-title,
+.snippet-card.is-task-wont-do .snippet-body {
   text-decoration: line-through;
   color: var(--text-muted);
 }
@@ -1895,6 +1950,22 @@ button.task-badge.is-active-filter {
 
 .task-badge.is-history {
   background: var(--bg-muted);
+  color: var(--text-muted);
+}
+
+.task-badge.is-status-cancelled {
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.task-badge.is-status-wont-do {
+  background: var(--wont-do-soft);
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+[data-theme="dark"] .task-badge.is-status-wont-do {
   color: var(--text-muted);
 }
 
@@ -2168,4 +2239,97 @@ button.task-badge.is-active-filter {
   height: 5px;
   border-radius: 50%;
   background: var(--accent);
+}
+
+/* Task Status Popover */
+.task-status-popover {
+  position: fixed;
+  z-index: 55;
+  min-width: 164px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.task-status-popover[hidden] {
+  display: none;
+}
+
+.task-status-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.task-status-option:hover,
+.task-status-option:focus-visible {
+  background: var(--bg-muted);
+  outline: none;
+}
+
+.task-status-option.is-current {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.task-status-option-icon {
+  width: 17px;
+  height: 17px;
+  border-radius: 4px;
+  border: 1.6px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.task-status-option-icon.is-open {
+  border-color: var(--border-strong);
+  background: var(--bg-surface);
+  color: transparent;
+}
+
+.task-status-option-icon.is-completed {
+  background: var(--success);
+  border-color: var(--success);
+  color: #ffffff;
+}
+
+.task-status-option-icon.is-cancelled {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #ffffff;
+}
+
+.task-status-option-icon.is-wont-do {
+  background: var(--wont-do);
+  border-color: var(--wont-do);
+  color: #ffffff;
+}
+
+.task-status-option-label {
+  flex: 1;
+}
+
+.task-status-option-check {
+  font-size: 11.5px;
+  color: var(--accent-text);
 }

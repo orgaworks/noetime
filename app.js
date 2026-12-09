@@ -775,14 +775,33 @@
     return null;
   }
 
+  function normalizeTaskStatus(rawStatus) {
+    if (typeof rawStatus !== 'string') {
+      return 'open';
+    }
+    var val = rawStatus.trim().toLowerCase();
+    if (val === 'completed') return 'completed';
+    if (val === 'cancelled' || val === 'canceled') return 'cancelled';
+    if (val === 'wont_do' || val === 'wont-do' || val === 'wontdo') return 'wont_do';
+    return 'open';
+  }
+
+  function isTaskClosedStatus(status) {
+    return status === 'completed' || status === 'cancelled' || status === 'wont_do';
+  }
+
   function normalizeTask(rawTask) {
     if (!rawTask || typeof rawTask !== 'object') {
       return null;
     }
-    var status = rawTask.status === 'completed' ? 'completed' : 'open';
+    var status = normalizeTaskStatus(rawTask.status);
     var completedAt =
       status === 'completed' && Number.isFinite(Number(rawTask.completedAt))
         ? Number(rawTask.completedAt)
+        : null;
+    var closedAt =
+      (status === 'cancelled' || status === 'wont_do') && Number.isFinite(Number(rawTask.closedAt))
+        ? Number(rawTask.closedAt)
         : null;
     var priority =
       rawTask.priority === 'high' ||
@@ -845,6 +864,7 @@
     return {
       status: status,
       completedAt: completedAt,
+      closedAt: closedAt,
       priority: priority,
       dueDate: dueDate,
       dueTime: dueTime,
@@ -959,6 +979,7 @@
     return {
       status: 'open',
       completedAt: null,
+      closedAt: null,
       priority: normalized.priority,
       dueDate: nextDueDate,
       dueTime: normalized.dueTime,
@@ -975,49 +996,87 @@
     };
   }
 
+  function setTaskStatusState(task, targetStatus, timestampMs) {
+    var normalized = normalizeTask(task);
+    if (!normalized) {
+      return { changed: false, wasRecurring: false, nextTask: null };
+    }
+    var target = normalizeTaskStatus(targetStatus);
+    var ts = Number.isFinite(timestampMs) ? timestampMs : Date.now();
+
+    if (target === normalized.status) {
+      return { changed: false, wasRecurring: false, nextTask: normalized };
+    }
+
+    if (target === 'open') {
+      return {
+        changed: true,
+        wasRecurring: false,
+        nextTask: Object.assign({}, normalized, {
+          status: 'open',
+          completedAt: null,
+          closedAt: null
+        })
+      };
+    }
+
+    if (target === 'completed') {
+      var history = normalized.completionHistory.slice();
+      history.push(ts);
+
+      if (normalized.recurrence) {
+        var nextRecurring = computeNextRecurrence(normalized, ts);
+        nextRecurring.completionHistory = history;
+        return {
+          changed: true,
+          wasRecurring: true,
+          nextTask: nextRecurring
+        };
+      }
+
+      return {
+        changed: true,
+        wasRecurring: false,
+        nextTask: Object.assign({}, normalized, {
+          status: 'completed',
+          completedAt: ts,
+          closedAt: null,
+          reminderDismissedAt: ts,
+          completionHistory: history
+        })
+      };
+    }
+
+    return {
+      changed: true,
+      wasRecurring: false,
+      nextTask: Object.assign({}, normalized, {
+        status: target,
+        completedAt: null,
+        closedAt: ts,
+        reminderDismissedAt: ts
+      })
+    };
+  }
+
   function completeTaskState(task, completedAtMs) {
     var normalized = normalizeTask(task);
     if (!normalized) {
       return { wasRecurring: false, nextTask: null };
     }
-    var ts = Number.isFinite(completedAtMs) ? completedAtMs : Date.now();
-
-    if (normalized.status === 'completed') {
-      return {
-        wasRecurring: false,
-        nextTask: Object.assign({}, normalized, {
-          status: 'open',
-          completedAt: null
-        })
-      };
-    }
-
-    var history = normalized.completionHistory.slice();
-    history.push(ts);
-
-    if (normalized.recurrence) {
-      var nextRecurring = computeNextRecurrence(normalized, ts);
-      nextRecurring.completionHistory = history;
-      return {
-        wasRecurring: true,
-        nextTask: nextRecurring
-      };
-    }
-
+    var target = normalized.status === 'open' ? 'completed' : 'open';
+    var res = setTaskStatusState(normalized, target, completedAtMs);
     return {
-      wasRecurring: false,
-      nextTask: Object.assign({}, normalized, {
-        status: 'completed',
-        completedAt: ts,
-        reminderDismissedAt: ts,
-        completionHistory: history
-      })
+      wasRecurring: res.wasRecurring,
+      nextTask: res.nextTask
     };
   }
 
   function getTaskDueBucket(task, nowMs) {
     if (!task) return 'unscheduled';
     if (task.status === 'completed') return 'completed';
+    if (task.status === 'cancelled') return 'cancelled';
+    if (task.status === 'wont_do') return 'wont_do';
     if (!task.dueDate) return 'unscheduled';
 
     var parts = parseLocalDateKey(task.dueDate);
@@ -1091,7 +1150,9 @@
       tomorrow: [],
       upcoming: [],
       unscheduled: [],
-      completed: []
+      completed: [],
+      cancelled: [],
+      wont_do: []
     };
 
     for (var i = 0; i < list.length; i++) {
@@ -1122,11 +1183,21 @@
       buckets[k].sort(sortOpen);
     });
 
-    buckets.completed.sort(function (a, b) {
-      var ca = (a.task && a.task.completedAt) || a.updatedAt || getSnippetTimestamp(a);
-      var cb = (b.task && b.task.completedAt) || b.updatedAt || getSnippetTimestamp(b);
+    function sortClosed(a, b) {
+      var ca =
+        (a.task && (a.task.closedAt || a.task.completedAt)) ||
+        a.updatedAt ||
+        getSnippetTimestamp(a);
+      var cb =
+        (b.task && (b.task.closedAt || b.task.completedAt)) ||
+        b.updatedAt ||
+        getSnippetTimestamp(b);
       return cb - ca;
-    });
+    }
+
+    buckets.completed.sort(sortClosed);
+    buckets.cancelled.sort(sortClosed);
+    buckets.wont_do.sort(sortClosed);
 
     var defs = [
       { key: 'overdue', label: 'Overdue' },
@@ -1134,7 +1205,9 @@
       { key: 'tomorrow', label: 'Tomorrow' },
       { key: 'upcoming', label: 'Upcoming' },
       { key: 'unscheduled', label: 'No Due Date' },
-      { key: 'completed', label: 'Completed' }
+      { key: 'completed', label: 'Completed' },
+      { key: 'cancelled', label: 'Cancelled' },
+      { key: 'wont_do', label: "Won't Do" }
     ];
 
     var sections = [];
@@ -1734,9 +1807,12 @@
     addCalendarInterval: addCalendarInterval,
     getTaskDueTimestamp: getTaskDueTimestamp,
     computeReminderTimestamp: computeReminderTimestamp,
+    normalizeTaskStatus: normalizeTaskStatus,
+    isTaskClosedStatus: isTaskClosedStatus,
     normalizeTask: normalizeTask,
     snippetMatchesPriority: snippetMatchesPriority,
     computeNextRecurrence: computeNextRecurrence,
+    setTaskStatusState: setTaskStatusState,
     completeTaskState: completeTaskState,
     getTaskDueBucket: getTaskDueBucket,
     formatRecurrenceSummary: formatRecurrenceSummary,
@@ -1897,7 +1973,7 @@
     snippets: loadSnippets(),
     prefs: loadPrefs(),
     filter: {
-      type: 'all', // 'all' | 'untagged' | 'tag' | 'tasks-all' | 'tasks-today' | 'tasks-upcoming' | 'tasks-completed'
+      type: 'all', // 'all' | 'untagged' | 'tag' | 'tasks-all' | 'tasks-today' | 'tasks-upcoming' | 'tasks-completed' | 'tasks-cancelled' | 'tasks-wont-do'
       tagKey: null,
       tagDisplay: null
     },
@@ -1915,6 +1991,11 @@
       anchorEl: null,
       viewYear: null,
       viewMonth: null
+    },
+    statusMenu: {
+      isOpen: false,
+      snippetId: null,
+      anchorEl: null
     },
     autocomplete: {
       items: [],
@@ -1951,12 +2032,16 @@
     navTasksToday: document.getElementById('nav-tasks-today'),
     navTasksUpcoming: document.getElementById('nav-tasks-upcoming'),
     navTasksCompleted: document.getElementById('nav-tasks-completed'),
+    navTasksCancelled: document.getElementById('nav-tasks-cancelled'),
+    navTasksWontDo: document.getElementById('nav-tasks-wont-do'),
     countAll: document.getElementById('count-all'),
     countUntagged: document.getElementById('count-untagged'),
     countTasksAll: document.getElementById('count-tasks-all'),
     countTasksToday: document.getElementById('count-tasks-today'),
     countTasksUpcoming: document.getElementById('count-tasks-upcoming'),
     countTasksCompleted: document.getElementById('count-tasks-completed'),
+    countTasksCancelled: document.getElementById('count-tasks-cancelled'),
+    countTasksWontDo: document.getElementById('count-tasks-wont-do'),
     tagTree: document.getElementById('tag-tree'),
     btnExport: document.getElementById('btn-export'),
     btnImport: document.getElementById('btn-import'),
@@ -2014,7 +2099,8 @@
     btnSave: document.getElementById('btn-save'),
     snippetsContainer: document.getElementById('snippets-container'),
     toastContainer: document.getElementById('toast-container'),
-    dateCalendarPopover: document.getElementById('date-calendar-popover')
+    dateCalendarPopover: document.getElementById('date-calendar-popover'),
+    taskStatusPopover: document.getElementById('task-status-popover')
   };
 
   // =========================================================================
@@ -2259,6 +2345,10 @@
         if (upBucket !== 'tomorrow' && upBucket !== 'upcoming') return false;
       } else if (state.filter.type === 'tasks-completed') {
         if (!snippet.isTask || !snippet.task || snippet.task.status !== 'completed') return false;
+      } else if (state.filter.type === 'tasks-cancelled') {
+        if (!snippet.isTask || !snippet.task || snippet.task.status !== 'cancelled') return false;
+      } else if (state.filter.type === 'tasks-wont-do') {
+        if (!snippet.isTask || !snippet.task || snippet.task.status !== 'wont_do') return false;
       }
 
       if (!snippetMatchesPriority(snippet, state.priorityFilter)) {
@@ -2724,6 +2814,9 @@
 
   function applyTaskValuesToControls(els, task) {
     var t = task ? normalizeTask(task) : null;
+    if (els.status) {
+      els.status.value = t ? t.status : 'open';
+    }
     els.dueDate.value = t && t.dueDate ? t.dueDate : '';
     els.dueTime.value = t && t.dueTime ? t.dueTime : '';
     els.priority.value = t && t.priority ? t.priority : 'normal';
@@ -2836,9 +2929,29 @@
         ? prev.reminderDismissedAt
         : null;
 
+    var prevStatus = normalizeTaskStatus(prev.status);
+    var nextStatus = els.status ? normalizeTaskStatus(els.status.value) : prevStatus;
+    var now = Date.now();
+    var completedAt =
+      nextStatus === 'completed'
+        ? Number.isFinite(Number(prev.completedAt))
+          ? Number(prev.completedAt)
+          : now
+        : null;
+    var closedAt =
+      nextStatus === 'cancelled' || nextStatus === 'wont_do'
+        ? Number.isFinite(Number(prev.closedAt))
+          ? Number(prev.closedAt)
+          : now
+        : null;
+    if (prevStatus === 'open' && isTaskClosedStatus(nextStatus) && !reminderDismissedAt) {
+      reminderDismissedAt = now;
+    }
+
     return normalizeTask({
-      status: prev.status === 'completed' ? 'completed' : 'open',
-      completedAt: prev.status === 'completed' ? prev.completedAt : null,
+      status: nextStatus,
+      completedAt: completedAt,
+      closedAt: closedAt,
       priority: priority,
       dueDate: dueDate,
       dueTime: dueTime,
@@ -2955,9 +3068,31 @@
     prioField.appendChild(prioLbl);
     prioField.appendChild(priority);
 
+    var statusField = document.createElement('div');
+    statusField.className = 'task-field';
+    var statusLbl = document.createElement('span');
+    statusLbl.className = 'task-field-label';
+    statusLbl.textContent = 'Status';
+    var statusSelect = document.createElement('select');
+    statusSelect.className = 'task-input';
+    [
+      ['open', 'Open'],
+      ['completed', 'Completed'],
+      ['cancelled', 'Cancelled'],
+      ['wont_do', "Won't do"]
+    ].forEach(function (opt) {
+      var o = document.createElement('option');
+      o.value = opt[0];
+      o.textContent = opt[1];
+      statusSelect.appendChild(o);
+    });
+    statusField.appendChild(statusLbl);
+    statusField.appendChild(statusSelect);
+
     row1.appendChild(dueField);
     row1.appendChild(quickWrap);
     row1.appendChild(prioField);
+    row1.appendChild(statusField);
 
     var row2 = document.createElement('div');
     row2.className = 'task-panel-row';
@@ -3058,6 +3193,7 @@
       quickNextweek: quickNextweek,
       quickClear: quickClear,
       priority: priority,
+      status: statusSelect,
       reminderPreset: reminderPreset,
       reminderCustom: reminderCustom,
       recurFreq: recurFreq,
@@ -3172,7 +3308,7 @@
     }
   }
 
-  function toggleTaskCompletion(id) {
+  function setTaskStatus(id, targetStatus) {
     var target = null;
     for (var i = 0; i < state.snippets.length; i++) {
       if (state.snippets[i].id === id) {
@@ -3184,7 +3320,9 @@
 
     var prevTask = JSON.parse(JSON.stringify(target.task));
     var now = Date.now();
-    var outcome = completeTaskState(target.task, now);
+    var outcome = setTaskStatusState(target.task, targetStatus, now);
+    if (!outcome.changed) return;
+
     target.task = outcome.nextTask;
     target.updatedAt = now;
     target.isDemo = false;
@@ -3192,30 +3330,44 @@
     persistSnippets();
     renderAll();
 
+    var undoOpts = {
+      actionLabel: 'Undo',
+      onAction: function () {
+        target.task = prevTask;
+        persistSnippets();
+        renderAll();
+      }
+    };
+
     if (outcome.wasRecurring) {
       var nextLabel = formatShortDueDate(outcome.nextTask.dueDate, outcome.nextTask.dueTime, now);
       var basisLabel =
         outcome.nextTask.recurrence && outcome.nextTask.recurrence.mode === 'completed_date'
           ? 'by completed date'
           : 'by due date';
-      showToast('Completed! Next due ' + nextLabel + ' (' + basisLabel + ')', {
-        actionLabel: 'Undo',
-        onAction: function () {
-          target.task = prevTask;
-          persistSnippets();
-          renderAll();
-        }
-      });
+      showToast('Completed! Next due ' + nextLabel + ' (' + basisLabel + ')', undoOpts);
     } else if (outcome.nextTask.status === 'completed') {
-      showToast('Task completed', {
-        actionLabel: 'Undo',
-        onAction: function () {
-          target.task = prevTask;
-          persistSnippets();
-          renderAll();
-        }
-      });
+      showToast('Task completed', undoOpts);
+    } else if (outcome.nextTask.status === 'cancelled') {
+      showToast('Task cancelled', undoOpts);
+    } else if (outcome.nextTask.status === 'wont_do') {
+      showToast("Task marked as won't do", undoOpts);
+    } else {
+      showToast('Task reopened', undoOpts);
     }
+  }
+
+  function toggleTaskCompletion(id) {
+    var target = null;
+    for (var i = 0; i < state.snippets.length; i++) {
+      if (state.snippets[i].id === id) {
+        target = state.snippets[i];
+        break;
+      }
+    }
+    if (!target || !target.isTask || !target.task) return;
+    var nextStatus = normalizeTaskStatus(target.task.status) === 'open' ? 'completed' : 'open';
+    setTaskStatus(id, nextStatus);
   }
 
   function convertSnippetTaskMode(id) {
@@ -3323,7 +3475,16 @@
     var header = formatHeaderFromSnippet(snippet);
     var prefix = '';
     if (snippet.isTask && snippet.task) {
-      prefix = snippet.task.status === 'completed' ? '[x] ' : '[ ] ';
+      var taskStatus = normalizeTaskStatus(snippet.task.status);
+      if (taskStatus === 'completed') {
+        prefix = '[x] ';
+      } else if (taskStatus === 'cancelled') {
+        prefix = '[×] ';
+      } else if (taskStatus === 'wont_do') {
+        prefix = '[-] ';
+      } else {
+        prefix = '[ ] ';
+      }
     }
     var text = (header ? prefix + header + '\n' : prefix) + snippet.body;
     if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
@@ -3559,6 +3720,8 @@
     var tasksOverdueCount = 0;
     var tasksUpcomingCount = 0;
     var tasksCompletedCount = 0;
+    var tasksCancelledCount = 0;
+    var tasksWontDoCount = 0;
 
     state.snippets.forEach(function (s) {
       if (!s.isTask || !s.task) return;
@@ -3573,6 +3736,10 @@
         tasksUpcomingCount++;
       } else if (bucket === 'completed') {
         tasksCompletedCount++;
+      } else if (bucket === 'cancelled') {
+        tasksCancelledCount++;
+      } else if (bucket === 'wont_do') {
+        tasksWontDoCount++;
       }
     });
 
@@ -3583,6 +3750,8 @@
     dom.countTasksToday.classList.toggle('is-alert', tasksOverdueCount > 0);
     dom.countTasksUpcoming.textContent = String(tasksUpcomingCount);
     dom.countTasksCompleted.textContent = String(tasksCompletedCount);
+    dom.countTasksCancelled.textContent = String(tasksCancelledCount);
+    dom.countTasksWontDo.textContent = String(tasksWontDoCount);
 
     dom.navAll.classList.toggle('is-active', state.filter.type === 'all');
     dom.navUntagged.classList.toggle('is-active', state.filter.type === 'untagged');
@@ -3590,6 +3759,8 @@
     dom.navTasksToday.classList.toggle('is-active', state.filter.type === 'tasks-today');
     dom.navTasksUpcoming.classList.toggle('is-active', state.filter.type === 'tasks-upcoming');
     dom.navTasksCompleted.classList.toggle('is-active', state.filter.type === 'tasks-completed');
+    dom.navTasksCancelled.classList.toggle('is-active', state.filter.type === 'tasks-cancelled');
+    dom.navTasksWontDo.classList.toggle('is-active', state.filter.type === 'tasks-wont-do');
 
     var hasDemo = state.snippets.some(function (s) {
       return Boolean(s.isDemo);
@@ -3833,6 +4004,10 @@
       scopeText = 'Upcoming Tasks';
     } else if (state.filter.type === 'tasks-completed') {
       scopeText = 'Completed Tasks';
+    } else if (state.filter.type === 'tasks-cancelled') {
+      scopeText = 'Cancelled Tasks';
+    } else if (state.filter.type === 'tasks-wont-do') {
+      scopeText = "Won't Do Tasks";
     } else {
       scopeText = 'All Snippets';
     }
@@ -3875,13 +4050,197 @@
     dom.btnClockFormat.textContent = state.prefs.clockFormat;
   }
 
+  function createTaskStatusIconSvg(status) {
+    var svgNs = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(svgNs, 'svg');
+    svg.setAttribute('width', '12');
+    svg.setAttribute('height', '12');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '3');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+
+    if (status === 'cancelled') {
+      var x1 = document.createElementNS(svgNs, 'line');
+      x1.setAttribute('x1', '6');
+      x1.setAttribute('y1', '6');
+      x1.setAttribute('x2', '18');
+      x1.setAttribute('y2', '18');
+      var x2 = document.createElementNS(svgNs, 'line');
+      x2.setAttribute('x1', '18');
+      x2.setAttribute('y1', '6');
+      x2.setAttribute('x2', '6');
+      x2.setAttribute('y2', '18');
+      svg.appendChild(x1);
+      svg.appendChild(x2);
+    } else if (status === 'wont_do') {
+      var dash = document.createElementNS(svgNs, 'line');
+      dash.setAttribute('x1', '5');
+      dash.setAttribute('y1', '12');
+      dash.setAttribute('x2', '19');
+      dash.setAttribute('y2', '12');
+      svg.appendChild(dash);
+    } else {
+      var check = document.createElementNS(svgNs, 'polyline');
+      check.setAttribute('points', '20 6 9 17 4 12');
+      svg.appendChild(check);
+    }
+
+    return svg;
+  }
+
+  function closeStatusPopover() {
+    if (state.statusMenu.anchorEl) {
+      state.statusMenu.anchorEl.setAttribute('aria-expanded', 'false');
+    }
+    state.statusMenu = {
+      isOpen: false,
+      snippetId: null,
+      anchorEl: null
+    };
+    dom.taskStatusPopover.hidden = true;
+    dom.taskStatusPopover.textContent = '';
+  }
+
+  function positionStatusPopover() {
+    if (
+      !state.statusMenu.isOpen ||
+      !state.statusMenu.anchorEl ||
+      !document.body.contains(state.statusMenu.anchorEl)
+    ) {
+      closeStatusPopover();
+      return;
+    }
+    var rect = state.statusMenu.anchorEl.getBoundingClientRect();
+    var popRect = dom.taskStatusPopover.getBoundingClientRect();
+    var top = rect.bottom + 6;
+    if (top + popRect.height > window.innerHeight - 12) {
+      top = Math.max(12, rect.top - popRect.height - 6);
+    }
+    var left = Math.max(12, Math.min(rect.left, window.innerWidth - popRect.width - 12));
+    dom.taskStatusPopover.style.left = Math.round(left) + 'px';
+    dom.taskStatusPopover.style.top = Math.round(top) + 'px';
+  }
+
+  function renderStatusPopover(snippet) {
+    dom.taskStatusPopover.textContent = '';
+    var currentStatus = normalizeTaskStatus(snippet.task && snippet.task.status);
+    var options = [
+      { value: 'open', label: 'Open', iconClass: 'is-open' },
+      { value: 'completed', label: 'Completed', iconClass: 'is-completed' },
+      { value: 'cancelled', label: 'Cancelled', iconClass: 'is-cancelled' },
+      { value: 'wont_do', label: "Won't do", iconClass: 'is-wont-do' }
+    ];
+
+    var optionBtns = [];
+    options.forEach(function (opt, idx) {
+      var isCurrent = currentStatus === opt.value;
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'task-status-option' + (isCurrent ? ' is-current' : '');
+      btn.setAttribute('role', 'menuitemradio');
+      btn.setAttribute('aria-checked', isCurrent ? 'true' : 'false');
+
+      var iconBox = document.createElement('span');
+      iconBox.className = 'task-status-option-icon ' + opt.iconClass;
+      iconBox.appendChild(createTaskStatusIconSvg(opt.value));
+
+      var labelSpan = document.createElement('span');
+      labelSpan.className = 'task-status-option-label';
+      labelSpan.textContent = opt.label;
+
+      btn.appendChild(iconBox);
+      btn.appendChild(labelSpan);
+
+      if (isCurrent) {
+        var activeMark = document.createElement('span');
+        activeMark.className = 'task-status-option-check';
+        activeMark.setAttribute('aria-hidden', 'true');
+        activeMark.textContent = '✓';
+        btn.appendChild(activeMark);
+      }
+
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var targetId = snippet.id;
+        closeStatusPopover();
+        setTaskStatus(targetId, opt.value);
+      });
+
+      btn.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          optionBtns[(idx + 1) % optionBtns.length].focus();
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          optionBtns[(idx - 1 + optionBtns.length) % optionBtns.length].focus();
+        } else if (e.key === 'Home') {
+          e.preventDefault();
+          optionBtns[0].focus();
+        } else if (e.key === 'End') {
+          e.preventDefault();
+          optionBtns[optionBtns.length - 1].focus();
+        }
+      });
+
+      optionBtns.push(btn);
+      dom.taskStatusPopover.appendChild(btn);
+    });
+
+    dom.taskStatusPopover.hidden = false;
+    positionStatusPopover();
+
+    var currentIdx = options.findIndex(function (o) {
+      return o.value === currentStatus;
+    });
+    var focusTarget = optionBtns[currentIdx >= 0 ? currentIdx : 0];
+    if (focusTarget) {
+      focusTarget.focus();
+    }
+  }
+
+  function openStatusPopover(anchorEl, snippet) {
+    closeCalendarPopover();
+    if (state.statusMenu.isOpen && state.statusMenu.snippetId === snippet.id) {
+      closeStatusPopover();
+      return;
+    }
+    if (state.statusMenu.anchorEl) {
+      state.statusMenu.anchorEl.setAttribute('aria-expanded', 'false');
+    }
+    state.statusMenu = {
+      isOpen: true,
+      snippetId: snippet.id,
+      anchorEl: anchorEl
+    };
+    if (anchorEl.getAttribute('aria-haspopup') === 'menu') {
+      anchorEl.setAttribute('aria-expanded', 'true');
+    }
+    renderStatusPopover(snippet);
+  }
+
   function createSnippetCard(snippet) {
     var isTask = Boolean(snippet.isTask && snippet.task);
-    var isCompleted = isTask && snippet.task.status === 'completed';
+    var taskStatus = isTask ? normalizeTaskStatus(snippet.task.status) : 'open';
+    var isClosed = isTask && isTaskClosedStatus(taskStatus);
+    var statusCardClass =
+      taskStatus === 'completed'
+        ? ' is-task-completed'
+        : taskStatus === 'cancelled'
+          ? ' is-task-cancelled'
+          : taskStatus === 'wont_do'
+            ? ' is-task-wont-do'
+            : '';
 
     var card = document.createElement('article');
     card.className =
-      'snippet-card' + (isTask ? ' is-task' : '') + (isCompleted ? ' is-task-completed' : '');
+      'snippet-card' +
+      (isTask ? ' is-task' : '') +
+      (isClosed ? ' is-task-closed' : '') +
+      statusCardClass;
     card.setAttribute('data-id', snippet.id);
 
     if (state.editingId === snippet.id) {
@@ -4019,19 +4378,66 @@
     metaLeft.className = 'snippet-meta-left';
 
     if (isTask) {
+      var statusControl = document.createElement('div');
+      statusControl.className = 'task-status-control';
+
       var checkBtn = document.createElement('button');
       checkBtn.type = 'button';
-      checkBtn.className = 'task-checkbox' + (isCompleted ? ' is-checked' : '');
+      var statusBtnClass =
+        taskStatus === 'completed'
+          ? ' is-checked'
+          : taskStatus === 'cancelled'
+            ? ' is-cancelled'
+            : taskStatus === 'wont_do'
+              ? ' is-wont-do'
+              : '';
+      checkBtn.className = 'task-checkbox' + statusBtnClass;
       checkBtn.setAttribute('role', 'checkbox');
-      checkBtn.setAttribute('aria-checked', isCompleted ? 'true' : 'false');
-      checkBtn.setAttribute('aria-label', isCompleted ? 'Reopen task' : 'Mark task complete');
-      checkBtn.title = isCompleted ? 'Reopen task' : 'Mark complete';
-      checkBtn.innerHTML =
-        '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+      checkBtn.setAttribute('aria-checked', isClosed ? 'true' : 'false');
+      checkBtn.setAttribute('aria-label', isClosed ? 'Reopen task' : 'Mark task complete');
+      checkBtn.title = isClosed ? 'Reopen task (right-click for status)' : 'Mark complete (right-click for status)';
+      checkBtn.appendChild(createTaskStatusIconSvg(taskStatus));
       checkBtn.addEventListener('click', function () {
         toggleTaskCompletion(snippet.id);
       });
-      metaLeft.appendChild(checkBtn);
+      checkBtn.addEventListener('contextmenu', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        openStatusPopover(statusControl, snippet);
+      });
+
+      var statusMenuBtn = document.createElement('button');
+      statusMenuBtn.type = 'button';
+      statusMenuBtn.className = 'task-status-menu-btn';
+      statusMenuBtn.setAttribute('aria-haspopup', 'menu');
+      statusMenuBtn.setAttribute('aria-expanded', 'false');
+      statusMenuBtn.setAttribute('aria-label', 'Choose task status');
+      statusMenuBtn.title = "Set status: Open, Completed, Cancelled, Won't do";
+
+      var svgNsMenu = 'http://www.w3.org/2000/svg';
+      var menuChev = document.createElementNS(svgNsMenu, 'svg');
+      menuChev.setAttribute('width', '10');
+      menuChev.setAttribute('height', '10');
+      menuChev.setAttribute('viewBox', '0 0 24 24');
+      menuChev.setAttribute('fill', 'none');
+      menuChev.setAttribute('stroke', 'currentColor');
+      menuChev.setAttribute('stroke-width', '2.5');
+      menuChev.setAttribute('stroke-linecap', 'round');
+      menuChev.setAttribute('stroke-linejoin', 'round');
+      menuChev.setAttribute('aria-hidden', 'true');
+      var menuPoly = document.createElementNS(svgNsMenu, 'polyline');
+      menuPoly.setAttribute('points', '6 9 12 15 18 9');
+      menuChev.appendChild(menuPoly);
+      statusMenuBtn.appendChild(menuChev);
+
+      statusMenuBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        openStatusPopover(statusMenuBtn, snippet);
+      });
+
+      statusControl.appendChild(checkBtn);
+      statusControl.appendChild(statusMenuBtn);
+      metaLeft.appendChild(statusControl);
     }
 
     var displayTs = getSnippetTimestamp(snippet);
@@ -4188,7 +4594,25 @@
           'Done ' +
           new Date(t.completedAt).toLocaleDateString([], { month: 'short', day: 'numeric' });
         taskMetaRow.appendChild(doneBadge);
-      } else if (Array.isArray(t.completionHistory) && t.completionHistory.length > 0) {
+      } else if (t.status === 'cancelled') {
+        var cancelBadge = document.createElement('span');
+        cancelBadge.className = 'task-badge is-status-cancelled';
+        cancelBadge.textContent = Number.isFinite(t.closedAt)
+          ? 'Cancelled ' +
+            new Date(t.closedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })
+          : 'Cancelled';
+        taskMetaRow.appendChild(cancelBadge);
+      } else if (t.status === 'wont_do') {
+        var wontDoBadge = document.createElement('span');
+        wontDoBadge.className = 'task-badge is-status-wont-do';
+        wontDoBadge.textContent = Number.isFinite(t.closedAt)
+          ? "Won't do " +
+            new Date(t.closedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })
+          : "Won't do";
+        taskMetaRow.appendChild(wontDoBadge);
+      }
+
+      if (t.status !== 'completed' && Array.isArray(t.completionHistory) && t.completionHistory.length > 0) {
         var histBadge = document.createElement('span');
         histBadge.className = 'task-badge is-history';
         histBadge.textContent = 'Done ' + t.completionHistory.length + '×';
@@ -4210,6 +4634,7 @@
 
   function renderSnippets() {
     closeCalendarPopover();
+    closeStatusPopover();
     var filtered = getFilteredSnippets();
     dom.snippetsContainer.textContent = '';
 
@@ -4656,6 +5081,7 @@
   }
 
   function openCalendarPopover(anchorEl, dayKey) {
+    closeStatusPopover();
     if (state.calendar.isOpen && state.calendar.anchorEl === anchorEl) {
       closeCalendarPopover();
       return;
@@ -4790,12 +5216,18 @@
       if (state.calendar.isOpen) {
         positionCalendarPopover();
       }
+      if (state.statusMenu.isOpen) {
+        positionStatusPopover();
+      }
     });
 
     var scrollTicking = false;
     window.addEventListener(
       'scroll',
       function () {
+        if (state.statusMenu.isOpen) {
+          closeStatusPopover();
+        }
         if (scrollTicking) return;
         scrollTicking = true;
         window.requestAnimationFrame(function () {
@@ -4815,6 +5247,13 @@
       ) {
         collapseFloatingComposer();
       }
+      if (
+        state.statusMenu.isOpen &&
+        !dom.taskStatusPopover.contains(e.target) &&
+        !(state.statusMenu.anchorEl && state.statusMenu.anchorEl.contains(e.target))
+      ) {
+        closeStatusPopover();
+      }
       if (!state.calendar.isOpen) {
         return;
       }
@@ -4828,6 +5267,14 @@
     });
 
     document.addEventListener('keydown', function (e) {
+      if (state.statusMenu.isOpen && e.key === 'Escape') {
+        var statusAnchor = state.statusMenu.anchorEl;
+        closeStatusPopover();
+        if (statusAnchor && document.body.contains(statusAnchor)) {
+          statusAnchor.focus();
+        }
+        return;
+      }
       if (state.calendar.isOpen && e.key === 'Escape') {
         var anchor = state.calendar.anchorEl;
         closeCalendarPopover();
@@ -4866,6 +5313,12 @@
     });
     dom.navTasksCompleted.addEventListener('click', function () {
       setFilterMode('tasks-completed');
+    });
+    dom.navTasksCancelled.addEventListener('click', function () {
+      setFilterMode('tasks-cancelled');
+    });
+    dom.navTasksWontDo.addEventListener('click', function () {
+      setFilterMode('tasks-wont-do');
     });
     dom.btnShowAll.addEventListener('click', function () {
       state.searchQuery = '';
