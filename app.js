@@ -764,6 +764,115 @@
     return result;
   }
 
+  function formatElapsedGap(gapMs) {
+    if (!Number.isFinite(gapMs) || gapMs <= 0) {
+      return '';
+    }
+    if (gapMs < 60000) {
+      return Math.max(1, Math.round(gapMs / 1000)) + 's gap';
+    }
+    var totalMinutes = Math.round(gapMs / 60000);
+    if (totalMinutes < 60) {
+      return totalMinutes + ' min gap';
+    }
+    var hours = Math.floor(totalMinutes / 60);
+    var remMinutes = totalMinutes % 60;
+    return remMinutes > 0 ? hours + 'h ' + remMinutes + 'm gap' : hours + 'h gap';
+  }
+
+  function groupByDynamicTimeline(snippets, options) {
+    var opts = options || {};
+    var sortOrder = opts.sortOrder === 'asc' ? 'asc' : 'desc';
+    var timeSortOrder = resolveTimeSortOrder(sortOrder, opts.timeSortOrder);
+    var gapThresholdMs =
+      Number.isFinite(Number(opts.gapThresholdMs)) && Number(opts.gapThresholdMs) >= 0
+        ? Number(opts.gapThresholdMs)
+        : FIVE_MIN_MS;
+    var list = Array.isArray(snippets) ? snippets : [];
+
+    var dayMap = Object.create(null);
+
+    for (var i = 0; i < list.length; i++) {
+      var snippet = list[i];
+      var effectiveTs = getSnippetTimestamp(snippet);
+      if (!Number.isFinite(effectiveTs)) {
+        continue;
+      }
+      var dayKey = getLocalDayKey(effectiveTs);
+      if (!dayMap[dayKey]) {
+        dayMap[dayKey] = {
+          dayKey: dayKey,
+          dayStartMs: getLocalDayStart(effectiveTs),
+          items: []
+        };
+      }
+      dayMap[dayKey].items.push({
+        snippet: snippet,
+        timestampMs: effectiveTs,
+        createdAtMs: Number.isFinite(Number(snippet && snippet.createdAt))
+          ? Number(snippet.createdAt)
+          : effectiveTs,
+        index: i
+      });
+    }
+
+    var dayKeys = Object.keys(dayMap).sort(function (a, b) {
+      return sortOrder === 'asc'
+        ? dayMap[a].dayStartMs - dayMap[b].dayStartMs
+        : dayMap[b].dayStartMs - dayMap[a].dayStartMs;
+    });
+
+    var result = [];
+
+    for (var d = 0; d < dayKeys.length; d++) {
+      var day = dayMap[dayKeys[d]];
+      day.items.sort(function (a, b) {
+        if (a.timestampMs !== b.timestampMs) {
+          return timeSortOrder === 'asc'
+            ? a.timestampMs - b.timestampMs
+            : b.timestampMs - a.timestampMs;
+        }
+        if (a.createdAtMs !== b.createdAtMs) {
+          return timeSortOrder === 'asc'
+            ? a.createdAtMs - b.createdAtMs
+            : b.createdAtMs - a.createdAtMs;
+        }
+        return a.index - b.index;
+      });
+
+      var entries = [];
+      for (var idx = 0; idx < day.items.length; idx++) {
+        var entryItem = day.items[idx];
+        var ts = entryItem.timestampMs;
+        var gapMs = 0;
+        var showGap = false;
+        if (idx > 0) {
+          var prevTs = day.items[idx - 1].timestampMs;
+          gapMs = Math.abs(ts - prevTs);
+          showGap = gapMs >= gapThresholdMs;
+        }
+        entries.push({
+          snippet: entryItem.snippet,
+          timestampMs: ts,
+          timestampSource: getSnippetTimestampSource(entryItem.snippet),
+          gapMsBefore: gapMs,
+          showGapBefore: showGap,
+          gapMinutesBefore: showGap ? Math.round(gapMs / 60000) : 0,
+          gapLabel: showGap ? formatElapsedGap(gapMs) : ''
+        });
+      }
+
+      result.push({
+        dayKey: day.dayKey,
+        dayStartMs: day.dayStartMs,
+        snippetCount: day.items.length,
+        entries: entries
+      });
+    }
+
+    return result;
+  }
+
   // =========================================================================
   // Task Management Pure Logic (Dates, Reminders, Recurrence, Agenda)
   // =========================================================================
@@ -1930,6 +2039,8 @@
     buildCalendarMonthGrid: buildCalendarMonthGrid,
     resolveTimeSortOrder: resolveTimeSortOrder,
     groupByFiveMinuteIncrements: groupByFiveMinuteIncrements,
+    formatElapsedGap: formatElapsedGap,
+    groupByDynamicTimeline: groupByDynamicTimeline,
     parseLocalDateKey: parseLocalDateKey,
     formatLocalDateKey: formatLocalDateKey,
     parseLocalTime: parseLocalTime,
@@ -2089,7 +2200,7 @@
   function loadPrefs() {
     var defaults = {
       viewMode: 'timeline',
-      timelineDensity: 'active',
+      timelineDensity: 'dynamic',
       sortOrder: 'desc',
       timeSortOrder: 'match',
       clockFormat: '12h',
@@ -2109,7 +2220,7 @@
             : parsed.viewMode === 'list'
               ? 'list'
               : 'timeline',
-        timelineDensity: parsed.timelineDensity === 'full' ? 'full' : 'active',
+        timelineDensity: parsed.timelineDensity === 'full' ? 'full' : 'dynamic',
         sortOrder: parsed.sortOrder === 'asc' ? 'asc' : 'desc',
         timeSortOrder:
           parsed.timeSortOrder === 'asc' || parsed.timeSortOrder === 'desc'
@@ -2578,14 +2689,20 @@
 
   function updateComposerClock() {
     var now = Date.now();
-    var bucketStart = getFiveMinBucketStart(now);
-    var bucketEnd = bucketStart + FIVE_MIN_MS;
-    dom.composerClock.textContent =
-      formatTime(now, true) +
-      '  •  slot ' +
-      formatSlotBoundary(bucketStart) +
-      ' – ' +
-      formatSlotBoundary(bucketEnd);
+    var showSlot =
+      state.prefs.viewMode === 'timeline' && state.prefs.timelineDensity === 'full';
+    if (showSlot) {
+      var bucketStart = getFiveMinBucketStart(now);
+      var bucketEnd = bucketStart + FIVE_MIN_MS;
+      dom.composerClock.textContent =
+        formatTime(now, true) +
+        '  •  slot ' +
+        formatSlotBoundary(bucketStart) +
+        ' – ' +
+        formatSlotBoundary(bucketEnd);
+    } else {
+      dom.composerClock.textContent = formatTime(now, true);
+    }
     if (dom.composerMinifiedClock) {
       dom.composerMinifiedClock.textContent = formatTime(now, false);
     }
@@ -4246,7 +4363,7 @@
 
     dom.timelineOrderRow.hidden = isAgenda;
     dom.densityGroup.hidden = !isTimeline;
-    dom.densityActive.classList.toggle('is-active', state.prefs.timelineDensity === 'active');
+    dom.densityActive.classList.toggle('is-active', state.prefs.timelineDensity !== 'full');
     dom.densityFull.classList.toggle('is-active', state.prefs.timelineDensity === 'full');
 
     dom.sortOrder.value = state.prefs.sortOrder;
@@ -4435,7 +4552,33 @@
     renderStatusPopover(snippet);
   }
 
-  function createSnippetCard(snippet) {
+  function buildSnippetTimestampTooltip(snippet, displayTs, tsSource) {
+    var manualTs = normalizeManualTimestamp(snippet && snippet.manual);
+    var updatedTs = normalizeManualTimestamp(snippet && snippet.updated);
+    if (tsSource === 'manual') {
+      return (
+        new Date(displayTs).toLocaleString() +
+        ' (manual · created ' +
+        new Date(snippet.createdAt).toLocaleString() +
+        (updatedTs !== null ? ' · updated ' + new Date(updatedTs).toLocaleString() : '') +
+        ')'
+      );
+    }
+    if (tsSource === 'updated') {
+      return (
+        new Date(displayTs).toLocaleString() +
+        ' (updated · created ' +
+        new Date(snippet.createdAt).toLocaleString() +
+        (manualTs !== null ? ' · manual ' + new Date(manualTs).toLocaleString() : '') +
+        ')'
+      );
+    }
+    return new Date(displayTs).toLocaleString();
+  }
+
+  function createSnippetCard(snippet, options) {
+    var opts = options || {};
+    var hideTimestamp = Boolean(opts.hideTimestamp);
     var isTask = Boolean(snippet.isTask && snippet.task);
     var taskStatus = isTask ? normalizeTaskStatus(snippet.task.status) : 'open';
     var isClosed = isTask && isTaskClosedStatus(taskStatus);
@@ -4665,31 +4808,16 @@
 
     var displayTs = getSnippetTimestamp(snippet);
     var tsSource = getSnippetTimestampSource(snippet);
-    var manualTs = normalizeManualTimestamp(snippet.manual);
     var updatedTs = normalizeManualTimestamp(snippet.updated);
-    var timeBadge = document.createElement('span');
-    timeBadge.className =
-      'snippet-timestamp' +
-      (tsSource === 'manual' ? ' is-manual' : tsSource === 'updated' ? ' is-updated' : '');
-    timeBadge.textContent = formatTime(displayTs, true);
-    if (tsSource === 'manual') {
-      timeBadge.title =
-        new Date(displayTs).toLocaleString() +
-        ' (manual · created ' +
-        new Date(snippet.createdAt).toLocaleString() +
-        (updatedTs !== null ? ' · updated ' + new Date(updatedTs).toLocaleString() : '') +
-        ')';
-    } else if (tsSource === 'updated') {
-      timeBadge.title =
-        new Date(displayTs).toLocaleString() +
-        ' (updated · created ' +
-        new Date(snippet.createdAt).toLocaleString() +
-        (manualTs !== null ? ' · manual ' + new Date(manualTs).toLocaleString() : '') +
-        ')';
-    } else {
-      timeBadge.title = new Date(displayTs).toLocaleString();
+    if (!hideTimestamp) {
+      var timeBadge = document.createElement('span');
+      timeBadge.className =
+        'snippet-timestamp' +
+        (tsSource === 'manual' ? ' is-manual' : tsSource === 'updated' ? ' is-updated' : '');
+      timeBadge.textContent = formatTime(displayTs, true);
+      timeBadge.title = buildSnippetTimestampTooltip(snippet, displayTs, tsSource);
+      metaLeft.appendChild(timeBadge);
     }
-    metaLeft.appendChild(timeBadge);
 
     if (snippet.title) {
       var titleEl = document.createElement('span');
@@ -4698,7 +4826,7 @@
       metaLeft.appendChild(titleEl);
     }
 
-    if (updatedTs !== null) {
+    if (updatedTs !== null && (!hideTimestamp || tsSource !== 'updated')) {
       var editedEl = document.createElement('span');
       editedEl.className = 'snippet-edited';
       editedEl.textContent = 'updated';
@@ -4747,10 +4875,6 @@
     actions.appendChild(copyBtn);
     actions.appendChild(delBtn);
 
-    top.appendChild(metaLeft);
-    top.appendChild(actions);
-    card.appendChild(top);
-
     var knownPaths = getKnownTagPaths();
     var headerTags = Array.isArray(snippet.headerTags)
       ? snippet.headerTags
@@ -4763,13 +4887,32 @@
           ? snippet.tags
           : [];
 
+    var tagsRow = null;
     if (displayHeaderTags.length > 0) {
-      var tagsRow = document.createElement('div');
+      tagsRow = document.createElement('div');
       tagsRow.className = 'snippet-tags';
       displayHeaderTags.forEach(function (t) {
         tagsRow.appendChild(createTagPillElement(t, true));
       });
-      card.appendChild(tagsRow);
+    }
+
+    var useFloatingActions = false;
+    if (metaLeft.childNodes.length > 0) {
+      top.appendChild(metaLeft);
+      top.appendChild(actions);
+      card.appendChild(top);
+      if (tagsRow) {
+        card.appendChild(tagsRow);
+      }
+    } else if (tagsRow) {
+      tagsRow.classList.add('is-inline-tags');
+      top.appendChild(tagsRow);
+      top.appendChild(actions);
+      card.appendChild(top);
+    } else {
+      useFloatingActions = true;
+      card.classList.add('is-compact-top');
+      actions.classList.add('is-floating-actions');
     }
 
     if (isTask) {
@@ -4867,6 +5010,10 @@
     bodyEl.className = 'snippet-body';
     renderBodyWithInlineTags(bodyEl, snippet.body, inlineParsed.matches);
     card.appendChild(bodyEl);
+
+    if (useFloatingActions) {
+      card.appendChild(actions);
+    }
 
     return card;
   }
@@ -4969,89 +5116,170 @@
     );
 
     if (state.prefs.viewMode === 'timeline') {
-      var dayGroups = groupByFiveMinuteIncrements(filtered, {
-        sortOrder: state.prefs.sortOrder,
-        timeSortOrder: effectiveTimeSortOrder,
-        density: state.prefs.timelineDensity
-      });
-
-      dayGroups.forEach(function (dayGroup) {
-        var daySection = document.createElement('section');
-        daySection.className = 'day-section';
-        daySection.setAttribute('data-day-key', dayGroup.dayKey);
-
-        daySection.appendChild(createDayHeader(dayGroup));
-
-        var slotsWrap = document.createElement('div');
-        slotsWrap.className = 'timeline-slots';
-
-        dayGroup.slots.forEach(function (slot) {
-          if (slot.gapMinutesBefore > 0) {
-            var gapRow = document.createElement('div');
-            gapRow.className = 'timeline-gap-row';
-
-            var gapRail = document.createElement('div');
-            gapRail.className = 'timeline-gap-rail';
-
-            var gapLabel = document.createElement('div');
-            gapLabel.className = 'timeline-gap-label';
-            gapLabel.textContent = '··· ' + slot.gapMinutesBefore + ' min gap ···';
-
-            gapRow.appendChild(gapRail);
-            gapRow.appendChild(gapLabel);
-            slotsWrap.appendChild(gapRow);
-          }
-
-          var isEmptySlot = slot.snippets.length === 0;
-          var slotRow = document.createElement('div');
-          slotRow.className = 'slot-row' + (isEmptySlot ? ' is-empty-slot' : '');
-
-          var rail = document.createElement('div');
-          rail.className = 'slot-rail';
-
-          var node = document.createElement('span');
-          node.className = 'slot-node';
-          rail.appendChild(node);
-
-          var startLabel = document.createElement('span');
-          startLabel.className = 'slot-time-start';
-          startLabel.textContent = formatSlotBoundary(slot.bucketStartMs);
-          rail.appendChild(startLabel);
-
-          if (!isEmptySlot) {
-            var rangeLabel = document.createElement('span');
-            rangeLabel.className = 'slot-time-range';
-            rangeLabel.textContent = '– ' + formatSlotBoundary(slot.bucketEndMs);
-            rail.appendChild(rangeLabel);
-          }
-
-          slotRow.appendChild(rail);
-
-          if (isEmptySlot) {
-            var emptyLine = document.createElement('div');
-            emptyLine.className = 'slot-empty-line';
-            slotRow.appendChild(emptyLine);
-          } else {
-            var cardsWrap = document.createElement('div');
-            cardsWrap.className = 'slot-cards';
-            slot.snippets.forEach(function (snippet) {
-              cardsWrap.appendChild(createSnippetCard(snippet));
-            });
-            slotRow.appendChild(cardsWrap);
-          }
-
-          slotsWrap.appendChild(slotRow);
+      if (state.prefs.timelineDensity === 'full') {
+        var dayGroups = groupByFiveMinuteIncrements(filtered, {
+          sortOrder: state.prefs.sortOrder,
+          timeSortOrder: effectiveTimeSortOrder,
+          density: 'full'
         });
 
-        daySection.appendChild(slotsWrap);
-        dom.snippetsContainer.appendChild(daySection);
-      });
+        dayGroups.forEach(function (dayGroup) {
+          var daySection = document.createElement('section');
+          daySection.className = 'day-section';
+          daySection.setAttribute('data-day-key', dayGroup.dayKey);
+
+          daySection.appendChild(createDayHeader(dayGroup));
+
+          var slotsWrap = document.createElement('div');
+          slotsWrap.className = 'timeline-slots';
+
+          dayGroup.slots.forEach(function (slot) {
+            if (slot.gapMinutesBefore > 0) {
+              var gapRow = document.createElement('div');
+              gapRow.className = 'timeline-gap-row';
+
+              var gapRail = document.createElement('div');
+              gapRail.className = 'timeline-gap-rail';
+
+              var gapLabel = document.createElement('div');
+              gapLabel.className = 'timeline-gap-label';
+              gapLabel.textContent = '··· ' + slot.gapMinutesBefore + ' min gap ···';
+
+              gapRow.appendChild(gapRail);
+              gapRow.appendChild(gapLabel);
+              slotsWrap.appendChild(gapRow);
+            }
+
+            var isEmptySlot = slot.snippets.length === 0;
+            var slotRow = document.createElement('div');
+            slotRow.className = 'slot-row' + (isEmptySlot ? ' is-empty-slot' : '');
+
+            var rail = document.createElement('div');
+            rail.className = 'slot-rail';
+
+            var node = document.createElement('span');
+            node.className = 'slot-node';
+            rail.appendChild(node);
+
+            var startLabel = document.createElement('span');
+            startLabel.className = 'slot-time-start';
+            startLabel.textContent = formatSlotBoundary(slot.bucketStartMs);
+            rail.appendChild(startLabel);
+
+            if (!isEmptySlot) {
+              var rangeLabel = document.createElement('span');
+              rangeLabel.className = 'slot-time-range';
+              rangeLabel.textContent = '– ' + formatSlotBoundary(slot.bucketEndMs);
+              rail.appendChild(rangeLabel);
+            }
+
+            slotRow.appendChild(rail);
+
+            if (isEmptySlot) {
+              var emptyLine = document.createElement('div');
+              emptyLine.className = 'slot-empty-line';
+              slotRow.appendChild(emptyLine);
+            } else {
+              var cardsWrap = document.createElement('div');
+              cardsWrap.className = 'slot-cards';
+              slot.snippets.forEach(function (snippet) {
+                cardsWrap.appendChild(createSnippetCard(snippet));
+              });
+              slotRow.appendChild(cardsWrap);
+            }
+
+            slotsWrap.appendChild(slotRow);
+          });
+
+          daySection.appendChild(slotsWrap);
+          dom.snippetsContainer.appendChild(daySection);
+        });
+      } else {
+        var dynamicGroups = groupByDynamicTimeline(filtered, {
+          sortOrder: state.prefs.sortOrder,
+          timeSortOrder: effectiveTimeSortOrder
+        });
+
+        dynamicGroups.forEach(function (dayGroup) {
+          var daySection = document.createElement('section');
+          daySection.className = 'day-section';
+          daySection.setAttribute('data-day-key', dayGroup.dayKey);
+
+          daySection.appendChild(createDayHeader(dayGroup));
+
+          var slotsWrap = document.createElement('div');
+          slotsWrap.className = 'timeline-slots is-dynamic';
+
+          dayGroup.entries.forEach(function (entry) {
+            if (entry.showGapBefore) {
+              var gapRow = document.createElement('div');
+              gapRow.className = 'timeline-gap-row';
+
+              var gapRail = document.createElement('div');
+              gapRail.className = 'timeline-gap-rail';
+
+              var gapLabel = document.createElement('div');
+              gapLabel.className = 'timeline-gap-label';
+              gapLabel.textContent = '··· ' + entry.gapLabel + ' ···';
+
+              gapRow.appendChild(gapRail);
+              gapRow.appendChild(gapLabel);
+              slotsWrap.appendChild(gapRow);
+            }
+
+            var slotRow = document.createElement('div');
+            slotRow.className = 'slot-row is-dynamic-entry';
+
+            var rail = document.createElement('div');
+            rail.className = 'slot-rail';
+
+            var sourceMod =
+              entry.timestampSource === 'updated'
+                ? ' is-updated'
+                : entry.timestampSource === 'manual'
+                  ? ' is-manual'
+                  : '';
+
+            var node = document.createElement('span');
+            node.className = 'slot-node' + sourceMod;
+            rail.appendChild(node);
+
+            var timeBadge = document.createElement('span');
+            timeBadge.className = 'slot-time-badge' + sourceMod;
+            timeBadge.textContent = formatTime(entry.timestampMs, true);
+            timeBadge.title = buildSnippetTimestampTooltip(
+              entry.snippet,
+              entry.timestampMs,
+              entry.timestampSource
+            );
+            rail.appendChild(timeBadge);
+
+            if (entry.timestampSource === 'updated' || entry.timestampSource === 'manual') {
+              var sourceLabel = document.createElement('span');
+              sourceLabel.className = 'slot-time-source';
+              sourceLabel.textContent = entry.timestampSource;
+              rail.appendChild(sourceLabel);
+            }
+
+            slotRow.appendChild(rail);
+
+            var cardsWrap = document.createElement('div');
+            cardsWrap.className = 'slot-cards';
+            cardsWrap.appendChild(createSnippetCard(entry.snippet, { hideTimestamp: true }));
+            slotRow.appendChild(cardsWrap);
+
+            slotsWrap.appendChild(slotRow);
+          });
+
+          daySection.appendChild(slotsWrap);
+          dom.snippetsContainer.appendChild(daySection);
+        });
+      }
     } else {
       // List View (still grouped cleanly by day)
-      var listGroups = groupByFiveMinuteIncrements(filtered, {
+      var listGroups = groupByDynamicTimeline(filtered, {
         sortOrder: state.prefs.sortOrder,
-        timeSortOrder: effectiveTimeSortOrder,
-        density: 'active'
+        timeSortOrder: effectiveTimeSortOrder
       });
 
       listGroups.forEach(function (dayGroup) {
@@ -5064,10 +5292,8 @@
         var listWrap = document.createElement('div');
         listWrap.className = 'list-cards';
 
-        dayGroup.slots.forEach(function (slot) {
-          slot.snippets.forEach(function (snippet) {
-            listWrap.appendChild(createSnippetCard(snippet));
-          });
+        dayGroup.entries.forEach(function (entry) {
+          listWrap.appendChild(createSnippetCard(entry.snippet));
         });
 
         daySection.appendChild(listWrap);
@@ -5580,6 +5806,7 @@
     dom.viewTimeline.addEventListener('click', function () {
       state.prefs.viewMode = 'timeline';
       persistPrefs();
+      updateComposerClock();
       renderTopbar();
       renderSnippets();
       syncComposerFloatingState();
@@ -5588,6 +5815,7 @@
     dom.viewList.addEventListener('click', function () {
       state.prefs.viewMode = 'list';
       persistPrefs();
+      updateComposerClock();
       renderTopbar();
       renderSnippets();
       syncComposerFloatingState();
@@ -5596,14 +5824,16 @@
     dom.viewAgenda.addEventListener('click', function () {
       state.prefs.viewMode = 'agenda';
       persistPrefs();
+      updateComposerClock();
       renderTopbar();
       renderSnippets();
       syncComposerFloatingState();
     });
 
     dom.densityActive.addEventListener('click', function () {
-      state.prefs.timelineDensity = 'active';
+      state.prefs.timelineDensity = 'dynamic';
       persistPrefs();
+      updateComposerClock();
       renderTopbar();
       renderSnippets();
       syncComposerFloatingState();
@@ -5612,6 +5842,7 @@
     dom.densityFull.addEventListener('click', function () {
       state.prefs.timelineDensity = 'full';
       persistPrefs();
+      updateComposerClock();
       renderTopbar();
       renderSnippets();
       syncComposerFloatingState();
