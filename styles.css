@@ -1171,6 +1171,366 @@ button {
   background: rgba(255, 255, 255, 0.1);
 }
 
+/* Tasks Sidebar & Alert Badge */
+.sidebar-nav-section {
+  padding: 6px 10px 4px;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.sidebar-nav-compact {
+  padding: 2px 0 6px;
+}
+
+.count-badge.is-alert {
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-weight: 600;
+}
+
+/* Reminder Banner */
+.reminder-banner {
+  background: #fff9eb;
+  border: 1px solid #f0d796;
+  border-radius: var(--radius-md);
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: var(--shadow-sm);
+}
+
+[data-theme="dark"] .reminder-banner {
+  background: rgba(245, 158, 11, 0.11);
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+.reminder-banner[hidden] {
+  display: none;
+}
+
+.reminder-banner-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 700;
+  color: #9a5b00;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+[data-theme="dark"] .reminder-banner-header {
+  color: #fbbf24;
+}
+
+.reminder-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  flex-wrap: wrap;
+}
+
+.reminder-item-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.reminder-item-text {
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reminder-item-meta {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.reminder-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+/* Composer Task Controls */
+.composer-task-toggle.is-active {
+  background: var(--accent-soft);
+  border-color: rgba(59, 91, 219, 0.35);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.composer-task-panel {
+  border-top: 1px solid var(--border);
+  padding: 10px 16px;
+  background: var(--bg-surface-hover);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.composer-task-panel[hidden] {
+  display: none;
+}
+
+.task-panel-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+
+.task-field {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.task-field-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.task-input {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  padding: 4px 8px;
+  font-size: 12.5px;
+  font-family: inherit;
+  outline: none;
+}
+
+.task-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.task-input[hidden] {
+  display: none;
+}
+
+.task-input-num {
+  width: 58px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.task-quick-dates {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.quick-pill {
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.quick-pill:hover {
+  background: var(--accent-soft);
+  border-color: rgba(59, 91, 219, 0.35);
+  color: var(--accent-text);
+}
+
+.recur-options {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.recur-options[hidden] {
+  display: none;
+}
+
+.recur-label {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* Task Card Elements */
+.task-checkbox {
+  width: 19px;
+  height: 19px;
+  border-radius: 5px;
+  border: 1.8px solid var(--border-strong);
+  background: var(--bg-surface);
+  color: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  flex-shrink: 0;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.task-checkbox:hover {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.task-checkbox.is-checked {
+  background: var(--success);
+  border-color: var(--success);
+  color: #ffffff;
+}
+
+.snippet-card.is-task-completed {
+  opacity: 0.72;
+}
+
+.snippet-card.is-task-completed .snippet-title,
+.snippet-card.is-task-completed .snippet-body {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.task-meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.task-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--bg-muted);
+  color: var(--text-secondary);
+}
+
+.task-badge.is-overdue {
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.task-badge.is-due-today {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.task-badge.is-priority-high {
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.task-badge.is-priority-medium {
+  background: rgba(217, 119, 6, 0.12);
+  color: #b45309;
+  font-weight: 600;
+}
+
+[data-theme="dark"] .task-badge.is-priority-medium {
+  color: #fbbf24;
+}
+
+.task-badge.is-priority-low {
+  background: var(--bg-muted);
+  color: var(--text-muted);
+}
+
+.task-badge.is-reminder {
+  background: rgba(217, 119, 6, 0.12);
+  color: #9a5b00;
+}
+
+[data-theme="dark"] .task-badge.is-reminder {
+  color: #fcd34d;
+}
+
+.task-badge.is-recurrence {
+  background: rgba(16, 185, 129, 0.12);
+  color: #047857;
+}
+
+[data-theme="dark"] .task-badge.is-recurrence {
+  color: #6ee7b7;
+}
+
+.task-badge.is-history {
+  background: var(--bg-muted);
+  color: var(--text-muted);
+}
+
+/* Agenda (By Due Date) View */
+.agenda-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.agenda-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 4px 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.agenda-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.agenda-header.is-overdue .agenda-title {
+  color: var(--danger);
+}
+
+/* Inline Task Editor inside Card */
+.snippet-edit-task-panel {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-hover);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.snippet-edit-task-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
 /* Responsive */
 @media (max-width: 860px) {
   .mobile-only {

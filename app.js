@@ -4,8 +4,9 @@
   var STORAGE_KEY = 'notetime.snippets.v1';
   var PREFS_KEY = 'notetime.prefs.v1';
   var DEMO_VERSION_KEY = 'notetime.demoVersion';
-  var CURRENT_DEMO_VERSION = '3';
+  var CURRENT_DEMO_VERSION = '4';
   var FIVE_MIN_MS = 5 * 60 * 1000;
+  var DAY_MS = 24 * 60 * 60 * 1000;
 
   // =========================================================================
   // Core Pure Logic (exposed on globalThis.NoteTimeCore for unit testing)
@@ -480,17 +481,528 @@
     return result;
   }
 
+  // =========================================================================
+  // Task Management Pure Logic (Dates, Reminders, Recurrence, Agenda)
+  // =========================================================================
+
+  function parseLocalDateKey(dateStr) {
+    if (typeof dateStr !== 'string') return null;
+    var match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
+    if (!match) return null;
+    var year = parseInt(match[1], 10);
+    var monthIndex = parseInt(match[2], 10) - 1;
+    var day = parseInt(match[3], 10);
+    var d = new Date(year, monthIndex, day, 12, 0, 0, 0);
+    if (
+      d.getFullYear() !== year ||
+      d.getMonth() !== monthIndex ||
+      d.getDate() !== day
+    ) {
+      return null;
+    }
+    return { year: year, monthIndex: monthIndex, day: day };
+  }
+
+  function formatLocalDateKey(dateInput) {
+    var d = dateInput instanceof Date ? dateInput : new Date(dateInput);
+    var year = d.getFullYear();
+    var month = String(d.getMonth() + 1).padStart(2, '0');
+    var day = String(d.getDate()).padStart(2, '0');
+    return year + '-' + month + '-' + day;
+  }
+
+  function parseLocalTime(timeStr) {
+    if (typeof timeStr !== 'string') return null;
+    var match = /^(\d{2}):(\d{2})$/.exec(timeStr.trim());
+    if (!match) return null;
+    var hour = parseInt(match[1], 10);
+    var minute = parseInt(match[2], 10);
+    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+    return { hour: hour, minute: minute };
+  }
+
+  function parseLocalDateTime(dtStr) {
+    if (typeof dtStr !== 'string') return null;
+    var match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(dtStr.trim());
+    if (!match) return null;
+    var year = parseInt(match[1], 10);
+    var monthIndex = parseInt(match[2], 10) - 1;
+    var day = parseInt(match[3], 10);
+    var hour = parseInt(match[4], 10);
+    var minute = parseInt(match[5], 10);
+    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+    var d = new Date(year, monthIndex, day, hour, minute, 0, 0);
+    if (
+      d.getFullYear() !== year ||
+      d.getMonth() !== monthIndex ||
+      d.getDate() !== day
+    ) {
+      return null;
+    }
+    return d.getTime();
+  }
+
+  function formatLocalDateTimeInput(ms) {
+    var d = new Date(ms);
+    return (
+      formatLocalDateKey(d) +
+      'T' +
+      String(d.getHours()).padStart(2, '0') +
+      ':' +
+      String(d.getMinutes()).padStart(2, '0')
+    );
+  }
+
+  function addCalendarInterval(year, monthIndex, day, frequency, interval) {
+    var step = Math.max(1, parseInt(interval, 10) || 1);
+    var result;
+    if (frequency === 'daily') {
+      result = new Date(year, monthIndex, day + step, 12, 0, 0, 0);
+    } else if (frequency === 'weekly') {
+      result = new Date(year, monthIndex, day + step * 7, 12, 0, 0, 0);
+    } else if (frequency === 'monthly') {
+      var totalMonths = monthIndex + step;
+      var targetYear = year + Math.floor(totalMonths / 12);
+      var targetMonth = ((totalMonths % 12) + 12) % 12;
+      var maxDaysInMonth = new Date(targetYear, targetMonth + 1, 0).getDate();
+      result = new Date(targetYear, targetMonth, Math.min(day, maxDaysInMonth), 12, 0, 0, 0);
+    } else if (frequency === 'yearly') {
+      var nextYear = year + step;
+      var maxDaysInYearMonth = new Date(nextYear, monthIndex + 1, 0).getDate();
+      result = new Date(nextYear, monthIndex, Math.min(day, maxDaysInYearMonth), 12, 0, 0, 0);
+    } else {
+      result = new Date(year, monthIndex, day, 12, 0, 0, 0);
+    }
+    return formatLocalDateKey(result);
+  }
+
+  function getTaskDueTimestamp(dueDate, dueTime, defaultHour) {
+    var parts = parseLocalDateKey(dueDate);
+    if (!parts) return null;
+    var t = parseLocalTime(dueTime);
+    if (t) {
+      return new Date(parts.year, parts.monthIndex, parts.day, t.hour, t.minute, 0, 0).getTime();
+    }
+    if (defaultHour === 'eod') {
+      return new Date(parts.year, parts.monthIndex, parts.day, 23, 59, 59, 999).getTime();
+    }
+    var hour = typeof defaultHour === 'number' && Number.isFinite(defaultHour) ? defaultHour : 9;
+    return new Date(parts.year, parts.monthIndex, parts.day, hour, 0, 0, 0).getTime();
+  }
+
+  function computeReminderTimestamp(dueDate, dueTime, reminderPreset, reminderCustom) {
+    if (!reminderPreset || reminderPreset === 'none') {
+      return null;
+    }
+    if (reminderPreset === 'custom') {
+      return parseLocalDateTime(reminderCustom);
+    }
+    var baseMs = getTaskDueTimestamp(dueDate, dueTime, 9);
+    if (baseMs === null) {
+      return null;
+    }
+    if (reminderPreset === 'at_due') return baseMs;
+    if (reminderPreset === '15m') return baseMs - 15 * 60 * 1000;
+    if (reminderPreset === '1h') return baseMs - 60 * 60 * 1000;
+    if (reminderPreset === '1d') return baseMs - DAY_MS;
+    return null;
+  }
+
+  function normalizeTask(rawTask) {
+    if (!rawTask || typeof rawTask !== 'object') {
+      return null;
+    }
+    var status = rawTask.status === 'completed' ? 'completed' : 'open';
+    var completedAt =
+      status === 'completed' && Number.isFinite(Number(rawTask.completedAt))
+        ? Number(rawTask.completedAt)
+        : null;
+    var priority =
+      rawTask.priority === 'high' ||
+      rawTask.priority === 'medium' ||
+      rawTask.priority === 'low'
+        ? rawTask.priority
+        : 'none';
+
+    var dueDate = parseLocalDateKey(rawTask.dueDate) ? rawTask.dueDate.trim() : null;
+    var dueTime = dueDate && parseLocalTime(rawTask.dueTime) ? rawTask.dueTime.trim() : null;
+
+    var validPresets = ['none', 'at_due', '15m', '1h', '1d', 'custom'];
+    var reminderPreset =
+      validPresets.indexOf(rawTask.reminderPreset) !== -1
+        ? rawTask.reminderPreset
+        : 'none';
+    var reminderCustom =
+      reminderPreset === 'custom' && parseLocalDateTime(rawTask.reminderCustom) !== null
+        ? rawTask.reminderCustom.trim()
+        : null;
+    if (reminderPreset === 'custom' && !reminderCustom) {
+      reminderPreset = 'none';
+    }
+
+    var reminderAt = null;
+    if (reminderPreset !== 'none') {
+      if (Number.isFinite(Number(rawTask.reminderAt))) {
+        reminderAt = Number(rawTask.reminderAt);
+      } else {
+        reminderAt = computeReminderTimestamp(dueDate, dueTime, reminderPreset, reminderCustom);
+      }
+    }
+
+    var reminderDismissedAt = Number.isFinite(Number(rawTask.reminderDismissedAt))
+      ? Number(rawTask.reminderDismissedAt)
+      : null;
+
+    var recurrence = null;
+    if (
+      rawTask.recurrence &&
+      typeof rawTask.recurrence === 'object' &&
+      ['daily', 'weekly', 'monthly', 'yearly'].indexOf(rawTask.recurrence.frequency) !== -1
+    ) {
+      recurrence = {
+        frequency: rawTask.recurrence.frequency,
+        interval: Math.max(1, parseInt(rawTask.recurrence.interval, 10) || 1),
+        mode: rawTask.recurrence.mode === 'completed_date' ? 'completed_date' : 'due_date'
+      };
+    }
+
+    var completionHistory = Array.isArray(rawTask.completionHistory)
+      ? rawTask.completionHistory
+          .map(Number)
+          .filter(function (n) {
+            return Number.isFinite(n);
+          })
+      : [];
+
+    return {
+      status: status,
+      completedAt: completedAt,
+      priority: priority,
+      dueDate: dueDate,
+      dueTime: dueTime,
+      reminderPreset: reminderPreset,
+      reminderCustom: reminderCustom,
+      reminderAt: reminderAt,
+      reminderDismissedAt: reminderDismissedAt,
+      recurrence: recurrence,
+      completionHistory: completionHistory
+    };
+  }
+
+  function computeNextRecurrence(task, completedAtMs) {
+    var normalized = normalizeTask(task);
+    if (!normalized || !normalized.recurrence) {
+      return normalized;
+    }
+    var rec = normalized.recurrence;
+    var anchorDate = new Date(Number.isFinite(completedAtMs) ? completedAtMs : Date.now());
+    var anchor = {
+      year: anchorDate.getFullYear(),
+      monthIndex: anchorDate.getMonth(),
+      day: anchorDate.getDate()
+    };
+
+    if (rec.mode === 'due_date' && normalized.dueDate) {
+      var parsedDue = parseLocalDateKey(normalized.dueDate);
+      if (parsedDue) {
+        anchor = parsedDue;
+      }
+    }
+
+    var nextDueDate = addCalendarInterval(
+      anchor.year,
+      anchor.monthIndex,
+      anchor.day,
+      rec.frequency,
+      rec.interval
+    );
+
+    var nextReminderCustom = null;
+    var nextReminderAt = null;
+    if (normalized.reminderPreset === 'custom' && normalized.reminderCustom) {
+      var customMatch = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/.exec(normalized.reminderCustom);
+      if (customMatch && normalized.dueDate) {
+        var oldDueNoon = getTaskDueTimestamp(normalized.dueDate, null, 12);
+        var newDueNoon = getTaskDueTimestamp(nextDueDate, null, 12);
+        var deltaDays = Math.round((newDueNoon - oldDueNoon) / DAY_MS);
+        var oldCustomDate = parseLocalDateKey(customMatch[1]);
+        if (oldCustomDate) {
+          var shiftedDate = formatLocalDateKey(
+            new Date(
+              oldCustomDate.year,
+              oldCustomDate.monthIndex,
+              oldCustomDate.day + deltaDays,
+              12,
+              0,
+              0,
+              0
+            )
+          );
+          nextReminderCustom = shiftedDate + 'T' + customMatch[2];
+          nextReminderAt = parseLocalDateTime(nextReminderCustom);
+        }
+      }
+    } else {
+      nextReminderAt = computeReminderTimestamp(
+        nextDueDate,
+        normalized.dueTime,
+        normalized.reminderPreset,
+        null
+      );
+    }
+
+    return {
+      status: 'open',
+      completedAt: null,
+      priority: normalized.priority,
+      dueDate: nextDueDate,
+      dueTime: normalized.dueTime,
+      reminderPreset: nextReminderAt !== null ? normalized.reminderPreset : 'none',
+      reminderCustom: nextReminderCustom,
+      reminderAt: nextReminderAt,
+      reminderDismissedAt: null,
+      recurrence: {
+        frequency: rec.frequency,
+        interval: rec.interval,
+        mode: rec.mode
+      },
+      completionHistory: normalized.completionHistory.slice()
+    };
+  }
+
+  function completeTaskState(task, completedAtMs) {
+    var normalized = normalizeTask(task);
+    if (!normalized) {
+      return { wasRecurring: false, nextTask: null };
+    }
+    var ts = Number.isFinite(completedAtMs) ? completedAtMs : Date.now();
+
+    if (normalized.status === 'completed') {
+      return {
+        wasRecurring: false,
+        nextTask: Object.assign({}, normalized, {
+          status: 'open',
+          completedAt: null
+        })
+      };
+    }
+
+    var history = normalized.completionHistory.slice();
+    history.push(ts);
+
+    if (normalized.recurrence) {
+      var nextRecurring = computeNextRecurrence(normalized, ts);
+      nextRecurring.completionHistory = history;
+      return {
+        wasRecurring: true,
+        nextTask: nextRecurring
+      };
+    }
+
+    return {
+      wasRecurring: false,
+      nextTask: Object.assign({}, normalized, {
+        status: 'completed',
+        completedAt: ts,
+        reminderDismissedAt: ts,
+        completionHistory: history
+      })
+    };
+  }
+
+  function getTaskDueBucket(task, nowMs) {
+    if (!task) return 'unscheduled';
+    if (task.status === 'completed') return 'completed';
+    if (!task.dueDate) return 'unscheduled';
+
+    var parts = parseLocalDateKey(task.dueDate);
+    if (!parts) return 'unscheduled';
+
+    var now = Number.isFinite(nowMs) ? nowMs : Date.now();
+    var dueDayStart = new Date(parts.year, parts.monthIndex, parts.day, 0, 0, 0, 0).getTime();
+    var todayStart = getLocalDayStart(now);
+    var todayDate = new Date(todayStart);
+    var tomorrowStart = new Date(
+      todayDate.getFullYear(),
+      todayDate.getMonth(),
+      todayDate.getDate() + 1,
+      0,
+      0,
+      0,
+      0
+    ).getTime();
+
+    if (task.dueTime) {
+      var dueMs = getTaskDueTimestamp(task.dueDate, task.dueTime);
+      if (dueMs !== null && now > dueMs) {
+        return 'overdue';
+      }
+      if (dueDayStart <= todayStart) {
+        return 'today';
+      }
+    } else {
+      if (dueDayStart < todayStart) {
+        return 'overdue';
+      }
+      if (dueDayStart === todayStart) {
+        return 'today';
+      }
+    }
+
+    if (dueDayStart === tomorrowStart) {
+      return 'tomorrow';
+    }
+    return 'upcoming';
+  }
+
+  function formatRecurrenceSummary(recurrence) {
+    if (!recurrence) return '';
+    var interval = Math.max(1, parseInt(recurrence.interval, 10) || 1);
+    var singular = {
+      daily: 'day',
+      weekly: 'week',
+      monthly: 'month',
+      yearly: 'year'
+    };
+    var plural = {
+      daily: 'days',
+      weekly: 'weeks',
+      monthly: 'months',
+      yearly: 'years'
+    };
+    var unit = interval === 1 ? singular[recurrence.frequency] : plural[recurrence.frequency];
+    var freqText = interval === 1 ? 'Every ' + unit : 'Every ' + interval + ' ' + unit;
+    var modeText =
+      recurrence.mode === 'completed_date' ? 'by completed date' : 'by due date';
+    return freqText + ' · ' + modeText;
+  }
+
+  function groupTasksByDueAgenda(snippets, nowMs) {
+    var now = Number.isFinite(nowMs) ? nowMs : Date.now();
+    var list = Array.isArray(snippets) ? snippets : [];
+    var buckets = {
+      overdue: [],
+      today: [],
+      tomorrow: [],
+      upcoming: [],
+      unscheduled: [],
+      completed: []
+    };
+
+    for (var i = 0; i < list.length; i++) {
+      var item = list[i];
+      if (!item || !item.isTask || !item.task) continue;
+      var key = getTaskDueBucket(item.task, now);
+      buckets[key].push(item);
+    }
+
+    var priorityRank = { high: 0, medium: 1, low: 2, none: 3 };
+    function sortOpen(a, b) {
+      var ta = a.task;
+      var tb = b.task;
+      var dueA = getTaskDueTimestamp(ta.dueDate, ta.dueTime, 'eod');
+      var dueB = getTaskDueTimestamp(tb.dueDate, tb.dueTime, 'eod');
+      if (dueA !== null && dueB !== null && dueA !== dueB) {
+        return dueA - dueB;
+      }
+      if (dueA !== null && dueB === null) return -1;
+      if (dueA === null && dueB !== null) return 1;
+      var rankA = priorityRank[ta.priority] !== undefined ? priorityRank[ta.priority] : 3;
+      var rankB = priorityRank[tb.priority] !== undefined ? priorityRank[tb.priority] : 3;
+      if (rankA !== rankB) return rankA - rankB;
+      return b.createdAt - a.createdAt;
+    }
+
+    ['overdue', 'today', 'tomorrow', 'upcoming', 'unscheduled'].forEach(function (k) {
+      buckets[k].sort(sortOpen);
+    });
+
+    buckets.completed.sort(function (a, b) {
+      var ca = (a.task && a.task.completedAt) || a.updatedAt || a.createdAt;
+      var cb = (b.task && b.task.completedAt) || b.updatedAt || b.createdAt;
+      return cb - ca;
+    });
+
+    var defs = [
+      { key: 'overdue', label: 'Overdue' },
+      { key: 'today', label: 'Today' },
+      { key: 'tomorrow', label: 'Tomorrow' },
+      { key: 'upcoming', label: 'Upcoming' },
+      { key: 'unscheduled', label: 'No Due Date' },
+      { key: 'completed', label: 'Completed' }
+    ];
+
+    var sections = [];
+    for (var d = 0; d < defs.length; d++) {
+      var def = defs[d];
+      if (buckets[def.key].length > 0) {
+        sections.push({
+          key: def.key,
+          label: def.label,
+          snippets: buckets[def.key]
+        });
+      }
+    }
+    return sections;
+  }
+
   function createSampleSnippets(nowMs) {
     var minute = 60 * 1000;
     var now = new Date(nowMs);
     var todayStart = getLocalDayStart(nowMs);
     var elapsedMs = Math.max(0, nowMs - todayStart);
 
+    function offsetLocalDateKey(daysOffset) {
+      return formatLocalDateKey(
+        new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysOffset, 12, 0, 0, 0)
+      );
+    }
+
+    function buildDemoTask(spec) {
+      if (!spec) return null;
+      var dueDate =
+        typeof spec.dueOffsetDays === 'number' ? offsetLocalDateKey(spec.dueOffsetDays) : null;
+      var dueTime = spec.dueTime || null;
+      var reminderPreset = spec.reminderPreset || 'none';
+      var reminderCustom = null;
+      if (reminderPreset === 'custom' && typeof spec.reminderOffsetDays === 'number') {
+        reminderCustom =
+          offsetLocalDateKey(spec.reminderOffsetDays) + 'T' + (spec.reminderTime || '09:00');
+      }
+      var completedAt =
+        spec.status === 'completed'
+          ? getTaskDueTimestamp(
+              offsetLocalDateKey(
+                typeof spec.completedOffsetDays === 'number' ? spec.completedOffsetDays : -1
+              ),
+              '16:30',
+              16
+            )
+          : null;
+      return normalizeTask({
+        status: spec.status || 'open',
+        completedAt: completedAt,
+        priority: spec.priority || 'none',
+        dueDate: dueDate,
+        dueTime: dueTime,
+        reminderPreset: reminderPreset,
+        reminderCustom: reminderCustom,
+        recurrence: spec.recurrence || null,
+        completionHistory: completedAt ? [completedAt] : []
+      });
+    }
+
     // 6 entries for Today (daysAgo = 0)
     var todayEntries = [
       {
         headerRaw: 'Kickoff Notes #work/project 1/etc',
-        body: 'Captured quick checklist for #work/project 1/etc: confirm API payload shape, verify edge cases, and share draft link with design.'
+        body: 'Captured quick checklist for #work/project 1/etc: confirm API payload shape, verify edge cases, and share draft link with design.',
+        taskSpec: {
+          dueOffsetDays: 0,
+          dueTime: '17:00',
+          priority: 'high',
+          reminderPreset: '15m'
+        }
       },
       {
         headerRaw: '',
@@ -498,11 +1010,23 @@
       },
       {
         headerRaw: 'Caching Layer #work/project 1/architecture',
-        body: 'Evaluated local-first storage with automatic 5-minute timeline bucketing. Zero round-trips makes capture feel instant.'
+        body: 'Review local-first storage sync & backup snapshot with the 5-minute timeline.',
+        taskSpec: {
+          dueOffsetDays: 0,
+          dueTime: '14:00',
+          priority: 'medium',
+          recurrence: { frequency: 'daily', interval: 1, mode: 'due_date' }
+        }
       },
       {
         headerRaw: '',
-        body: 'Staging build green for #work/ops/deploy. Canary metrics look steady after shifting 25% of traffic.'
+        body: 'Verify #work/ops/deploy canary metrics and clear staging queue.',
+        taskSpec: {
+          dueOffsetDays: 0,
+          priority: 'medium',
+          reminderPreset: 'at_due',
+          recurrence: { frequency: 'daily', interval: 3, mode: 'completed_date' }
+        }
       },
       {
         headerRaw: '',
@@ -533,7 +1057,10 @@
         minute: 9,
         second: 40,
         headerRaw: '#personal/ideas',
-        body: 'Same 09:05 slot: pairing an optional header with nested tags keeps capture fast without forcing a title every time.'
+        body: 'Same 09:05 slot: prototype voice-to-snippet quick capture shortcut.',
+        taskSpec: {
+          priority: 'low'
+        }
       },
       {
         daysAgo: 1,
@@ -565,7 +1092,13 @@
         minute: 42,
         second: 22,
         headerRaw: '',
-        body: 'Evening reminder: call dentist tomorrow morning to confirm Thursday appointment.'
+        body: 'Call dentist tomorrow morning to confirm Thursday appointment.',
+        taskSpec: {
+          dueOffsetDays: 1,
+          dueTime: '09:30',
+          priority: 'medium',
+          recurrence: { frequency: 'weekly', interval: 1, mode: 'due_date' }
+        }
       },
 
       // daysAgo: 2 — 6 notes
@@ -607,7 +1140,13 @@
         minute: 33,
         second: 0,
         headerRaw: '',
-        body: 'Alert triage for #work/ops/incidents: investigated transient 502 spike on EU edge node; traced to expired upstream connection pool.'
+        body: 'Alert triage for #work/ops/incidents: follow up on EU edge connection pool limits.',
+        taskSpec: {
+          dueOffsetDays: -1,
+          dueTime: '16:00',
+          priority: 'high',
+          reminderPreset: '15m'
+        }
       },
       {
         daysAgo: 2,
@@ -615,7 +1154,13 @@
         minute: 14,
         second: 55,
         headerRaw: '',
-        body: 'Finished chapter 4 of Designing Data-Intensive Applications — great breakdown on log compaction. #personal/reading/tech'
+        body: 'Finished chapter 4 of Designing Data-Intensive Applications — great breakdown on log compaction. #personal/reading/tech',
+        taskSpec: {
+          status: 'completed',
+          dueOffsetDays: -2,
+          completedOffsetDays: -1,
+          priority: 'low'
+        }
       },
 
       // daysAgo: 3 — 6 notes
@@ -625,7 +1170,16 @@
         minute: 1,
         second: 8,
         headerRaw: 'Sprint Retro #work/project 1/meetings',
-        body: 'Action items: tighten PR review turnaround and document tag naming conventions for shared workspaces.'
+        body: 'Prepare monthly architecture & retro summary for #work/project 1/meetings.',
+        taskSpec: {
+          dueOffsetDays: 4,
+          dueTime: '10:00',
+          priority: 'medium',
+          reminderPreset: 'custom',
+          reminderOffsetDays: 3,
+          reminderTime: '09:00',
+          recurrence: { frequency: 'monthly', interval: 1, mode: 'due_date' }
+        }
       },
       {
         daysAgo: 3,
@@ -675,7 +1229,11 @@
         minute: 17,
         second: 11,
         headerRaw: '#work/project 2/discovery',
-        body: 'Reviewed onboarding funnel metrics: 74% of test users created their first note within 15 seconds.'
+        body: 'Send onboarding funnel follow-up survey to pilot cohort.',
+        taskSpec: {
+          dueOffsetDays: -2,
+          priority: 'medium'
+        }
       },
       {
         daysAgo: 4,
@@ -691,7 +1249,13 @@
         minute: 44,
         second: 3,
         headerRaw: 'Postmortem Draft #work/ops/incidents',
-        body: 'Added automated circuit-breaker threshold test to CI so connection pool exhaustion surfaces early.'
+        body: 'Added automated circuit-breaker threshold test to CI so connection pool exhaustion surfaces early.',
+        taskSpec: {
+          status: 'completed',
+          dueOffsetDays: -3,
+          completedOffsetDays: -3,
+          priority: 'high'
+        }
       },
       {
         daysAgo: 4,
@@ -725,7 +1289,12 @@
         minute: 11,
         second: 5,
         headerRaw: 'Long Run Prep #personal/health/running',
-        body: 'Hydrated early and packed two gels for the 14 km weekend loop.'
+        body: '14 km weekend endurance run & shoe rotation check.',
+        taskSpec: {
+          dueOffsetDays: 7,
+          priority: 'low',
+          recurrence: { frequency: 'weekly', interval: 2, mode: 'completed_date' }
+        }
       },
       {
         daysAgo: 6,
@@ -799,7 +1368,10 @@
         minute: 44,
         second: 52,
         headerRaw: '#work/project 1/bugs',
-        body: 'Verified case-insensitive deduplication preserves the first-seen display casing in sidebar.'
+        body: 'Audit keyboard focus ring contrast across dark theme inputs.',
+        taskSpec: {
+          priority: 'medium'
+        }
       },
       {
         daysAgo: 8,
@@ -878,6 +1450,7 @@
         elapsedMs > 42 * minute
           ? nowMs + todayOffsets[i]
           : todayStart + Math.floor(elapsedMs * todayFractions[i]);
+      var tTask = buildDemoTask(tEntry.taskSpec);
       snippets.push({
         id: generateId(),
         createdAt: tTs,
@@ -888,6 +1461,8 @@
         inlineTags: tMeta.inlineTags,
         tags: tMeta.tags,
         body: tEntry.body,
+        isTask: Boolean(tTask),
+        task: tTask,
         isDemo: true
       });
     }
@@ -904,6 +1479,7 @@
         pEntry.second,
         0
       ).getTime();
+      var pTask = buildDemoTask(pEntry.taskSpec);
       snippets.push({
         id: generateId(),
         createdAt: pTs,
@@ -914,6 +1490,8 @@
         inlineTags: pMeta.inlineTags,
         tags: pMeta.tags,
         body: pEntry.body,
+        isTask: Boolean(pTask),
+        task: pTask,
         isDemo: true
       });
     }
@@ -933,6 +1511,20 @@
     getLocalDayStart: getLocalDayStart,
     getLocalDayKey: getLocalDayKey,
     groupByFiveMinuteIncrements: groupByFiveMinuteIncrements,
+    parseLocalDateKey: parseLocalDateKey,
+    formatLocalDateKey: formatLocalDateKey,
+    parseLocalTime: parseLocalTime,
+    parseLocalDateTime: parseLocalDateTime,
+    formatLocalDateTimeInput: formatLocalDateTimeInput,
+    addCalendarInterval: addCalendarInterval,
+    getTaskDueTimestamp: getTaskDueTimestamp,
+    computeReminderTimestamp: computeReminderTimestamp,
+    normalizeTask: normalizeTask,
+    computeNextRecurrence: computeNextRecurrence,
+    completeTaskState: completeTaskState,
+    getTaskDueBucket: getTaskDueBucket,
+    formatRecurrenceSummary: formatRecurrenceSummary,
+    groupTasksByDueAgenda: groupTasksByDueAgenda,
     createSampleSnippets: createSampleSnippets
   };
 
@@ -990,6 +1582,8 @@
     headerTags.forEach(pushTag);
     meta.inlineTags.forEach(pushTag);
 
+    var normalizedTask = s.isTask ? normalizeTask(s.task || {}) : null;
+
     return {
       id: s.id ? String(s.id) : generateId(),
       createdAt: Number(s.createdAt),
@@ -1000,6 +1594,8 @@
       inlineTags: meta.inlineTags,
       tags: merged,
       body: s.body,
+      isTask: Boolean(normalizedTask),
+      task: normalizedTask,
       isDemo: Boolean(s.isDemo)
     };
   }
@@ -1053,7 +1649,12 @@
     try {
       var parsed = JSON.parse(raw);
       return {
-        viewMode: parsed.viewMode === 'list' ? 'list' : 'timeline',
+        viewMode:
+          parsed.viewMode === 'agenda'
+            ? 'agenda'
+            : parsed.viewMode === 'list'
+              ? 'list'
+              : 'timeline',
         timelineDensity: parsed.timelineDensity === 'full' ? 'full' : 'active',
         sortOrder: parsed.sortOrder === 'asc' ? 'asc' : 'desc',
         clockFormat: parsed.clockFormat === '24h' ? '24h' : '12h',
@@ -1072,10 +1673,11 @@
     snippets: loadSnippets(),
     prefs: loadPrefs(),
     filter: {
-      type: 'all', // 'all' | 'untagged' | 'tag'
+      type: 'all', // 'all' | 'untagged' | 'tag' | 'tasks-all' | 'tasks-today' | 'tasks-upcoming' | 'tasks-completed'
       tagKey: null,
       tagDisplay: null
     },
+    composerTaskActive: false,
     searchQuery: '',
     expandedTags: Object.create(null),
     editingId: null,
@@ -1110,8 +1712,16 @@
     themeToggle: document.getElementById('theme-toggle'),
     navAll: document.getElementById('nav-all'),
     navUntagged: document.getElementById('nav-untagged'),
+    navTasksAll: document.getElementById('nav-tasks-all'),
+    navTasksToday: document.getElementById('nav-tasks-today'),
+    navTasksUpcoming: document.getElementById('nav-tasks-upcoming'),
+    navTasksCompleted: document.getElementById('nav-tasks-completed'),
     countAll: document.getElementById('count-all'),
     countUntagged: document.getElementById('count-untagged'),
+    countTasksAll: document.getElementById('count-tasks-all'),
+    countTasksToday: document.getElementById('count-tasks-today'),
+    countTasksUpcoming: document.getElementById('count-tasks-upcoming'),
+    countTasksCompleted: document.getElementById('count-tasks-completed'),
     tagTree: document.getElementById('tag-tree'),
     btnExport: document.getElementById('btn-export'),
     btnImport: document.getElementById('btn-import'),
@@ -1122,16 +1732,34 @@
     searchInput: document.getElementById('search-input'),
     viewTimeline: document.getElementById('view-timeline'),
     viewList: document.getElementById('view-list'),
+    viewAgenda: document.getElementById('view-agenda'),
     densityGroup: document.getElementById('density-group'),
     densityActive: document.getElementById('density-active'),
     densityFull: document.getElementById('density-full'),
     btnSort: document.getElementById('btn-sort'),
     btnClockFormat: document.getElementById('btn-clock-format'),
+    reminderBanner: document.getElementById('reminder-banner'),
     composerHeader: document.getElementById('composer-header'),
     tagAutocomplete: document.getElementById('tag-autocomplete'),
     composerTagPreview: document.getElementById('composer-tag-preview'),
     composerBody: document.getElementById('composer-body'),
     bodyTagAutocomplete: document.getElementById('body-tag-autocomplete'),
+    composerTaskToggle: document.getElementById('composer-task-toggle'),
+    composerTaskPanel: document.getElementById('composer-task-panel'),
+    composerDueDate: document.getElementById('composer-due-date'),
+    composerDueTime: document.getElementById('composer-due-time'),
+    composerQuickToday: document.getElementById('composer-quick-today'),
+    composerQuickTomorrow: document.getElementById('composer-quick-tomorrow'),
+    composerQuickNextweek: document.getElementById('composer-quick-nextweek'),
+    composerQuickClear: document.getElementById('composer-quick-clear'),
+    composerPriority: document.getElementById('composer-priority'),
+    composerReminderPreset: document.getElementById('composer-reminder-preset'),
+    composerReminderCustom: document.getElementById('composer-reminder-custom'),
+    composerRecurFreq: document.getElementById('composer-recur-freq'),
+    composerRecurOptions: document.getElementById('composer-recur-options'),
+    composerRecurInterval: document.getElementById('composer-recur-interval'),
+    composerRecurUnit: document.getElementById('composer-recur-unit'),
+    composerRecurMode: document.getElementById('composer-recur-mode'),
     composerClock: document.getElementById('composer-clock'),
     pinHeader: document.getElementById('pin-header'),
     btnSave: document.getElementById('btn-save'),
@@ -1183,6 +1811,75 @@
       return 'Yesterday — ' + dateStr;
     }
     return dateStr;
+  }
+
+  function formatShortDueDate(dueDate, dueTime, nowMs) {
+    if (!dueDate) return 'No due date';
+    var parts = parseLocalDateKey(dueDate);
+    if (!parts) return dueDate;
+    var now = Number.isFinite(nowMs) ? nowMs : Date.now();
+    var todayStart = getLocalDayStart(now);
+    var todayDate = new Date(todayStart);
+    var dueDayStart = new Date(parts.year, parts.monthIndex, parts.day, 0, 0, 0, 0).getTime();
+    var yesterdayStart = new Date(
+      todayDate.getFullYear(),
+      todayDate.getMonth(),
+      todayDate.getDate() - 1,
+      0,
+      0,
+      0,
+      0
+    ).getTime();
+    var tomorrowStart = new Date(
+      todayDate.getFullYear(),
+      todayDate.getMonth(),
+      todayDate.getDate() + 1,
+      0,
+      0,
+      0,
+      0
+    ).getTime();
+
+    var dateLabel;
+    if (dueDayStart === todayStart) {
+      dateLabel = 'Today';
+    } else if (dueDayStart === tomorrowStart) {
+      dateLabel = 'Tomorrow';
+    } else if (dueDayStart === yesterdayStart) {
+      dateLabel = 'Yesterday';
+    } else {
+      dateLabel = new Date(dueDayStart).toLocaleDateString([], {
+        month: 'short',
+        day: 'numeric'
+      });
+    }
+
+    if (dueTime) {
+      var dueMs = getTaskDueTimestamp(dueDate, dueTime);
+      if (dueMs !== null) {
+        return dateLabel + ' · ' + formatSlotBoundary(dueMs);
+      }
+    }
+    return dateLabel;
+  }
+
+  function formatReminderLabel(task) {
+    if (!task || task.reminderPreset === 'none' || !Number.isFinite(task.reminderAt)) {
+      return '';
+    }
+    var presetLabels = {
+      at_due: 'At due time',
+      '15m': '15m before',
+      '1h': '1h before',
+      '1d': '1d before'
+    };
+    var d = new Date(task.reminderAt);
+    var timeText = formatSlotBoundary(task.reminderAt);
+    var dateText = d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+    if (task.reminderPreset !== 'custom' && presetLabels[task.reminderPreset]) {
+      return presetLabels[task.reminderPreset] + ' (' + dateText + ' ' + timeText + ')';
+    }
+    return dateText + ' ' + timeText;
   }
 
   function formatHeaderFromSnippet(snippet) {
@@ -1238,6 +1935,7 @@
 
   function getFilteredSnippets() {
     var query = state.searchQuery.trim().toLowerCase();
+    var nowMs = Date.now();
     return state.snippets.filter(function (snippet) {
       if (state.filter.type === 'untagged') {
         if (Array.isArray(snippet.tags) && snippet.tags.length > 0) {
@@ -1247,6 +1945,18 @@
         if (!snippetMatchesTag(snippet, state.filter.tagKey)) {
           return false;
         }
+      } else if (state.filter.type === 'tasks-all') {
+        if (!snippet.isTask || !snippet.task) return false;
+      } else if (state.filter.type === 'tasks-today') {
+        if (!snippet.isTask || !snippet.task) return false;
+        var todayBucket = getTaskDueBucket(snippet.task, nowMs);
+        if (todayBucket !== 'overdue' && todayBucket !== 'today') return false;
+      } else if (state.filter.type === 'tasks-upcoming') {
+        if (!snippet.isTask || !snippet.task) return false;
+        var upBucket = getTaskDueBucket(snippet.task, nowMs);
+        if (upBucket !== 'tomorrow' && upBucket !== 'upcoming') return false;
+      } else if (state.filter.type === 'tasks-completed') {
+        if (!snippet.isTask || !snippet.task || snippet.task.status !== 'completed') return false;
       }
 
       if (query) {
@@ -1271,16 +1981,18 @@
     });
   }
 
-  function setFilterAll() {
-    state.filter = { type: 'all', tagKey: null, tagDisplay: null };
+  function setFilterMode(filterType) {
+    state.filter = { type: filterType, tagKey: null, tagDisplay: null };
     renderAll();
     closeSidebar();
   }
 
+  function setFilterAll() {
+    setFilterMode('all');
+  }
+
   function setFilterUntagged() {
-    state.filter = { type: 'untagged', tagKey: null, tagDisplay: null };
-    renderAll();
-    closeSidebar();
+    setFilterMode('untagged');
   }
 
   function setFilterTag(tagPath) {
@@ -1543,6 +2255,393 @@
   }
 
   // =========================================================================
+  // Task Controls & CRUD Helpers
+  // =========================================================================
+
+  var RECUR_UNIT_LABELS = {
+    daily: 'day(s)',
+    weekly: 'week(s)',
+    monthly: 'month(s)',
+    yearly: 'year(s)'
+  };
+
+  function syncTaskControlsVisibility(els) {
+    var preset = els.reminderPreset.value;
+    els.reminderCustom.hidden = preset !== 'custom';
+
+    var freq = els.recurFreq.value;
+    var hasRecur = freq !== 'none';
+    els.recurOptions.hidden = !hasRecur;
+    if (hasRecur && els.recurUnit) {
+      els.recurUnit.textContent = RECUR_UNIT_LABELS[freq] || 'day(s)';
+    }
+  }
+
+  function applyTaskValuesToControls(els, task) {
+    var t = task ? normalizeTask(task) : null;
+    els.dueDate.value = t && t.dueDate ? t.dueDate : '';
+    els.dueTime.value = t && t.dueTime ? t.dueTime : '';
+    els.priority.value = t && t.priority ? t.priority : 'none';
+    els.reminderPreset.value = t && t.reminderPreset ? t.reminderPreset : 'none';
+    els.reminderCustom.value =
+      t && t.reminderCustom
+        ? t.reminderCustom
+        : t && Number.isFinite(t.reminderAt) && t.reminderPreset === 'custom'
+          ? formatLocalDateTimeInput(t.reminderAt)
+          : '';
+    if (t && t.recurrence) {
+      els.recurFreq.value = t.recurrence.frequency;
+      els.recurInterval.value = String(t.recurrence.interval || 1);
+      els.recurMode.value = t.recurrence.mode || 'due_date';
+    } else {
+      els.recurFreq.value = 'none';
+      els.recurInterval.value = '1';
+      els.recurMode.value = 'due_date';
+    }
+    syncTaskControlsVisibility(els);
+  }
+
+  function wireTaskFormControls(els, initialTask) {
+    function setQuickDateOffset(daysOffset) {
+      if (daysOffset === null) {
+        els.dueDate.value = '';
+        els.dueTime.value = '';
+        return;
+      }
+      var now = new Date();
+      var target = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate() + daysOffset,
+        12,
+        0,
+        0,
+        0
+      );
+      els.dueDate.value = formatLocalDateKey(target);
+    }
+
+    els.quickToday.addEventListener('click', function () {
+      setQuickDateOffset(0);
+    });
+    els.quickTomorrow.addEventListener('click', function () {
+      setQuickDateOffset(1);
+    });
+    els.quickNextweek.addEventListener('click', function () {
+      setQuickDateOffset(7);
+    });
+    els.quickClear.addEventListener('click', function () {
+      setQuickDateOffset(null);
+    });
+    els.reminderPreset.addEventListener('change', function () {
+      if (els.reminderPreset.value === 'custom' && !els.reminderCustom.value) {
+        var baseMs = getTaskDueTimestamp(els.dueDate.value, els.dueTime.value, 9);
+        els.reminderCustom.value = formatLocalDateTimeInput(
+          baseMs !== null ? baseMs : Date.now() + 60 * 60 * 1000
+        );
+      }
+      syncTaskControlsVisibility(els);
+    });
+    els.recurFreq.addEventListener('change', function () {
+      syncTaskControlsVisibility(els);
+    });
+
+    applyTaskValuesToControls(els, initialTask);
+  }
+
+  function readTaskFromControls(els, previousTask) {
+    var dueDate = parseLocalDateKey(els.dueDate.value) ? els.dueDate.value : null;
+    var dueTime = dueDate && parseLocalTime(els.dueTime.value) ? els.dueTime.value : null;
+    var priority = els.priority.value || 'none';
+    var reminderPreset = els.reminderPreset.value || 'none';
+    var reminderCustom =
+      reminderPreset === 'custom' && parseLocalDateTime(els.reminderCustom.value) !== null
+        ? els.reminderCustom.value
+        : null;
+    if (reminderPreset === 'custom' && !reminderCustom) {
+      reminderPreset = 'none';
+    }
+
+    var freq = els.recurFreq.value;
+    var recurrence =
+      freq && freq !== 'none'
+        ? {
+            frequency: freq,
+            interval: Math.max(1, parseInt(els.recurInterval.value, 10) || 1),
+            mode: els.recurMode.value === 'completed_date' ? 'completed_date' : 'due_date'
+          }
+        : null;
+
+    var reminderAt = computeReminderTimestamp(dueDate, dueTime, reminderPreset, reminderCustom);
+    var prev = previousTask || {};
+
+    // Preserve snoozed reminderAt only when reminder settings were not modified
+    if (
+      prev.reminderPreset === reminderPreset &&
+      prev.dueDate === dueDate &&
+      prev.dueTime === dueTime &&
+      prev.reminderCustom === reminderCustom &&
+      Number.isFinite(prev.reminderAt)
+    ) {
+      reminderAt = prev.reminderAt;
+    }
+
+    var reminderDismissedAt =
+      prev.reminderDismissedAt && prev.reminderAt === reminderAt
+        ? prev.reminderDismissedAt
+        : null;
+
+    return normalizeTask({
+      status: prev.status === 'completed' ? 'completed' : 'open',
+      completedAt: prev.status === 'completed' ? prev.completedAt : null,
+      priority: priority,
+      dueDate: dueDate,
+      dueTime: dueTime,
+      reminderPreset: reminderAt !== null ? reminderPreset : 'none',
+      reminderCustom: reminderCustom,
+      reminderAt: reminderAt,
+      reminderDismissedAt: reminderDismissedAt,
+      recurrence: recurrence,
+      completionHistory: Array.isArray(prev.completionHistory) ? prev.completionHistory : []
+    });
+  }
+
+  function getComposerTaskControlEls() {
+    return {
+      dueDate: dom.composerDueDate,
+      dueTime: dom.composerDueTime,
+      quickToday: dom.composerQuickToday,
+      quickTomorrow: dom.composerQuickTomorrow,
+      quickNextweek: dom.composerQuickNextweek,
+      quickClear: dom.composerQuickClear,
+      priority: dom.composerPriority,
+      reminderPreset: dom.composerReminderPreset,
+      reminderCustom: dom.composerReminderCustom,
+      recurFreq: dom.composerRecurFreq,
+      recurOptions: dom.composerRecurOptions,
+      recurInterval: dom.composerRecurInterval,
+      recurUnit: dom.composerRecurUnit,
+      recurMode: dom.composerRecurMode
+    };
+  }
+
+  function setComposerTaskActive(isActive) {
+    state.composerTaskActive = Boolean(isActive);
+    dom.composerTaskPanel.hidden = !state.composerTaskActive;
+    dom.composerTaskToggle.classList.toggle('is-active', state.composerTaskActive);
+    dom.composerTaskToggle.setAttribute('aria-pressed', state.composerTaskActive ? 'true' : 'false');
+    dom.btnSave.textContent = state.composerTaskActive ? 'Save Task' : 'Save Snippet';
+  }
+
+  function buildInlineTaskEditor(initialIsTask, initialTask) {
+    var wrap = document.createElement('div');
+    wrap.className = 'snippet-edit-task-panel';
+
+    var toggleLabel = document.createElement('label');
+    toggleLabel.className = 'snippet-edit-task-toggle';
+    var toggleCheck = document.createElement('input');
+    toggleCheck.type = 'checkbox';
+    toggleCheck.checked = Boolean(initialIsTask);
+    var toggleText = document.createElement('span');
+    toggleText.textContent = 'Track as Task';
+    toggleLabel.appendChild(toggleCheck);
+    toggleLabel.appendChild(toggleText);
+    wrap.appendChild(toggleLabel);
+
+    var fieldsWrap = document.createElement('div');
+    fieldsWrap.className = 'composer-task-panel';
+    fieldsWrap.style.borderTop = 'none';
+    fieldsWrap.style.padding = '4px 0 0';
+    fieldsWrap.style.background = 'transparent';
+    fieldsWrap.hidden = !initialIsTask;
+
+    var row1 = document.createElement('div');
+    row1.className = 'task-panel-row';
+
+    var dueField = document.createElement('div');
+    dueField.className = 'task-field';
+    var dueLbl = document.createElement('span');
+    dueLbl.className = 'task-field-label';
+    dueLbl.textContent = 'Due';
+    var dueDate = document.createElement('input');
+    dueDate.type = 'date';
+    dueDate.className = 'task-input';
+    var dueTime = document.createElement('input');
+    dueTime.type = 'time';
+    dueTime.className = 'task-input';
+    dueField.appendChild(dueLbl);
+    dueField.appendChild(dueDate);
+    dueField.appendChild(dueTime);
+
+    var quickWrap = document.createElement('div');
+    quickWrap.className = 'task-quick-dates';
+    function makeQuickBtn(lbl) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'quick-pill';
+      b.textContent = lbl;
+      quickWrap.appendChild(b);
+      return b;
+    }
+    var quickToday = makeQuickBtn('Today');
+    var quickTomorrow = makeQuickBtn('Tomorrow');
+    var quickNextweek = makeQuickBtn('+7d');
+    var quickClear = makeQuickBtn('Clear');
+
+    var prioField = document.createElement('div');
+    prioField.className = 'task-field';
+    var prioLbl = document.createElement('span');
+    prioLbl.className = 'task-field-label';
+    prioLbl.textContent = 'Priority';
+    var priority = document.createElement('select');
+    priority.className = 'task-input';
+    [
+      ['none', 'None'],
+      ['low', 'Low'],
+      ['medium', 'Medium'],
+      ['high', 'High']
+    ].forEach(function (opt) {
+      var o = document.createElement('option');
+      o.value = opt[0];
+      o.textContent = opt[1];
+      priority.appendChild(o);
+    });
+    prioField.appendChild(prioLbl);
+    prioField.appendChild(priority);
+
+    row1.appendChild(dueField);
+    row1.appendChild(quickWrap);
+    row1.appendChild(prioField);
+
+    var row2 = document.createElement('div');
+    row2.className = 'task-panel-row';
+
+    var remField = document.createElement('div');
+    remField.className = 'task-field';
+    var remLbl = document.createElement('span');
+    remLbl.className = 'task-field-label';
+    remLbl.textContent = 'Reminder';
+    var reminderPreset = document.createElement('select');
+    reminderPreset.className = 'task-input';
+    [
+      ['none', 'None'],
+      ['at_due', 'At due time'],
+      ['15m', '15 min before'],
+      ['1h', '1 hour before'],
+      ['1d', '1 day before'],
+      ['custom', 'Custom date/time']
+    ].forEach(function (opt) {
+      var o = document.createElement('option');
+      o.value = opt[0];
+      o.textContent = opt[1];
+      reminderPreset.appendChild(o);
+    });
+    var reminderCustom = document.createElement('input');
+    reminderCustom.type = 'datetime-local';
+    reminderCustom.className = 'task-input';
+    remField.appendChild(remLbl);
+    remField.appendChild(reminderPreset);
+    remField.appendChild(reminderCustom);
+
+    var recField = document.createElement('div');
+    recField.className = 'task-field';
+    var recLbl = document.createElement('span');
+    recLbl.className = 'task-field-label';
+    recLbl.textContent = 'Repeat';
+    var recurFreq = document.createElement('select');
+    recurFreq.className = 'task-input';
+    [
+      ['none', 'Does not repeat'],
+      ['daily', 'Daily'],
+      ['weekly', 'Weekly'],
+      ['monthly', 'Monthly'],
+      ['yearly', 'Yearly']
+    ].forEach(function (opt) {
+      var o = document.createElement('option');
+      o.value = opt[0];
+      o.textContent = opt[1];
+      recurFreq.appendChild(o);
+    });
+
+    var recurOptions = document.createElement('div');
+    recurOptions.className = 'recur-options';
+    var everySpan = document.createElement('span');
+    everySpan.className = 'recur-label';
+    everySpan.textContent = 'every';
+    var recurInterval = document.createElement('input');
+    recurInterval.type = 'number';
+    recurInterval.min = '1';
+    recurInterval.max = '365';
+    recurInterval.value = '1';
+    recurInterval.className = 'task-input task-input-num';
+    var recurUnit = document.createElement('span');
+    recurUnit.className = 'recur-label';
+    recurUnit.textContent = 'day(s)';
+    var recurMode = document.createElement('select');
+    recurMode.className = 'task-input';
+    [
+      ['due_date', 'Based on due date'],
+      ['completed_date', 'Based on completed date']
+    ].forEach(function (opt) {
+      var o = document.createElement('option');
+      o.value = opt[0];
+      o.textContent = opt[1];
+      recurMode.appendChild(o);
+    });
+    recurOptions.appendChild(everySpan);
+    recurOptions.appendChild(recurInterval);
+    recurOptions.appendChild(recurUnit);
+    recurOptions.appendChild(recurMode);
+
+    recField.appendChild(recLbl);
+    recField.appendChild(recurFreq);
+    recField.appendChild(recurOptions);
+
+    row2.appendChild(remField);
+    row2.appendChild(recField);
+
+    fieldsWrap.appendChild(row1);
+    fieldsWrap.appendChild(row2);
+    wrap.appendChild(fieldsWrap);
+
+    var els = {
+      dueDate: dueDate,
+      dueTime: dueTime,
+      quickToday: quickToday,
+      quickTomorrow: quickTomorrow,
+      quickNextweek: quickNextweek,
+      quickClear: quickClear,
+      priority: priority,
+      reminderPreset: reminderPreset,
+      reminderCustom: reminderCustom,
+      recurFreq: recurFreq,
+      recurOptions: recurOptions,
+      recurInterval: recurInterval,
+      recurUnit: recurUnit,
+      recurMode: recurMode
+    };
+
+    wireTaskFormControls(els, initialTask);
+
+    toggleCheck.addEventListener('change', function () {
+      fieldsWrap.hidden = !toggleCheck.checked;
+    });
+
+    return {
+      element: wrap,
+      getResult: function () {
+        if (!toggleCheck.checked) {
+          return { isTask: false, task: null };
+        }
+        return {
+          isTask: true,
+          task: readTaskFromControls(els, initialTask)
+        };
+      }
+    };
+  }
+
+  // =========================================================================
   // Snippet CRUD
   // =========================================================================
 
@@ -1557,6 +2656,8 @@
     var headerRaw = dom.composerHeader.value.trim();
     var meta = extractSnippetMeta(headerRaw, cleanBody, getKnownTagPaths());
     var now = Date.now();
+    var isTask = state.composerTaskActive;
+    var task = isTask ? readTaskFromControls(getComposerTaskControlEls(), null) : null;
 
     var snippet = {
       id: generateId(),
@@ -1568,6 +2669,8 @@
       inlineTags: meta.inlineTags,
       tags: meta.tags,
       body: cleanBody,
+      isTask: isTask,
+      task: task,
       isDemo: false
     };
 
@@ -1590,10 +2693,98 @@
     if (!dom.pinHeader.checked) {
       dom.composerHeader.value = '';
     }
+    if (isTask) {
+      applyTaskValuesToControls(getComposerTaskControlEls(), null);
+      setComposerTaskActive(false);
+    }
     renderComposerPreview();
     hideAutocomplete();
     renderAll();
     dom.composerBody.focus();
+  }
+
+  function toggleTaskCompletion(id) {
+    var target = null;
+    for (var i = 0; i < state.snippets.length; i++) {
+      if (state.snippets[i].id === id) {
+        target = state.snippets[i];
+        break;
+      }
+    }
+    if (!target || !target.isTask || !target.task) return;
+
+    var prevTask = JSON.parse(JSON.stringify(target.task));
+    var now = Date.now();
+    var outcome = completeTaskState(target.task, now);
+    target.task = outcome.nextTask;
+    target.updatedAt = now;
+    target.isDemo = false;
+
+    persistSnippets();
+    renderAll();
+
+    if (outcome.wasRecurring) {
+      var nextLabel = formatShortDueDate(outcome.nextTask.dueDate, outcome.nextTask.dueTime, now);
+      var basisLabel =
+        outcome.nextTask.recurrence && outcome.nextTask.recurrence.mode === 'completed_date'
+          ? 'by completed date'
+          : 'by due date';
+      showToast('Completed! Next due ' + nextLabel + ' (' + basisLabel + ')', {
+        actionLabel: 'Undo',
+        onAction: function () {
+          target.task = prevTask;
+          persistSnippets();
+          renderAll();
+        }
+      });
+    } else if (outcome.nextTask.status === 'completed') {
+      showToast('Task completed', {
+        actionLabel: 'Undo',
+        onAction: function () {
+          target.task = prevTask;
+          persistSnippets();
+          renderAll();
+        }
+      });
+    }
+  }
+
+  function convertSnippetTaskMode(id) {
+    var target = null;
+    for (var i = 0; i < state.snippets.length; i++) {
+      if (state.snippets[i].id === id) {
+        target = state.snippets[i];
+        break;
+      }
+    }
+    if (!target) return;
+
+    var prevIsTask = Boolean(target.isTask);
+    var prevTask = target.task ? JSON.parse(JSON.stringify(target.task)) : null;
+
+    if (prevIsTask) {
+      target.isTask = false;
+      target.task = null;
+      target.updatedAt = Date.now();
+      persistSnippets();
+      renderAll();
+      showToast('Converted task to note', {
+        actionLabel: 'Undo',
+        onAction: function () {
+          target.isTask = prevIsTask;
+          target.task = prevTask;
+          persistSnippets();
+          renderAll();
+        }
+      });
+    } else {
+      target.isTask = true;
+      target.task = normalizeTask({ status: 'open', priority: 'none' });
+      target.updatedAt = Date.now();
+      persistSnippets();
+      renderAll();
+      showToast('Converted note to task');
+    }
   }
 
   function deleteSnippet(id) {
@@ -1623,7 +2814,7 @@
     });
   }
 
-  function saveEditedSnippet(id, newHeaderRaw, newBody) {
+  function saveEditedSnippet(id, newHeaderRaw, newBody, taskOutcome) {
     var cleanBody = newBody.replace(/\s+$/, '');
     if (!cleanBody.trim()) {
       return;
@@ -1638,6 +2829,10 @@
         state.snippets[i].inlineTags = meta.inlineTags;
         state.snippets[i].tags = meta.tags;
         state.snippets[i].body = cleanBody;
+        if (taskOutcome) {
+          state.snippets[i].isTask = Boolean(taskOutcome.isTask && taskOutcome.task);
+          state.snippets[i].task = taskOutcome.isTask ? taskOutcome.task : null;
+        }
         state.snippets[i].updatedAt = Date.now();
         state.snippets[i].isDemo = false;
         break;
@@ -1650,7 +2845,11 @@
 
   function copySnippet(snippet) {
     var header = formatHeaderFromSnippet(snippet);
-    var text = (header ? header + '\n' : '') + snippet.body;
+    var prefix = '';
+    if (snippet.isTask && snippet.task) {
+      prefix = snippet.task.status === 'completed' ? '[x] ' : '[ ] ';
+    }
+    var text = (header ? prefix + header + '\n' : prefix) + snippet.body;
     if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
       navigator.clipboard.writeText(text).then(
         function () {
@@ -1742,6 +2941,8 @@
             headerTags: item.headerTags,
             tags: item.tags,
             body: item.body,
+            isTask: Boolean(item.isTask && item.task),
+            task: item.task || null,
             isDemo: Boolean(item.isDemo)
           });
           existingIds[normalized.id] = true;
@@ -1875,11 +3076,43 @@
       return !Array.isArray(s.tags) || s.tags.length === 0;
     }).length;
 
+    var nowMs = Date.now();
+    var tasksAllCount = 0;
+    var tasksTodayCount = 0;
+    var tasksOverdueCount = 0;
+    var tasksUpcomingCount = 0;
+    var tasksCompletedCount = 0;
+
+    state.snippets.forEach(function (s) {
+      if (!s.isTask || !s.task) return;
+      tasksAllCount++;
+      var bucket = getTaskDueBucket(s.task, nowMs);
+      if (bucket === 'overdue') {
+        tasksOverdueCount++;
+        tasksTodayCount++;
+      } else if (bucket === 'today') {
+        tasksTodayCount++;
+      } else if (bucket === 'tomorrow' || bucket === 'upcoming') {
+        tasksUpcomingCount++;
+      } else if (bucket === 'completed') {
+        tasksCompletedCount++;
+      }
+    });
+
     dom.countAll.textContent = String(allCount);
     dom.countUntagged.textContent = String(untaggedCount);
+    dom.countTasksAll.textContent = String(tasksAllCount);
+    dom.countTasksToday.textContent = String(tasksTodayCount);
+    dom.countTasksToday.classList.toggle('is-alert', tasksOverdueCount > 0);
+    dom.countTasksUpcoming.textContent = String(tasksUpcomingCount);
+    dom.countTasksCompleted.textContent = String(tasksCompletedCount);
 
     dom.navAll.classList.toggle('is-active', state.filter.type === 'all');
     dom.navUntagged.classList.toggle('is-active', state.filter.type === 'untagged');
+    dom.navTasksAll.classList.toggle('is-active', state.filter.type === 'tasks-all');
+    dom.navTasksToday.classList.toggle('is-active', state.filter.type === 'tasks-today');
+    dom.navTasksUpcoming.classList.toggle('is-active', state.filter.type === 'tasks-upcoming');
+    dom.navTasksCompleted.classList.toggle('is-active', state.filter.type === 'tasks-completed');
 
     var hasDemo = state.snippets.some(function (s) {
       return Boolean(s.isDemo);
@@ -1999,6 +3232,105 @@
     }
   }
 
+  function renderReminders() {
+    var nowMs = Date.now();
+    var dueReminders = state.snippets.filter(function (s) {
+      if (!s.isTask || !s.task || s.task.status !== 'open') return false;
+      if (!Number.isFinite(s.task.reminderAt)) return false;
+      if (s.task.reminderAt > nowMs) return false;
+      return s.task.reminderDismissedAt !== s.task.reminderAt;
+    });
+
+    dom.reminderBanner.textContent = '';
+    if (dueReminders.length === 0) {
+      dom.reminderBanner.hidden = true;
+      return;
+    }
+
+    dom.reminderBanner.hidden = false;
+
+    var headerRow = document.createElement('div');
+    headerRow.className = 'reminder-banner-header';
+    var headerTitle = document.createElement('span');
+    headerTitle.textContent =
+      dueReminders.length === 1
+        ? '1 Due Reminder'
+        : dueReminders.length + ' Due Reminders';
+    headerRow.appendChild(headerTitle);
+    dom.reminderBanner.appendChild(headerRow);
+
+    dueReminders.sort(function (a, b) {
+      return a.task.reminderAt - b.task.reminderAt;
+    });
+
+    dueReminders.forEach(function (snippet) {
+      var item = document.createElement('div');
+      item.className = 'reminder-item';
+
+      var info = document.createElement('div');
+      info.className = 'reminder-item-info';
+
+      var textEl = document.createElement('div');
+      textEl.className = 'reminder-item-text';
+      textEl.textContent = snippet.title ? snippet.title + ' — ' + snippet.body : snippet.body;
+
+      var metaEl = document.createElement('div');
+      metaEl.className = 'reminder-item-meta';
+      var dueText = snippet.task.dueDate
+        ? 'Due ' + formatShortDueDate(snippet.task.dueDate, snippet.task.dueTime, nowMs)
+        : 'Reminder';
+      metaEl.textContent = dueText + ' · Reminded ' + formatTime(snippet.task.reminderAt, false);
+
+      info.appendChild(textEl);
+      info.appendChild(metaEl);
+
+      var actions = document.createElement('div');
+      actions.className = 'reminder-item-actions';
+
+      var completeBtn = document.createElement('button');
+      completeBtn.type = 'button';
+      completeBtn.className = 'btn btn-primary btn-xs';
+      completeBtn.textContent = 'Complete';
+      completeBtn.addEventListener('click', function () {
+        toggleTaskCompletion(snippet.id);
+      });
+
+      function makeSnoozeBtn(label, minutes) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-subtle btn-xs';
+        btn.textContent = label;
+        btn.addEventListener('click', function () {
+          snippet.task.reminderAt = Date.now() + minutes * 60 * 1000;
+          snippet.task.reminderDismissedAt = null;
+          persistSnippets();
+          renderAll();
+          showToast('Snoozed reminder for ' + label.replace('Snooze ', ''));
+        });
+        return btn;
+      }
+
+      var dismissBtn = document.createElement('button');
+      dismissBtn.type = 'button';
+      dismissBtn.className = 'btn btn-ghost btn-xs';
+      dismissBtn.textContent = 'Dismiss';
+      dismissBtn.addEventListener('click', function () {
+        snippet.task.reminderDismissedAt = snippet.task.reminderAt;
+        persistSnippets();
+        renderAll();
+      });
+
+      actions.appendChild(completeBtn);
+      actions.appendChild(makeSnoozeBtn('Snooze 15m', 15));
+      actions.appendChild(makeSnoozeBtn('Snooze 1h', 60));
+      actions.appendChild(dismissBtn);
+
+      item.appendChild(info);
+      item.appendChild(actions);
+      dom.reminderBanner.appendChild(item);
+    });
+  }
+
   function renderTopbar() {
     var hasFilter = state.filter.type !== 'all' || state.searchQuery.trim().length > 0;
     dom.btnShowAll.hidden = !hasFilter;
@@ -2007,15 +3339,27 @@
       dom.activeScope.textContent = '#' + state.filter.tagDisplay;
     } else if (state.filter.type === 'untagged') {
       dom.activeScope.textContent = 'Untagged Snippets';
+    } else if (state.filter.type === 'tasks-all') {
+      dom.activeScope.textContent = 'All Tasks';
+    } else if (state.filter.type === 'tasks-today') {
+      dom.activeScope.textContent = 'Today & Overdue Tasks';
+    } else if (state.filter.type === 'tasks-upcoming') {
+      dom.activeScope.textContent = 'Upcoming Tasks';
+    } else if (state.filter.type === 'tasks-completed') {
+      dom.activeScope.textContent = 'Completed Tasks';
     } else {
       dom.activeScope.textContent = 'All Snippets';
     }
 
     var isTimeline = state.prefs.viewMode === 'timeline';
+    var isList = state.prefs.viewMode === 'list';
+    var isAgenda = state.prefs.viewMode === 'agenda';
     dom.viewTimeline.classList.toggle('is-active', isTimeline);
-    dom.viewList.classList.toggle('is-active', !isTimeline);
+    dom.viewList.classList.toggle('is-active', isList);
+    dom.viewAgenda.classList.toggle('is-active', isAgenda);
 
     dom.densityGroup.hidden = !isTimeline;
+    dom.btnSort.hidden = isAgenda;
     dom.densityActive.classList.toggle('is-active', state.prefs.timelineDensity === 'active');
     dom.densityFull.classList.toggle('is-active', state.prefs.timelineDensity === 'full');
 
@@ -2024,8 +3368,12 @@
   }
 
   function createSnippetCard(snippet) {
+    var isTask = Boolean(snippet.isTask && snippet.task);
+    var isCompleted = isTask && snippet.task.status === 'completed';
+
     var card = document.createElement('article');
-    card.className = 'snippet-card';
+    card.className =
+      'snippet-card' + (isTask ? ' is-task' : '') + (isCompleted ? ' is-task-completed' : '');
     card.setAttribute('data-id', snippet.id);
 
     if (state.editingId === snippet.id) {
@@ -2041,6 +3389,8 @@
       var bodyInput = document.createElement('textarea');
       bodyInput.className = 'snippet-edit-body';
       bodyInput.value = snippet.body;
+
+      var taskEditor = buildInlineTaskEditor(isTask, snippet.task);
 
       var actionsRow = document.createElement('div');
       actionsRow.className = 'snippet-edit-actions';
@@ -2063,17 +3413,18 @@
       actionsRow.appendChild(saveBtn);
       form.appendChild(headerInput);
       form.appendChild(bodyInput);
+      form.appendChild(taskEditor.element);
       form.appendChild(actionsRow);
 
       form.addEventListener('submit', function (e) {
         e.preventDefault();
-        saveEditedSnippet(snippet.id, headerInput.value, bodyInput.value);
+        saveEditedSnippet(snippet.id, headerInput.value, bodyInput.value, taskEditor.getResult());
       });
 
       bodyInput.addEventListener('keydown', function (e) {
         if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
           e.preventDefault();
-          saveEditedSnippet(snippet.id, headerInput.value, bodyInput.value);
+          saveEditedSnippet(snippet.id, headerInput.value, bodyInput.value, taskEditor.getResult());
         } else if (e.key === 'Escape') {
           state.editingId = null;
           renderSnippets();
@@ -2092,6 +3443,22 @@
 
     var metaLeft = document.createElement('div');
     metaLeft.className = 'snippet-meta-left';
+
+    if (isTask) {
+      var checkBtn = document.createElement('button');
+      checkBtn.type = 'button';
+      checkBtn.className = 'task-checkbox' + (isCompleted ? ' is-checked' : '');
+      checkBtn.setAttribute('role', 'checkbox');
+      checkBtn.setAttribute('aria-checked', isCompleted ? 'true' : 'false');
+      checkBtn.setAttribute('aria-label', isCompleted ? 'Reopen task' : 'Mark task complete');
+      checkBtn.title = isCompleted ? 'Reopen task' : 'Mark complete';
+      checkBtn.innerHTML =
+        '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+      checkBtn.addEventListener('click', function () {
+        toggleTaskCompletion(snippet.id);
+      });
+      metaLeft.appendChild(checkBtn);
+    }
 
     var timeBadge = document.createElement('span');
     timeBadge.className = 'snippet-timestamp';
@@ -2115,6 +3482,14 @@
 
     var actions = document.createElement('div');
     actions.className = 'snippet-actions';
+
+    var convertBtn = document.createElement('button');
+    convertBtn.type = 'button';
+    convertBtn.className = 'card-action-btn';
+    convertBtn.textContent = isTask ? 'To Note' : 'Make Task';
+    convertBtn.addEventListener('click', function () {
+      convertSnippetTaskMode(snippet.id);
+    });
 
     var editBtn = document.createElement('button');
     editBtn.type = 'button';
@@ -2141,6 +3516,7 @@
       deleteSnippet(snippet.id);
     });
 
+    actions.appendChild(convertBtn);
     actions.appendChild(editBtn);
     actions.appendChild(copyBtn);
     actions.appendChild(delBtn);
@@ -2168,6 +3544,68 @@
         tagsRow.appendChild(createTagPillElement(t, true));
       });
       card.appendChild(tagsRow);
+    }
+
+    if (isTask) {
+      var t = snippet.task;
+      var nowMs = Date.now();
+      var taskMetaRow = document.createElement('div');
+      taskMetaRow.className = 'task-meta-row';
+
+      if (t.dueDate) {
+        var dueBucket = getTaskDueBucket(t, nowMs);
+        var dueBadge = document.createElement('span');
+        dueBadge.className =
+          'task-badge' +
+          (dueBucket === 'overdue'
+            ? ' is-overdue'
+            : dueBucket === 'today'
+              ? ' is-due-today'
+              : '');
+        dueBadge.textContent =
+          (dueBucket === 'overdue' ? 'Overdue · ' : 'Due ') +
+          formatShortDueDate(t.dueDate, t.dueTime, nowMs);
+        taskMetaRow.appendChild(dueBadge);
+      }
+
+      if (t.priority && t.priority !== 'none') {
+        var prioBadge = document.createElement('span');
+        prioBadge.className = 'task-badge is-priority-' + t.priority;
+        prioBadge.textContent = t.priority.charAt(0).toUpperCase() + t.priority.slice(1) + ' priority';
+        taskMetaRow.appendChild(prioBadge);
+      }
+
+      if (t.status === 'open' && t.reminderPreset !== 'none' && Number.isFinite(t.reminderAt)) {
+        var remBadge = document.createElement('span');
+        remBadge.className = 'task-badge is-reminder';
+        remBadge.textContent = 'Remind: ' + formatReminderLabel(t);
+        taskMetaRow.appendChild(remBadge);
+      }
+
+      if (t.recurrence) {
+        var recBadge = document.createElement('span');
+        recBadge.className = 'task-badge is-recurrence';
+        recBadge.textContent = formatRecurrenceSummary(t.recurrence);
+        taskMetaRow.appendChild(recBadge);
+      }
+
+      if (t.status === 'completed' && Number.isFinite(t.completedAt)) {
+        var doneBadge = document.createElement('span');
+        doneBadge.className = 'task-badge is-history';
+        doneBadge.textContent =
+          'Done ' +
+          new Date(t.completedAt).toLocaleDateString([], { month: 'short', day: 'numeric' });
+        taskMetaRow.appendChild(doneBadge);
+      } else if (Array.isArray(t.completionHistory) && t.completionHistory.length > 0) {
+        var histBadge = document.createElement('span');
+        histBadge.className = 'task-badge is-history';
+        histBadge.textContent = 'Done ' + t.completionHistory.length + '×';
+        taskMetaRow.appendChild(histBadge);
+      }
+
+      if (taskMetaRow.childNodes.length > 0) {
+        card.appendChild(taskMetaRow);
+      }
     }
 
     var bodyEl = document.createElement('div');
@@ -2215,6 +3653,55 @@
       }
 
       dom.snippetsContainer.appendChild(empty);
+      return;
+    }
+
+    if (state.prefs.viewMode === 'agenda') {
+      var agendaSections = groupTasksByDueAgenda(filtered, Date.now());
+      if (agendaSections.length === 0) {
+        var noTasks = document.createElement('div');
+        noTasks.className = 'empty-state';
+        var ntTitle = document.createElement('div');
+        ntTitle.className = 'empty-state-title';
+        ntTitle.textContent = 'No tasks in this view';
+        var ntDesc = document.createElement('div');
+        ntDesc.className = 'empty-state-desc';
+        ntDesc.textContent =
+          'Click Task in the composer (or Make Task on any snippet) to track due dates, reminders, and recurring schedules.';
+        noTasks.appendChild(ntTitle);
+        noTasks.appendChild(ntDesc);
+        dom.snippetsContainer.appendChild(noTasks);
+        return;
+      }
+
+      agendaSections.forEach(function (sec) {
+        var section = document.createElement('section');
+        section.className = 'agenda-section';
+
+        var header = document.createElement('div');
+        header.className = 'agenda-header' + (sec.key === 'overdue' ? ' is-overdue' : '');
+
+        var titleEl = document.createElement('div');
+        titleEl.className = 'agenda-title';
+        titleEl.textContent = sec.label;
+
+        var countEl = document.createElement('div');
+        countEl.className = 'day-count';
+        countEl.textContent =
+          sec.snippets.length + (sec.snippets.length === 1 ? ' task' : ' tasks');
+
+        header.appendChild(titleEl);
+        header.appendChild(countEl);
+        section.appendChild(header);
+
+        var cards = document.createElement('div');
+        cards.className = 'list-cards';
+        sec.snippets.forEach(function (snippet) {
+          cards.appendChild(createSnippetCard(snippet));
+        });
+        section.appendChild(cards);
+        dom.snippetsContainer.appendChild(section);
+      });
       return;
     }
 
@@ -2353,6 +3840,7 @@
   function renderAll() {
     applyTheme();
     renderSidebar();
+    renderReminders();
     renderTopbar();
     renderSnippets();
   }
@@ -2374,6 +3862,18 @@
 
     dom.navAll.addEventListener('click', setFilterAll);
     dom.navUntagged.addEventListener('click', setFilterUntagged);
+    dom.navTasksAll.addEventListener('click', function () {
+      setFilterMode('tasks-all');
+    });
+    dom.navTasksToday.addEventListener('click', function () {
+      setFilterMode('tasks-today');
+    });
+    dom.navTasksUpcoming.addEventListener('click', function () {
+      setFilterMode('tasks-upcoming');
+    });
+    dom.navTasksCompleted.addEventListener('click', function () {
+      setFilterMode('tasks-completed');
+    });
     dom.btnShowAll.addEventListener('click', function () {
       state.searchQuery = '';
       dom.searchInput.value = '';
@@ -2395,6 +3895,13 @@
 
     dom.viewList.addEventListener('click', function () {
       state.prefs.viewMode = 'list';
+      persistPrefs();
+      renderTopbar();
+      renderSnippets();
+    });
+
+    dom.viewAgenda.addEventListener('click', function () {
+      state.prefs.viewMode = 'agenda';
       persistPrefs();
       renderTopbar();
       renderSnippets();
@@ -2466,6 +3973,11 @@
       setTimeout(hideAutocomplete, 120);
     });
 
+    wireTaskFormControls(getComposerTaskControlEls(), null);
+    dom.composerTaskToggle.addEventListener('click', function () {
+      setComposerTaskActive(!state.composerTaskActive);
+    });
+
     dom.btnSave.addEventListener('click', handleSaveSnippet);
 
     dom.btnExport.addEventListener('click', exportSnippets);
@@ -2484,6 +3996,7 @@
   bindEvents();
   updateComposerClock();
   setInterval(updateComposerClock, 1000);
+  setInterval(renderReminders, 15000);
   renderComposerPreview();
   renderAll();
   dom.composerBody.focus();

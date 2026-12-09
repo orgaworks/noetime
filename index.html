@@ -68,6 +68,57 @@
         </button>
       </nav>
 
+      <div class="sidebar-nav-section">
+        <div class="sidebar-section-title">Tasks</div>
+        <nav class="sidebar-nav sidebar-nav-compact" aria-label="Task filters">
+          <button type="button" id="nav-tasks-all" class="nav-item">
+            <span class="nav-item-label">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="9 11 12 14 22 4"></polyline>
+                <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+              </svg>
+              <span>All Tasks</span>
+            </span>
+            <span id="count-tasks-all" class="count-badge">0</span>
+          </button>
+
+          <button type="button" id="nav-tasks-today" class="nav-item">
+            <span class="nav-item-label">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"></circle>
+                <polyline points="12 7 12 12 15 15"></polyline>
+              </svg>
+              <span>Today &amp; Overdue</span>
+            </span>
+            <span id="count-tasks-today" class="count-badge">0</span>
+          </button>
+
+          <button type="button" id="nav-tasks-upcoming" class="nav-item">
+            <span class="nav-item-label">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                <line x1="16" y1="2" x2="16" y2="6"></line>
+                <line x1="8" y1="2" x2="8" y2="6"></line>
+                <line x1="3" y1="10" x2="21" y2="10"></line>
+              </svg>
+              <span>Upcoming</span>
+            </span>
+            <span id="count-tasks-upcoming" class="count-badge">0</span>
+          </button>
+
+          <button type="button" id="nav-tasks-completed" class="nav-item">
+            <span class="nav-item-label">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                <polyline points="22 4 12 14.01 9 11.01"></polyline>
+              </svg>
+              <span>Completed</span>
+            </span>
+            <span id="count-tasks-completed" class="count-badge">0</span>
+          </button>
+        </nav>
+      </div>
+
       <div class="sidebar-section">
         <div class="sidebar-section-title">Nested Tags</div>
         <div id="tag-tree" class="tag-tree" role="tree" aria-label="Nested tags"></div>
@@ -113,6 +164,7 @@
           <div class="segmented" role="group" aria-label="View mode">
             <button type="button" id="view-timeline" class="segmented-btn is-active">5-Min Timeline</button>
             <button type="button" id="view-list" class="segmented-btn">List</button>
+            <button type="button" id="view-agenda" class="segmented-btn">By Due Date</button>
           </div>
 
           <div id="density-group" class="segmented" role="group" aria-label="Timeline density">
@@ -126,6 +178,9 @@
       </header>
 
       <div class="workspace-content">
+        <!-- Live Due Reminders Banner -->
+        <section id="reminder-banner" class="reminder-banner" aria-live="polite" hidden></section>
+
         <!-- Immediate Snippet Composer -->
         <section class="composer-card" aria-label="Create snippet">
           <div class="composer-header-wrap">
@@ -153,12 +208,82 @@
             <div id="body-tag-autocomplete" class="tag-autocomplete" role="listbox" aria-label="Inline tag suggestions" hidden></div>
           </div>
 
+          <!-- Task Configuration Panel -->
+          <div id="composer-task-panel" class="composer-task-panel" hidden>
+            <div class="task-panel-row">
+              <div class="task-field">
+                <label class="task-field-label" for="composer-due-date">Due</label>
+                <input type="date" id="composer-due-date" class="task-input">
+                <input type="time" id="composer-due-time" class="task-input" aria-label="Due time">
+              </div>
+
+              <div class="task-quick-dates" role="group" aria-label="Quick due dates">
+                <button type="button" id="composer-quick-today" class="quick-pill">Today</button>
+                <button type="button" id="composer-quick-tomorrow" class="quick-pill">Tomorrow</button>
+                <button type="button" id="composer-quick-nextweek" class="quick-pill">+7d</button>
+                <button type="button" id="composer-quick-clear" class="quick-pill">Clear</button>
+              </div>
+
+              <div class="task-field">
+                <label class="task-field-label" for="composer-priority">Priority</label>
+                <select id="composer-priority" class="task-input">
+                  <option value="none">None</option>
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="task-panel-row">
+              <div class="task-field">
+                <label class="task-field-label" for="composer-reminder-preset">Reminder</label>
+                <select id="composer-reminder-preset" class="task-input">
+                  <option value="none">None</option>
+                  <option value="at_due">At due time</option>
+                  <option value="15m">15 min before</option>
+                  <option value="1h">1 hour before</option>
+                  <option value="1d">1 day before</option>
+                  <option value="custom">Custom date/time</option>
+                </select>
+                <input type="datetime-local" id="composer-reminder-custom" class="task-input" aria-label="Custom reminder date and time" hidden>
+              </div>
+
+              <div class="task-field">
+                <label class="task-field-label" for="composer-recur-freq">Repeat</label>
+                <select id="composer-recur-freq" class="task-input">
+                  <option value="none">Does not repeat</option>
+                  <option value="daily">Daily</option>
+                  <option value="weekly">Weekly</option>
+                  <option value="monthly">Monthly</option>
+                  <option value="yearly">Yearly</option>
+                </select>
+                <div id="composer-recur-options" class="recur-options" hidden>
+                  <span class="recur-label">every</span>
+                  <input type="number" id="composer-recur-interval" class="task-input task-input-num" min="1" max="365" value="1" aria-label="Repeat interval">
+                  <span id="composer-recur-unit" class="recur-label">day(s)</span>
+                  <select id="composer-recur-mode" class="task-input" aria-label="Recurrence calculation basis">
+                    <option value="due_date">Based on due date</option>
+                    <option value="completed_date">Based on completed date</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <div class="composer-footer">
             <div class="composer-meta">
               <span class="live-dot" aria-hidden="true"></span>
               <span id="composer-clock" class="composer-clock"></span>
             </div>
             <div class="composer-actions">
+              <button type="button" id="composer-task-toggle" class="btn btn-subtle btn-sm composer-task-toggle" aria-pressed="false" title="Toggle task options (due date, reminder, recurring)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="9 11 12 14 22 4"></polyline>
+                  <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+                </svg>
+                <span>Task</span>
+              </button>
               <label class="pin-toggle" title="Keep header/tags after saving for rapid-fire notes">
                 <input type="checkbox" id="pin-header">
                 <span>Pin header</span>
