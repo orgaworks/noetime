@@ -81,10 +81,6 @@ button {
   cursor: pointer;
 }
 
-.mobile-only {
-  display: none;
-}
-
 /* App Shell */
 .app-shell {
   display: flex;
@@ -1532,6 +1528,10 @@ button {
 }
 
 /* Responsive */
+.mobile-only {
+  display: none;
+}
+
 @media (max-width: 860px) {
   .mobile-only {
     display: inline-flex;
