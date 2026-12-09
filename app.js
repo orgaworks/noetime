@@ -2317,9 +2317,6 @@
     btnImport: document.getElementById('btn-import'),
     importFile: document.getElementById('import-file'),
     btnDemoToggle: document.getElementById('btn-demo-toggle'),
-    topbar: document.getElementById('topbar'),
-    activeScope: document.getElementById('active-scope'),
-    btnShowAll: document.getElementById('btn-show-all'),
     searchInput: document.getElementById('search-input'),
     priorityFilter: document.getElementById('priority-filter'),
     viewTimeline: document.getElementById('view-timeline'),
@@ -2328,7 +2325,7 @@
     densityGroup: document.getElementById('density-group'),
     densityActive: document.getElementById('density-active'),
     densityFull: document.getElementById('density-full'),
-    timelineOrderRow: document.getElementById('timeline-order-row'),
+    sortControls: document.getElementById('sort-controls'),
     sortOrder: document.getElementById('sort-order'),
     dayTimeSort: document.getElementById('day-time-sort'),
     btnClockFormat: document.getElementById('btn-clock-format'),
@@ -2539,6 +2536,7 @@
     var isExpanded = mobile
       ? dom.sidebar.classList.contains('is-open')
       : !state.prefs.sidebarCollapsed;
+    dom.sidebarOpen.hidden = isExpanded;
     dom.sidebarOpen.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
     var label = isExpanded ? 'Collapse sidebar' : 'Expand sidebar';
     dom.sidebarOpen.title = label;
@@ -2547,12 +2545,13 @@
 
   function closeMobileDrawer() {
     var mobile = isMobileViewport();
-    if (mobile && document.activeElement && dom.sidebar.contains(document.activeElement)) {
-      dom.sidebarOpen.focus();
-    }
+    var hadFocus = mobile && document.activeElement && dom.sidebar.contains(document.activeElement);
     dom.sidebar.classList.remove('is-open');
     dom.sidebarBackdrop.hidden = true;
     applySidebarState();
+    if (hadFocus && !dom.sidebarOpen.hidden) {
+      dom.sidebarOpen.focus();
+    }
   }
 
   function toggleSidebar() {
@@ -2566,12 +2565,13 @@
       }
       return;
     }
+    var hadFocus = document.activeElement && dom.sidebar.contains(document.activeElement);
     state.prefs.sidebarCollapsed = !state.prefs.sidebarCollapsed;
     persistPrefs();
-    if (state.prefs.sidebarCollapsed && document.activeElement && dom.sidebar.contains(document.activeElement)) {
+    applySidebarState();
+    if (state.prefs.sidebarCollapsed && hadFocus && !dom.sidebarOpen.hidden) {
       dom.sidebarOpen.focus();
     }
-    applySidebarState();
   }
 
   function closeSidebar() {
@@ -2579,12 +2579,13 @@
       closeMobileDrawer();
       return;
     }
+    var hadFocus = document.activeElement && dom.sidebar.contains(document.activeElement);
     state.prefs.sidebarCollapsed = true;
     persistPrefs();
-    if (document.activeElement && dom.sidebar.contains(document.activeElement)) {
+    applySidebarState();
+    if (hadFocus && !dom.sidebarOpen.hidden) {
       dom.sidebarOpen.focus();
     }
-    applySidebarState();
   }
 
   // =========================================================================
@@ -2678,7 +2679,7 @@
   function setPriorityFilter(priority) {
     var valid = ['all', 'low', 'normal', 'medium', 'high'];
     state.priorityFilter = valid.indexOf(priority) !== -1 ? priority : 'all';
-    renderTopbar();
+    renderToolbar();
     renderSnippets();
     syncComposerFloatingState();
   }
@@ -2740,11 +2741,11 @@
   }
 
   function updateStickyOffsets() {
-    var topbarHeight = dom.topbar ? Math.round(dom.topbar.getBoundingClientRect().height) : 53;
-    document.documentElement.style.setProperty('--topbar-height', topbarHeight + 'px');
-    var dayHeaderTop = state.composerFloating ? topbarHeight + 60 : topbarHeight;
+    var topOffset = 0;
+    document.documentElement.style.setProperty('--topbar-height', topOffset + 'px');
+    var dayHeaderTop = state.composerFloating ? 60 : 0;
     document.documentElement.style.setProperty('--day-header-top', dayHeaderTop + 'px');
-    return topbarHeight;
+    return topOffset;
   }
 
   function applyComposerFloatingClasses() {
@@ -4314,43 +4315,7 @@
     });
   }
 
-  function renderTopbar() {
-    var hasFilter =
-      state.filter.type !== 'all' ||
-      state.priorityFilter !== 'all' ||
-      state.searchQuery.trim().length > 0;
-    dom.btnShowAll.hidden = !hasFilter;
-
-    var scopeText;
-    if (state.filter.type === 'tag' && state.filter.tagDisplay) {
-      scopeText = '#' + state.filter.tagDisplay;
-    } else if (state.filter.type === 'untagged') {
-      scopeText = 'Untagged Snippets';
-    } else if (state.filter.type === 'tasks-all') {
-      scopeText = 'All Tasks';
-    } else if (state.filter.type === 'tasks-today') {
-      scopeText = 'Today & Overdue Tasks';
-    } else if (state.filter.type === 'tasks-upcoming') {
-      scopeText = 'Upcoming Tasks';
-    } else if (state.filter.type === 'tasks-completed') {
-      scopeText = 'Completed Tasks';
-    } else if (state.filter.type === 'tasks-cancelled') {
-      scopeText = 'Cancelled Tasks';
-    } else if (state.filter.type === 'tasks-wont-do') {
-      scopeText = "Won't Do Tasks";
-    } else {
-      scopeText = 'All Snippets';
-    }
-
-    if (state.priorityFilter !== 'all') {
-      scopeText +=
-        ' · ' +
-        state.priorityFilter.charAt(0).toUpperCase() +
-        state.priorityFilter.slice(1) +
-        ' Priority';
-    }
-    dom.activeScope.textContent = scopeText;
-
+  function renderToolbar() {
     dom.priorityFilter.value = state.priorityFilter;
     dom.priorityFilter.classList.toggle('is-active', state.priorityFilter !== 'all');
 
@@ -4361,7 +4326,7 @@
     dom.viewList.classList.toggle('is-active', isList);
     dom.viewAgenda.classList.toggle('is-active', isAgenda);
 
-    dom.timelineOrderRow.hidden = isAgenda;
+    dom.sortControls.hidden = isAgenda;
     dom.densityGroup.hidden = !isTimeline;
     dom.densityActive.classList.toggle('is-active', state.prefs.timelineDensity !== 'full');
     dom.densityFull.classList.toggle('is-active', state.prefs.timelineDensity === 'full');
@@ -5345,10 +5310,9 @@
       '.day-section[data-day-key="' + dayKey + '"]'
     );
     if (section) {
-      var topbarHeight = dom.topbar ? Math.round(dom.topbar.getBoundingClientRect().height) : 53;
       var rawTop = section.getBoundingClientRect().top + window.scrollY;
-      var baseTargetY = Math.max(0, rawTop - topbarHeight - 4);
-      var targetY = baseTargetY > 80 ? Math.max(0, rawTop - topbarHeight - 60) : baseTargetY;
+      var baseTargetY = Math.max(0, rawTop - 4);
+      var targetY = baseTargetY > 80 ? Math.max(0, rawTop - 60) : baseTargetY;
       window.scrollTo({ top: targetY, behavior: 'smooth' });
 
       var prevHighlighted = dom.snippetsContainer.querySelector('.day-header.is-jump-highlight');
@@ -5660,7 +5624,7 @@
     applySidebarState();
     renderSidebar();
     renderReminders();
-    renderTopbar();
+    renderToolbar();
     renderComposerPreview();
     updateComposerMinifiedBar();
     renderSnippets();
@@ -5785,16 +5749,10 @@
     dom.navTasksWontDo.addEventListener('click', function () {
       setFilterMode('tasks-wont-do');
     });
-    dom.btnShowAll.addEventListener('click', function () {
-      state.searchQuery = '';
-      dom.searchInput.value = '';
-      state.priorityFilter = 'all';
-      setFilterAll();
-    });
 
     dom.searchInput.addEventListener('input', function () {
       state.searchQuery = dom.searchInput.value;
-      renderTopbar();
+      renderToolbar();
       renderSnippets();
       syncComposerFloatingState();
     });
@@ -5807,7 +5765,7 @@
       state.prefs.viewMode = 'timeline';
       persistPrefs();
       updateComposerClock();
-      renderTopbar();
+      renderToolbar();
       renderSnippets();
       syncComposerFloatingState();
     });
@@ -5816,7 +5774,7 @@
       state.prefs.viewMode = 'list';
       persistPrefs();
       updateComposerClock();
-      renderTopbar();
+      renderToolbar();
       renderSnippets();
       syncComposerFloatingState();
     });
@@ -5825,7 +5783,7 @@
       state.prefs.viewMode = 'agenda';
       persistPrefs();
       updateComposerClock();
-      renderTopbar();
+      renderToolbar();
       renderSnippets();
       syncComposerFloatingState();
     });
@@ -5834,7 +5792,7 @@
       state.prefs.timelineDensity = 'dynamic';
       persistPrefs();
       updateComposerClock();
-      renderTopbar();
+      renderToolbar();
       renderSnippets();
       syncComposerFloatingState();
     });
@@ -5843,7 +5801,7 @@
       state.prefs.timelineDensity = 'full';
       persistPrefs();
       updateComposerClock();
-      renderTopbar();
+      renderToolbar();
       renderSnippets();
       syncComposerFloatingState();
     });
@@ -5851,7 +5809,7 @@
     dom.sortOrder.addEventListener('change', function () {
       state.prefs.sortOrder = dom.sortOrder.value === 'asc' ? 'asc' : 'desc';
       persistPrefs();
-      renderTopbar();
+      renderToolbar();
       renderSnippets();
       syncComposerFloatingState();
     });
@@ -5860,7 +5818,7 @@
       var val = dom.dayTimeSort.value;
       state.prefs.timeSortOrder = val === 'asc' || val === 'desc' ? val : 'match';
       persistPrefs();
-      renderTopbar();
+      renderToolbar();
       renderSnippets();
       syncComposerFloatingState();
     });
@@ -5869,7 +5827,7 @@
       state.prefs.clockFormat = state.prefs.clockFormat === '12h' ? '24h' : '12h';
       persistPrefs();
       updateComposerClock();
-      renderTopbar();
+      renderToolbar();
       renderSnippets();
     });
 
