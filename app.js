@@ -690,6 +690,26 @@
     };
   }
 
+  function snippetMatchesPriority(snippet, selectedPriority) {
+    if (!selectedPriority || selectedPriority === 'all') {
+      return true;
+    }
+    var target = String(selectedPriority).toLowerCase();
+    if (
+      target !== 'low' &&
+      target !== 'normal' &&
+      target !== 'medium' &&
+      target !== 'high'
+    ) {
+      return true;
+    }
+    if (!snippet || !snippet.isTask || !snippet.task) {
+      return false;
+    }
+    var normalized = normalizeTask(snippet.task);
+    return Boolean(normalized && normalized.priority === target);
+  }
+
   function computeNextRecurrence(task, completedAtMs) {
     var normalized = normalizeTask(task);
     if (!normalized || !normalized.recurrence) {
@@ -1521,6 +1541,7 @@
     getTaskDueTimestamp: getTaskDueTimestamp,
     computeReminderTimestamp: computeReminderTimestamp,
     normalizeTask: normalizeTask,
+    snippetMatchesPriority: snippetMatchesPriority,
     computeNextRecurrence: computeNextRecurrence,
     completeTaskState: completeTaskState,
     getTaskDueBucket: getTaskDueBucket,
@@ -1681,6 +1702,7 @@
       tagDisplay: null
     },
     composerTaskActive: false,
+    priorityFilter: 'all',
     searchQuery: '',
     expandedTags: Object.create(null),
     editingId: null,
@@ -1733,6 +1755,7 @@
     activeScope: document.getElementById('active-scope'),
     btnShowAll: document.getElementById('btn-show-all'),
     searchInput: document.getElementById('search-input'),
+    priorityFilter: document.getElementById('priority-filter'),
     viewTimeline: document.getElementById('view-timeline'),
     viewList: document.getElementById('view-list'),
     viewAgenda: document.getElementById('view-agenda'),
@@ -2014,6 +2037,10 @@
         if (!snippet.isTask || !snippet.task || snippet.task.status !== 'completed') return false;
       }
 
+      if (!snippetMatchesPriority(snippet, state.priorityFilter)) {
+        return false;
+      }
+
       if (query) {
         var cleanQuery = query.charAt(0) === '#' ? query.slice(1) : query;
         var haystack = [
@@ -2062,6 +2089,13 @@
     state.filter = { type: 'tag', tagKey: key, tagDisplay: tagPath };
     renderAll();
     closeMobileDrawer();
+  }
+
+  function setPriorityFilter(priority) {
+    var valid = ['all', 'low', 'normal', 'medium', 'high'];
+    state.priorityFilter = valid.indexOf(priority) !== -1 ? priority : 'all';
+    renderTopbar();
+    renderSnippets();
   }
 
   // =========================================================================
@@ -3387,24 +3421,40 @@
   }
 
   function renderTopbar() {
-    var hasFilter = state.filter.type !== 'all' || state.searchQuery.trim().length > 0;
+    var hasFilter =
+      state.filter.type !== 'all' ||
+      state.priorityFilter !== 'all' ||
+      state.searchQuery.trim().length > 0;
     dom.btnShowAll.hidden = !hasFilter;
 
+    var scopeText;
     if (state.filter.type === 'tag' && state.filter.tagDisplay) {
-      dom.activeScope.textContent = '#' + state.filter.tagDisplay;
+      scopeText = '#' + state.filter.tagDisplay;
     } else if (state.filter.type === 'untagged') {
-      dom.activeScope.textContent = 'Untagged Snippets';
+      scopeText = 'Untagged Snippets';
     } else if (state.filter.type === 'tasks-all') {
-      dom.activeScope.textContent = 'All Tasks';
+      scopeText = 'All Tasks';
     } else if (state.filter.type === 'tasks-today') {
-      dom.activeScope.textContent = 'Today & Overdue Tasks';
+      scopeText = 'Today & Overdue Tasks';
     } else if (state.filter.type === 'tasks-upcoming') {
-      dom.activeScope.textContent = 'Upcoming Tasks';
+      scopeText = 'Upcoming Tasks';
     } else if (state.filter.type === 'tasks-completed') {
-      dom.activeScope.textContent = 'Completed Tasks';
+      scopeText = 'Completed Tasks';
     } else {
-      dom.activeScope.textContent = 'All Snippets';
+      scopeText = 'All Snippets';
     }
+
+    if (state.priorityFilter !== 'all') {
+      scopeText +=
+        ' · ' +
+        state.priorityFilter.charAt(0).toUpperCase() +
+        state.priorityFilter.slice(1) +
+        ' Priority';
+    }
+    dom.activeScope.textContent = scopeText;
+
+    dom.priorityFilter.value = state.priorityFilter;
+    dom.priorityFilter.classList.toggle('is-active', state.priorityFilter !== 'all');
 
     var isTimeline = state.prefs.viewMode === 'timeline';
     var isList = state.prefs.viewMode === 'list';
@@ -3624,9 +3674,20 @@
       }
 
       if (t.priority) {
-        var prioBadge = document.createElement('span');
-        prioBadge.className = 'task-badge is-priority-' + t.priority;
+        var isPrioActive = state.priorityFilter === t.priority;
+        var prioBadge = document.createElement('button');
+        prioBadge.type = 'button';
+        prioBadge.className =
+          'task-badge is-priority-' + t.priority + (isPrioActive ? ' is-active-filter' : '');
+        prioBadge.title = isPrioActive
+          ? 'Clear priority filter'
+          : 'Filter by ' + t.priority + ' priority';
         prioBadge.textContent = t.priority.charAt(0).toUpperCase() + t.priority.slice(1) + ' priority';
+        (function (prio) {
+          prioBadge.addEventListener('click', function () {
+            setPriorityFilter(state.priorityFilter === prio ? 'all' : prio);
+          });
+        })(t.priority);
         taskMetaRow.appendChild(prioBadge);
       }
 
@@ -3689,12 +3750,12 @@
       desc.textContent =
         state.snippets.length === 0
           ? 'Type a thought above and press Save Snippet (or ⌘/Ctrl + Enter) to timestamp it immediately.'
-          : 'Try clearing the active tag filter or search query.';
+          : 'Try clearing the active tag, priority filter, or search query.';
 
       empty.appendChild(title);
       empty.appendChild(desc);
 
-      if (state.filter.type !== 'all' || state.searchQuery.trim()) {
+      if (state.filter.type !== 'all' || state.priorityFilter !== 'all' || state.searchQuery.trim()) {
         var resetBtn = document.createElement('button');
         resetBtn.type = 'button';
         resetBtn.className = 'btn btn-subtle btn-sm';
@@ -3702,6 +3763,7 @@
         resetBtn.addEventListener('click', function () {
           state.searchQuery = '';
           dom.searchInput.value = '';
+          state.priorityFilter = 'all';
           setFilterAll();
         });
         empty.appendChild(resetBtn);
@@ -3934,6 +3996,7 @@
     dom.btnShowAll.addEventListener('click', function () {
       state.searchQuery = '';
       dom.searchInput.value = '';
+      state.priorityFilter = 'all';
       setFilterAll();
     });
 
@@ -3941,6 +4004,10 @@
       state.searchQuery = dom.searchInput.value;
       renderTopbar();
       renderSnippets();
+    });
+
+    dom.priorityFilter.addEventListener('change', function () {
+      setPriorityFilter(dom.priorityFilter.value);
     });
 
     dom.viewTimeline.addEventListener('click', function () {

@@ -541,6 +541,37 @@ button {
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
+.priority-filter-select {
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  outline: none;
+  cursor: pointer;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.priority-filter-select:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.priority-filter-select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.priority-filter-select.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
 .workspace-content {
   width: 100%;
   max-width: 880px;
@@ -1468,6 +1499,21 @@ button {
 .task-badge.is-priority-low {
   background: var(--bg-muted);
   color: var(--text-muted);
+}
+
+button.task-badge {
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+button.task-badge:hover {
+  border-color: currentColor;
+}
+
+button.task-badge.is-active-filter {
+  border-color: currentColor;
+  box-shadow: 0 0 0 2px var(--accent-soft);
 }
 
 .task-badge.is-reminder {

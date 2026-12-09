@@ -161,6 +161,14 @@
             <input type="search" id="search-input" class="search-input" placeholder="Search snippets or #tags..." aria-label="Search snippets or tags">
           </div>
 
+          <select id="priority-filter" class="priority-filter-select" aria-label="Filter by priority" title="Filter timeline by task priority">
+            <option value="all" selected>All Priorities</option>
+            <option value="low">Low Priority</option>
+            <option value="normal">Normal Priority</option>
+            <option value="medium">Medium Priority</option>
+            <option value="high">High Priority</option>
+          </select>
+
           <div class="segmented" role="group" aria-label="View mode">
             <button type="button" id="view-timeline" class="segmented-btn is-active">5-Min Timeline</button>
             <button type="button" id="view-list" class="segmented-btn">List</button>
