@@ -252,6 +252,57 @@
     return false;
   }
 
+  function applyInheritedTag(headerRaw, body, inheritedTag, knownTagPaths) {
+    var trimmedHeader = typeof headerRaw === 'string' ? headerRaw.trim() : '';
+    var initialMeta = extractSnippetMeta(trimmedHeader, body, knownTagPaths);
+
+    if (typeof inheritedTag !== 'string' || !inheritedTag.trim()) {
+      return {
+        headerRaw: trimmedHeader,
+        inheritedTag: null,
+        wasInherited: false,
+        meta: initialMeta
+      };
+    }
+
+    var stripped = inheritedTag.trim().replace(/^#+/, '');
+    var segments = stripped
+      .split('/')
+      .map(normalizeSegment)
+      .filter(Boolean);
+    var normalizedInherited = segments.join('/');
+
+    if (!normalizedInherited) {
+      return {
+        headerRaw: trimmedHeader,
+        inheritedTag: null,
+        wasInherited: false,
+        meta: initialMeta
+      };
+    }
+
+    if (snippetMatchesTag({ tags: initialMeta.tags }, normalizedInherited)) {
+      return {
+        headerRaw: trimmedHeader,
+        inheritedTag: null,
+        wasInherited: false,
+        meta: initialMeta
+      };
+    }
+
+    var effectiveHeaderRaw = trimmedHeader
+      ? trimmedHeader + ' #' + normalizedInherited
+      : '#' + normalizedInherited;
+    var finalMeta = extractSnippetMeta(effectiveHeaderRaw, body, knownTagPaths);
+
+    return {
+      headerRaw: effectiveHeaderRaw,
+      inheritedTag: normalizedInherited,
+      wasInherited: true,
+      meta: finalMeta
+    };
+  }
+
   function compareNatural(a, b) {
     return a.localeCompare(b, undefined, {
       numeric: true,
@@ -1636,6 +1687,7 @@
     parseInlineTags: parseInlineTags,
     extractSnippetMeta: extractSnippetMeta,
     snippetMatchesTag: snippetMatchesTag,
+    applyInheritedTag: applyInheritedTag,
     buildTagTree: buildTagTree,
     collectAllTagPaths: collectAllTagPaths,
     getFiveMinBucketStart: getFiveMinBucketStart,
@@ -2249,15 +2301,28 @@
     return collectAllTagPaths(buildTagTree(state.snippets));
   }
 
+  function getActiveInheritedTag() {
+    return state.filter.type === 'tag' && state.filter.tagDisplay
+      ? state.filter.tagDisplay
+      : null;
+  }
+
   function renderComposerPreview() {
+    var knownPaths = getKnownTagPaths();
     var meta = extractSnippetMeta(
       dom.composerHeader.value,
       dom.composerBody.value,
-      getKnownTagPaths()
+      knownPaths
+    );
+    var inherited = applyInheritedTag(
+      dom.composerHeader.value,
+      dom.composerBody.value,
+      getActiveInheritedTag(),
+      knownPaths
     );
     dom.composerTagPreview.textContent = '';
 
-    if (!meta.title && meta.tags.length === 0) {
+    if (!meta.title && meta.tags.length === 0 && !inherited.wasInherited) {
       dom.composerTagPreview.hidden = true;
       return;
     }
@@ -2288,6 +2353,16 @@
       originSpan.textContent = 'inline';
       inlinePill.appendChild(originSpan);
       dom.composerTagPreview.appendChild(inlinePill);
+    }
+
+    if (inherited.wasInherited) {
+      var inheritedPill = createTagPillElement(inherited.inheritedTag, false, 'is-inherited');
+      inheritedPill.title = 'Automatically inherited from active tag filter';
+      var autoSpan = document.createElement('span');
+      autoSpan.className = 'tag-pill-origin';
+      autoSpan.textContent = 'auto';
+      inheritedPill.appendChild(autoSpan);
+      dom.composerTagPreview.appendChild(inheritedPill);
     }
   }
 
@@ -2868,7 +2943,13 @@
 
     var cleanBody = dom.composerBody.value.replace(/\s+$/, '');
     var headerRaw = dom.composerHeader.value.trim();
-    var meta = extractSnippetMeta(headerRaw, cleanBody, getKnownTagPaths());
+    var inherited = applyInheritedTag(
+      headerRaw,
+      cleanBody,
+      getActiveInheritedTag(),
+      getKnownTagPaths()
+    );
+    var meta = inherited.meta;
     var now = Date.now();
     var isTask = state.composerTaskActive;
     var task = isTask ? readTaskFromControls(getComposerTaskControlEls(), null) : null;
@@ -2878,7 +2959,7 @@
       createdAt: now,
       manual: null,
       updatedAt: now,
-      headerRaw: headerRaw,
+      headerRaw: inherited.headerRaw,
       title: meta.title,
       headerTags: meta.headerTags,
       inlineTags: meta.inlineTags,
@@ -4501,6 +4582,7 @@
     renderSidebar();
     renderReminders();
     renderTopbar();
+    renderComposerPreview();
     renderSnippets();
   }
 

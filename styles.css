@@ -1134,6 +1134,17 @@ button {
   border-color: rgba(116, 143, 252, 0.4);
 }
 
+.tag-pill.is-inherited {
+  border-style: dotted;
+  border-color: rgba(59, 91, 219, 0.48);
+  background: rgba(59, 91, 219, 0.08);
+}
+
+[data-theme="dark"] .tag-pill.is-inherited {
+  border-color: rgba(116, 143, 252, 0.52);
+  background: rgba(116, 143, 252, 0.12);
+}
+
 .tag-pill-origin {
   font-size: 10px;
   text-transform: uppercase;
