@@ -426,6 +426,47 @@
     return parsedMs;
   }
 
+  function collectDaySnippetCounts(snippets) {
+    var counts = Object.create(null);
+    var list = Array.isArray(snippets) ? snippets : [];
+    for (var i = 0; i < list.length; i++) {
+      var ts = getSnippetTimestamp(list[i]);
+      if (!Number.isFinite(ts)) {
+        continue;
+      }
+      var dayKey = getLocalDayKey(ts);
+      counts[dayKey] = (counts[dayKey] || 0) + 1;
+    }
+    return counts;
+  }
+
+  function buildCalendarMonthGrid(year, monthIndex) {
+    var firstOfMonth = new Date(year, monthIndex, 1, 12, 0, 0, 0);
+    var normYear = firstOfMonth.getFullYear();
+    var normMonth = firstOfMonth.getMonth();
+    var firstWeekday = firstOfMonth.getDay();
+    var daysInMonth = new Date(normYear, normMonth + 1, 0).getDate();
+    var totalCells = Math.ceil((firstWeekday + daysInMonth) / 7) * 7;
+    var cells = [];
+
+    for (var i = 0; i < totalCells; i++) {
+      var d = new Date(normYear, normMonth, 1 - firstWeekday + i, 12, 0, 0, 0);
+      cells.push({
+        dateKey: formatLocalDateKey(d),
+        dayNumber: d.getDate(),
+        year: d.getFullYear(),
+        monthIndex: d.getMonth(),
+        inCurrentMonth: d.getMonth() === normMonth
+      });
+    }
+
+    return {
+      year: normYear,
+      monthIndex: normMonth,
+      cells: cells
+    };
+  }
+
   function groupByFiveMinuteIncrements(snippets, options) {
     var opts = options || {};
     var sortOrder = opts.sortOrder === 'asc' ? 'asc' : 'desc';
@@ -1602,6 +1643,8 @@
     getSnippetTimestamp: getSnippetTimestamp,
     hasManualTimestamp: hasManualTimestamp,
     resolveManualTimestampEdit: resolveManualTimestampEdit,
+    collectDaySnippetCounts: collectDaySnippetCounts,
+    buildCalendarMonthGrid: buildCalendarMonthGrid,
     groupByFiveMinuteIncrements: groupByFiveMinuteIncrements,
     parseLocalDateKey: parseLocalDateKey,
     formatLocalDateKey: formatLocalDateKey,
@@ -1778,6 +1821,13 @@
     searchQuery: '',
     expandedTags: Object.create(null),
     editingId: null,
+    calendar: {
+      isOpen: false,
+      anchorDayKey: null,
+      anchorEl: null,
+      viewYear: null,
+      viewMonth: null
+    },
     autocomplete: {
       items: [],
       activeIndex: -1,
@@ -1862,7 +1912,8 @@
     pinHeader: document.getElementById('pin-header'),
     btnSave: document.getElementById('btn-save'),
     snippetsContainer: document.getElementById('snippets-container'),
-    toastContainer: document.getElementById('toast-container')
+    toastContainer: document.getElementById('toast-container'),
+    dateCalendarPopover: document.getElementById('date-calendar-popover')
   };
 
   // =========================================================================
@@ -3887,6 +3938,7 @@
   }
 
   function renderSnippets() {
+    closeCalendarPopover();
     var filtered = getFilteredSnippets();
     dom.snippetsContainer.textContent = '';
 
@@ -3985,22 +4037,9 @@
       dayGroups.forEach(function (dayGroup) {
         var daySection = document.createElement('section');
         daySection.className = 'day-section';
+        daySection.setAttribute('data-day-key', dayGroup.dayKey);
 
-        var dayHeader = document.createElement('div');
-        dayHeader.className = 'day-header';
-
-        var dayTitle = document.createElement('div');
-        dayTitle.className = 'day-title';
-        dayTitle.textContent = formatDayHeading(dayGroup.dayStartMs);
-
-        var dayCount = document.createElement('div');
-        dayCount.className = 'day-count';
-        dayCount.textContent =
-          dayGroup.snippetCount + (dayGroup.snippetCount === 1 ? ' snippet' : ' snippets');
-
-        dayHeader.appendChild(dayTitle);
-        dayHeader.appendChild(dayCount);
-        daySection.appendChild(dayHeader);
+        daySection.appendChild(createDayHeader(dayGroup));
 
         var slotsWrap = document.createElement('div');
         slotsWrap.className = 'timeline-slots';
@@ -4076,22 +4115,9 @@
       listGroups.forEach(function (dayGroup) {
         var daySection = document.createElement('section');
         daySection.className = 'day-section';
+        daySection.setAttribute('data-day-key', dayGroup.dayKey);
 
-        var dayHeader = document.createElement('div');
-        dayHeader.className = 'day-header';
-
-        var dayTitle = document.createElement('div');
-        dayTitle.className = 'day-title';
-        dayTitle.textContent = formatDayHeading(dayGroup.dayStartMs);
-
-        var dayCount = document.createElement('div');
-        dayCount.className = 'day-count';
-        dayCount.textContent =
-          dayGroup.snippetCount + (dayGroup.snippetCount === 1 ? ' snippet' : ' snippets');
-
-        dayHeader.appendChild(dayTitle);
-        dayHeader.appendChild(dayCount);
-        daySection.appendChild(dayHeader);
+        daySection.appendChild(createDayHeader(dayGroup));
 
         var listWrap = document.createElement('div');
         listWrap.className = 'list-cards';
@@ -4106,6 +4132,360 @@
         dom.snippetsContainer.appendChild(daySection);
       });
     }
+  }
+
+  var jumpHighlightTimer = null;
+
+  function closeCalendarPopover() {
+    if (state.calendar.anchorEl) {
+      state.calendar.anchorEl.setAttribute('aria-expanded', 'false');
+    }
+    state.calendar = {
+      isOpen: false,
+      anchorDayKey: null,
+      anchorEl: null,
+      viewYear: null,
+      viewMonth: null
+    };
+    dom.dateCalendarPopover.hidden = true;
+    dom.dateCalendarPopover.textContent = '';
+  }
+
+  function positionCalendarPopover() {
+    if (
+      !state.calendar.isOpen ||
+      !state.calendar.anchorEl ||
+      !document.body.contains(state.calendar.anchorEl)
+    ) {
+      closeCalendarPopover();
+      return;
+    }
+    var rect = state.calendar.anchorEl.getBoundingClientRect();
+    var popRect = dom.dateCalendarPopover.getBoundingClientRect();
+    var top = rect.bottom + 6;
+    if (top + popRect.height > window.innerHeight - 12) {
+      top = Math.max(12, rect.top - popRect.height - 6);
+    }
+    var left = Math.max(12, Math.min(rect.left, window.innerWidth - popRect.width - 12));
+    dom.dateCalendarPopover.style.left = Math.round(left) + 'px';
+    dom.dateCalendarPopover.style.top = Math.round(top) + 'px';
+  }
+
+  function jumpToDay(dayKey) {
+    closeCalendarPopover();
+    var section = dom.snippetsContainer.querySelector(
+      '.day-section[data-day-key="' + dayKey + '"]'
+    );
+    if (section) {
+      var topbarEl = document.querySelector('.topbar');
+      var topbarHeight = topbarEl ? topbarEl.getBoundingClientRect().height : 53;
+      var targetY = Math.max(
+        0,
+        section.getBoundingClientRect().top + window.scrollY - topbarHeight - 4
+      );
+      window.scrollTo({ top: targetY, behavior: 'smooth' });
+
+      var prevHighlighted = dom.snippetsContainer.querySelector('.day-header.is-jump-highlight');
+      if (prevHighlighted) {
+        prevHighlighted.classList.remove('is-jump-highlight');
+      }
+      if (jumpHighlightTimer) {
+        clearTimeout(jumpHighlightTimer);
+        jumpHighlightTimer = null;
+      }
+      var header = section.querySelector('.day-header');
+      if (header) {
+        header.classList.add('is-jump-highlight');
+        jumpHighlightTimer = setTimeout(function () {
+          header.classList.remove('is-jump-highlight');
+          jumpHighlightTimer = null;
+        }, 1500);
+      }
+      return true;
+    }
+
+    var parsed = parseLocalDateKey(dayKey);
+    var label = parsed
+      ? new Date(parsed.year, parsed.monthIndex, parsed.day, 12, 0, 0, 0).toLocaleDateString([], {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric'
+        })
+      : dayKey;
+
+    var allCounts = collectDaySnippetCounts(state.snippets);
+    if (allCounts[dayKey] > 0) {
+      showToast('No matching snippets on ' + label, {
+        actionLabel: 'Show All',
+        onAction: function () {
+          state.searchQuery = '';
+          dom.searchInput.value = '';
+          state.priorityFilter = 'all';
+          state.filter = { type: 'all', tagKey: null, tagDisplay: null };
+          renderAll();
+          jumpToDay(dayKey);
+        }
+      });
+    } else {
+      showToast('No snippets on ' + label);
+    }
+    return false;
+  }
+
+  function renderCalendarPopover() {
+    dom.dateCalendarPopover.textContent = '';
+
+    var grid = buildCalendarMonthGrid(state.calendar.viewYear, state.calendar.viewMonth);
+    state.calendar.viewYear = grid.year;
+    state.calendar.viewMonth = grid.monthIndex;
+
+    var dayCounts = collectDaySnippetCounts(getFilteredSnippets());
+    var todayKey = getLocalDayKey(Date.now());
+
+    var header = document.createElement('div');
+    header.className = 'calendar-header';
+
+    var prevBtn = document.createElement('button');
+    prevBtn.type = 'button';
+    prevBtn.className = 'calendar-nav-btn';
+    prevBtn.setAttribute('aria-label', 'Previous month');
+    prevBtn.textContent = '‹';
+    prevBtn.addEventListener('click', function () {
+      state.calendar.viewMonth -= 1;
+      renderCalendarPopover();
+    });
+
+    var monthLabel = document.createElement('div');
+    monthLabel.className = 'calendar-month-label';
+    monthLabel.textContent = new Date(grid.year, grid.monthIndex, 1, 12, 0, 0, 0).toLocaleDateString(
+      [],
+      { month: 'long', year: 'numeric' }
+    );
+
+    var nextBtn = document.createElement('button');
+    nextBtn.type = 'button';
+    nextBtn.className = 'calendar-nav-btn';
+    nextBtn.setAttribute('aria-label', 'Next month');
+    nextBtn.textContent = '›';
+    nextBtn.addEventListener('click', function () {
+      state.calendar.viewMonth += 1;
+      renderCalendarPopover();
+    });
+
+    header.appendChild(prevBtn);
+    header.appendChild(monthLabel);
+    header.appendChild(nextBtn);
+    dom.dateCalendarPopover.appendChild(header);
+
+    var weekdaysRow = document.createElement('div');
+    weekdaysRow.className = 'calendar-weekdays';
+    ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].forEach(function (wd) {
+      var wdEl = document.createElement('span');
+      wdEl.textContent = wd;
+      weekdaysRow.appendChild(wdEl);
+    });
+    dom.dateCalendarPopover.appendChild(weekdaysRow);
+
+    var gridEl = document.createElement('div');
+    gridEl.className = 'calendar-grid';
+
+    grid.cells.forEach(function (cell) {
+      var count = dayCounts[cell.dateKey] || 0;
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className =
+        'calendar-day' +
+        (!cell.inCurrentMonth ? ' is-outside' : '') +
+        (cell.dateKey === todayKey ? ' is-today' : '') +
+        (cell.dateKey === state.calendar.anchorDayKey ? ' is-selected' : '') +
+        (count > 0 ? ' has-notes' : '');
+
+      var fullDateText = new Date(
+        cell.year,
+        cell.monthIndex,
+        cell.dayNumber,
+        12,
+        0,
+        0,
+        0
+      ).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+      var labelText =
+        count > 0
+          ? fullDateText + ' (' + count + (count === 1 ? ' snippet' : ' snippets') + ')'
+          : fullDateText;
+      btn.setAttribute('aria-label', labelText);
+      btn.title = labelText;
+
+      var numSpan = document.createElement('span');
+      numSpan.className = 'calendar-day-num';
+      numSpan.textContent = String(cell.dayNumber);
+      btn.appendChild(numSpan);
+
+      if (count > 0) {
+        var dotSpan = document.createElement('span');
+        dotSpan.className = 'calendar-day-dot';
+        dotSpan.setAttribute('aria-hidden', 'true');
+        btn.appendChild(dotSpan);
+      }
+
+      btn.addEventListener('click', function () {
+        jumpToDay(cell.dateKey);
+      });
+
+      gridEl.appendChild(btn);
+    });
+
+    dom.dateCalendarPopover.appendChild(gridEl);
+
+    var footer = document.createElement('div');
+    footer.className = 'calendar-footer';
+
+    var legend = document.createElement('span');
+    legend.className = 'calendar-legend';
+    var legendDot = document.createElement('span');
+    legendDot.className = 'calendar-legend-dot';
+    legendDot.setAttribute('aria-hidden', 'true');
+    var legendText = document.createElement('span');
+    legendText.textContent = 'Has notes';
+    legend.appendChild(legendDot);
+    legend.appendChild(legendText);
+
+    var todayBtn = document.createElement('button');
+    todayBtn.type = 'button';
+    todayBtn.className = 'btn btn-subtle btn-xs';
+    todayBtn.textContent = 'Today';
+    todayBtn.addEventListener('click', function () {
+      if (dayCounts[todayKey] > 0) {
+        jumpToDay(todayKey);
+        return;
+      }
+      var now = new Date();
+      var alreadyOnTodayMonth =
+        state.calendar.viewYear === now.getFullYear() &&
+        state.calendar.viewMonth === now.getMonth();
+      state.calendar.viewYear = now.getFullYear();
+      state.calendar.viewMonth = now.getMonth();
+      renderCalendarPopover();
+      if (alreadyOnTodayMonth) {
+        showToast('No snippets today');
+      }
+    });
+
+    footer.appendChild(legend);
+    footer.appendChild(todayBtn);
+    dom.dateCalendarPopover.appendChild(footer);
+
+    dom.dateCalendarPopover.hidden = false;
+    positionCalendarPopover();
+  }
+
+  function openCalendarPopover(anchorEl, dayKey) {
+    if (state.calendar.isOpen && state.calendar.anchorEl === anchorEl) {
+      closeCalendarPopover();
+      return;
+    }
+    if (state.calendar.anchorEl) {
+      state.calendar.anchorEl.setAttribute('aria-expanded', 'false');
+    }
+    var parsed = parseLocalDateKey(dayKey);
+    var now = new Date();
+    state.calendar = {
+      isOpen: true,
+      anchorDayKey: dayKey,
+      anchorEl: anchorEl,
+      viewYear: parsed ? parsed.year : now.getFullYear(),
+      viewMonth: parsed ? parsed.monthIndex : now.getMonth()
+    };
+    anchorEl.setAttribute('aria-expanded', 'true');
+    renderCalendarPopover();
+  }
+
+  function createDayHeader(dayGroup) {
+    var dayHeader = document.createElement('div');
+    dayHeader.className = 'day-header';
+
+    var dayTitleBtn = document.createElement('button');
+    dayTitleBtn.type = 'button';
+    dayTitleBtn.className = 'day-title day-title-btn';
+    dayTitleBtn.setAttribute('aria-haspopup', 'dialog');
+    dayTitleBtn.setAttribute('aria-expanded', 'false');
+    dayTitleBtn.title = 'Jump to date';
+
+    var svgNs = 'http://www.w3.org/2000/svg';
+    var calIcon = document.createElementNS(svgNs, 'svg');
+    calIcon.setAttribute('width', '13');
+    calIcon.setAttribute('height', '13');
+    calIcon.setAttribute('viewBox', '0 0 24 24');
+    calIcon.setAttribute('fill', 'none');
+    calIcon.setAttribute('stroke', 'currentColor');
+    calIcon.setAttribute('stroke-width', '2');
+    calIcon.setAttribute('stroke-linecap', 'round');
+    calIcon.setAttribute('stroke-linejoin', 'round');
+    calIcon.setAttribute('aria-hidden', 'true');
+    calIcon.setAttribute('class', 'day-title-icon');
+    var rect = document.createElementNS(svgNs, 'rect');
+    rect.setAttribute('x', '3');
+    rect.setAttribute('y', '4');
+    rect.setAttribute('width', '18');
+    rect.setAttribute('height', '18');
+    rect.setAttribute('rx', '2');
+    rect.setAttribute('ry', '2');
+    var l1 = document.createElementNS(svgNs, 'line');
+    l1.setAttribute('x1', '16');
+    l1.setAttribute('y1', '2');
+    l1.setAttribute('x2', '16');
+    l1.setAttribute('y2', '6');
+    var l2 = document.createElementNS(svgNs, 'line');
+    l2.setAttribute('x1', '8');
+    l2.setAttribute('y1', '2');
+    l2.setAttribute('x2', '8');
+    l2.setAttribute('y2', '6');
+    var l3 = document.createElementNS(svgNs, 'line');
+    l3.setAttribute('x1', '3');
+    l3.setAttribute('y1', '10');
+    l3.setAttribute('x2', '21');
+    l3.setAttribute('y2', '10');
+    calIcon.appendChild(rect);
+    calIcon.appendChild(l1);
+    calIcon.appendChild(l2);
+    calIcon.appendChild(l3);
+
+    var titleText = document.createElement('span');
+    titleText.className = 'day-title-text';
+    titleText.textContent = formatDayHeading(dayGroup.dayStartMs);
+
+    var chevIcon = document.createElementNS(svgNs, 'svg');
+    chevIcon.setAttribute('width', '12');
+    chevIcon.setAttribute('height', '12');
+    chevIcon.setAttribute('viewBox', '0 0 24 24');
+    chevIcon.setAttribute('fill', 'none');
+    chevIcon.setAttribute('stroke', 'currentColor');
+    chevIcon.setAttribute('stroke-width', '2.2');
+    chevIcon.setAttribute('stroke-linecap', 'round');
+    chevIcon.setAttribute('stroke-linejoin', 'round');
+    chevIcon.setAttribute('aria-hidden', 'true');
+    chevIcon.setAttribute('class', 'day-title-chevron');
+    var poly = document.createElementNS(svgNs, 'polyline');
+    poly.setAttribute('points', '6 9 12 15 18 9');
+    chevIcon.appendChild(poly);
+
+    dayTitleBtn.appendChild(calIcon);
+    dayTitleBtn.appendChild(titleText);
+    dayTitleBtn.appendChild(chevIcon);
+
+    dayTitleBtn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      openCalendarPopover(dayTitleBtn, dayGroup.dayKey);
+    });
+
+    var dayCount = document.createElement('div');
+    dayCount.className = 'day-count';
+    dayCount.textContent =
+      dayGroup.snippetCount + (dayGroup.snippetCount === 1 ? ' snippet' : ' snippets');
+
+    dayHeader.appendChild(dayTitleBtn);
+    dayHeader.appendChild(dayCount);
+    return dayHeader;
   }
 
   function renderAll() {
@@ -4125,7 +4505,35 @@
     dom.sidebarOpen.addEventListener('click', toggleSidebar);
     dom.sidebarClose.addEventListener('click', closeSidebar);
     dom.sidebarBackdrop.addEventListener('click', closeMobileDrawer);
-    window.addEventListener('resize', applySidebarState);
+    window.addEventListener('resize', function () {
+      applySidebarState();
+      if (state.calendar.isOpen) {
+        positionCalendarPopover();
+      }
+    });
+
+    document.addEventListener('click', function (e) {
+      if (!state.calendar.isOpen) {
+        return;
+      }
+      if (
+        dom.dateCalendarPopover.contains(e.target) ||
+        (state.calendar.anchorEl && state.calendar.anchorEl.contains(e.target))
+      ) {
+        return;
+      }
+      closeCalendarPopover();
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (state.calendar.isOpen && e.key === 'Escape') {
+        var anchor = state.calendar.anchorEl;
+        closeCalendarPopover();
+        if (anchor && document.body.contains(anchor)) {
+          anchor.focus();
+        }
+      }
+    });
 
     dom.themeToggle.addEventListener('click', function () {
       state.prefs.theme = state.prefs.theme === 'dark' ? 'light' : 'dark';
