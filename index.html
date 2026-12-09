@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NoteTime — Timestamped Snippet Notes</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside id="sidebar" class="sidebar" aria-label="Navigation and Nested Tags">
+      <div class="sidebar-header">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9"></circle>
+              <polyline points="12 7 12 12 15.5 14"></polyline>
+            </svg>
+          </span>
+          <span class="brand-name">NoteTime</span>
+        </div>
+        <div class="sidebar-header-actions">
+          <button type="button" id="theme-toggle" class="icon-btn" title="Toggle light/dark theme" aria-label="Toggle light/dark theme">
+            <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+            </svg>
+            <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+          </button>
+          <button type="button" id="sidebar-close" class="icon-btn mobile-only" title="Close sidebar" aria-label="Close sidebar">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav" aria-label="Snippet filters">
+        <button type="button" id="nav-all" class="nav-item is-active">
+          <span class="nav-item-label">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="8" y1="6" x2="21" y2="6"></line>
+              <line x1="8" y1="12" x2="21" y2="12"></line>
+              <line x1="8" y1="18" x2="21" y2="18"></line>
+              <line x1="3" y1="6" x2="3.01" y2="6"></line>
+              <line x1="3" y1="12" x2="3.01" y2="12"></line>
+              <line x1="3" y1="18" x2="3.01" y2="18"></line>
+            </svg>
+            <span>All Snippets</span>
+          </span>
+          <span id="count-all" class="count-badge">0</span>
+        </button>
+
+        <button type="button" id="nav-untagged" class="nav-item">
+          <span class="nav-item-label">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
+            </svg>
+            <span>Untagged</span>
+          </span>
+          <span id="count-untagged" class="count-badge">0</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-section">
+        <div class="sidebar-section-title">Nested Tags</div>
+        <div id="tag-tree" class="tag-tree" role="tree" aria-label="Nested tags"></div>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-footer-row">
+          <button type="button" id="btn-export" class="btn btn-subtle btn-sm">Export JSON</button>
+          <button type="button" id="btn-import" class="btn btn-subtle btn-sm">Import JSON</button>
+          <input type="file" id="import-file" accept=".json,application/json" hidden>
+        </div>
+        <button type="button" id="btn-demo-toggle" class="btn btn-ghost btn-sm btn-full">Clear Demo</button>
+      </div>
+    </aside>
+
+    <!-- Mobile Backdrop -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
+
+    <!-- Main Workspace -->
+    <main class="workspace">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" id="sidebar-open" class="icon-btn mobile-only" title="Open sidebar" aria-label="Open sidebar">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="3" y1="6" x2="21" y2="6"></line>
+              <line x1="3" y1="12" x2="21" y2="12"></line>
+              <line x1="3" y1="18" x2="21" y2="18"></line>
+            </svg>
+          </button>
+          <div id="active-scope" class="active-scope">All Snippets</div>
+          <button type="button" id="btn-show-all" class="btn btn-subtle btn-xs" hidden>All Snippets</button>
+        </div>
+
+        <div class="topbar-right">
+          <div class="search-wrap">
+            <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input type="search" id="search-input" class="search-input" placeholder="Search snippets or #tags..." aria-label="Search snippets or tags">
+          </div>
+
+          <div class="segmented" role="group" aria-label="View mode">
+            <button type="button" id="view-timeline" class="segmented-btn is-active">5-Min Timeline</button>
+            <button type="button" id="view-list" class="segmented-btn">List</button>
+          </div>
+
+          <div id="density-group" class="segmented" role="group" aria-label="Timeline density">
+            <button type="button" id="density-active" class="segmented-btn is-active" title="Show only 5-minute slots that have snippets">Active</button>
+            <button type="button" id="density-full" class="segmented-btn" title="Show every 5-minute increment across the day">Every 5m</button>
+          </div>
+
+          <button type="button" id="btn-sort" class="btn btn-subtle btn-sm" title="Toggle chronological order">Newest</button>
+          <button type="button" id="btn-clock-format" class="btn btn-subtle btn-sm" title="Toggle 12-hour or 24-hour timestamps">12h</button>
+        </div>
+      </header>
+
+      <div class="workspace-content">
+        <!-- Immediate Snippet Composer -->
+        <section class="composer-card" aria-label="Create snippet">
+          <div class="composer-header-wrap">
+            <input
+              type="text"
+              id="composer-header"
+              class="composer-header-input"
+              autocomplete="off"
+              placeholder="Optional header or direct tags — e.g. #work/project 1/etc"
+              aria-label="Optional header or direct tags"
+            >
+            <div id="tag-autocomplete" class="tag-autocomplete" role="listbox" aria-label="Tag suggestions" hidden></div>
+            <div id="composer-tag-preview" class="composer-tag-preview" hidden></div>
+          </div>
+
+          <div class="composer-body-wrap">
+            <textarea
+              id="composer-body"
+              class="composer-body-input"
+              rows="3"
+              autofocus
+              placeholder="Write a snippet immediately… Use #tags inline or in the header above (⌘/Ctrl + Enter to save)"
+              aria-label="Snippet text"
+            ></textarea>
+            <div id="body-tag-autocomplete" class="tag-autocomplete" role="listbox" aria-label="Inline tag suggestions" hidden></div>
+          </div>
+
+          <div class="composer-footer">
+            <div class="composer-meta">
+              <span class="live-dot" aria-hidden="true"></span>
+              <span id="composer-clock" class="composer-clock"></span>
+            </div>
+            <div class="composer-actions">
+              <label class="pin-toggle" title="Keep header/tags after saving for rapid-fire notes">
+                <input type="checkbox" id="pin-header">
+                <span>Pin header</span>
+              </label>
+              <button type="button" id="btn-save" class="btn btn-primary">Save Snippet</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Snippets Display -->
+        <section id="snippets-container" class="snippets-container" aria-live="polite"></section>
+      </div>
+    </main>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>
