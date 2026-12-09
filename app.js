@@ -4,7 +4,7 @@
   var STORAGE_KEY = 'notetime.snippets.v1';
   var PREFS_KEY = 'notetime.prefs.v1';
   var DEMO_VERSION_KEY = 'notetime.demoVersion';
-  var CURRENT_DEMO_VERSION = '4';
+  var CURRENT_DEMO_VERSION = '5';
   var FIVE_MIN_MS = 5 * 60 * 1000;
   var DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -620,9 +620,10 @@
     var priority =
       rawTask.priority === 'high' ||
       rawTask.priority === 'medium' ||
+      rawTask.priority === 'normal' ||
       rawTask.priority === 'low'
         ? rawTask.priority
-        : 'none';
+        : 'normal';
 
     var dueDate = parseLocalDateKey(rawTask.dueDate) ? rawTask.dueDate.trim() : null;
     var dueTime = dueDate && parseLocalTime(rawTask.dueTime) ? rawTask.dueTime.trim() : null;
@@ -896,7 +897,7 @@
       buckets[key].push(item);
     }
 
-    var priorityRank = { high: 0, medium: 1, low: 2, none: 3 };
+    var priorityRank = { high: 0, medium: 1, normal: 2, low: 3 };
     function sortOpen(a, b) {
       var ta = a.task;
       var tb = b.task;
@@ -907,8 +908,8 @@
       }
       if (dueA !== null && dueB === null) return -1;
       if (dueA === null && dueB !== null) return 1;
-      var rankA = priorityRank[ta.priority] !== undefined ? priorityRank[ta.priority] : 3;
-      var rankB = priorityRank[tb.priority] !== undefined ? priorityRank[tb.priority] : 3;
+      var rankA = priorityRank[ta.priority] !== undefined ? priorityRank[ta.priority] : 2;
+      var rankB = priorityRank[tb.priority] !== undefined ? priorityRank[tb.priority] : 2;
       if (rankA !== rankB) return rankA - rankB;
       return b.createdAt - a.createdAt;
     }
@@ -982,7 +983,7 @@
       return normalizeTask({
         status: spec.status || 'open',
         completedAt: completedAt,
-        priority: spec.priority || 'none',
+        priority: spec.priority || 'normal',
         dueDate: dueDate,
         dueTime: dueTime,
         reminderPreset: reminderPreset,
@@ -1023,7 +1024,7 @@
         body: 'Verify #work/ops/deploy canary metrics and clear staging queue.',
         taskSpec: {
           dueOffsetDays: 0,
-          priority: 'medium',
+          priority: 'normal',
           reminderPreset: 'at_due',
           recurrence: { frequency: 'daily', interval: 3, mode: 'completed_date' }
         }
@@ -1096,7 +1097,7 @@
         taskSpec: {
           dueOffsetDays: 1,
           dueTime: '09:30',
-          priority: 'medium',
+          priority: 'normal',
           recurrence: { frequency: 'weekly', interval: 1, mode: 'due_date' }
         }
       },
@@ -1370,7 +1371,7 @@
         headerRaw: '#work/project 1/bugs',
         body: 'Audit keyboard focus ring contrast across dark theme inputs.',
         taskSpec: {
-          priority: 'medium'
+          priority: 'normal'
         }
       },
       {
@@ -2335,7 +2336,7 @@
     var t = task ? normalizeTask(task) : null;
     els.dueDate.value = t && t.dueDate ? t.dueDate : '';
     els.dueTime.value = t && t.dueTime ? t.dueTime : '';
-    els.priority.value = t && t.priority ? t.priority : 'none';
+    els.priority.value = t && t.priority ? t.priority : 'normal';
     els.reminderPreset.value = t && t.reminderPreset ? t.reminderPreset : 'none';
     els.reminderCustom.value =
       t && t.reminderCustom
@@ -2406,7 +2407,7 @@
   function readTaskFromControls(els, previousTask) {
     var dueDate = parseLocalDateKey(els.dueDate.value) ? els.dueDate.value : null;
     var dueTime = dueDate && parseLocalTime(els.dueTime.value) ? els.dueTime.value : null;
-    var priority = els.priority.value || 'none';
+    var priority = els.priority.value || 'normal';
     var reminderPreset = els.reminderPreset.value || 'none';
     var reminderCustom =
       reminderPreset === 'custom' && parseLocalDateTime(els.reminderCustom.value) !== null
@@ -2550,8 +2551,8 @@
     var priority = document.createElement('select');
     priority.className = 'task-input';
     [
-      ['none', 'None'],
       ['low', 'Low'],
+      ['normal', 'Normal'],
       ['medium', 'Medium'],
       ['high', 'High']
     ].forEach(function (opt) {
@@ -2833,7 +2834,7 @@
       });
     } else {
       target.isTask = true;
-      target.task = normalizeTask({ status: 'open', priority: 'none' });
+      target.task = normalizeTask({ status: 'open', priority: 'normal' });
       target.updatedAt = Date.now();
       persistSnippets();
       renderAll();
@@ -3622,7 +3623,7 @@
         taskMetaRow.appendChild(dueBadge);
       }
 
-      if (t.priority && t.priority !== 'none') {
+      if (t.priority) {
         var prioBadge = document.createElement('span');
         prioBadge.className = 'task-badge is-priority-' + t.priority;
         prioBadge.textContent = t.priority.charAt(0).toUpperCase() + t.priority.slice(1) + ' priority';
