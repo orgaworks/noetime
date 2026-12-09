@@ -7,6 +7,8 @@
   var CURRENT_DEMO_VERSION = '5';
   var FIVE_MIN_MS = 5 * 60 * 1000;
   var DAY_MS = 24 * 60 * 60 * 1000;
+  // Reminders banner hidden pending integration redesign
+  var SHOW_REMINDER_BANNER = false;
 
   // =========================================================================
   // Core Pure Logic (exposed on globalThis.NoteTimeCore for unit testing)
@@ -3454,6 +3456,11 @@
   }
 
   function renderReminders() {
+    if (!SHOW_REMINDER_BANNER) {
+      dom.reminderBanner.textContent = '';
+      dom.reminderBanner.hidden = true;
+      return;
+    }
     var nowMs = Date.now();
     var dueReminders = state.snippets.filter(function (s) {
       if (!s.isTask || !s.task || s.task.status !== 'open') return false;
@@ -4682,7 +4689,9 @@
   bindEvents();
   updateComposerClock();
   setInterval(updateComposerClock, 1000);
-  setInterval(renderReminders, 15000);
+  if (SHOW_REMINDER_BANNER) {
+    setInterval(renderReminders, 15000);
+  }
   renderComposerPreview();
   renderAll();
   dom.composerBody.focus();
