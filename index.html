@@ -153,34 +153,6 @@
         </div>
 
         <div class="topbar-right">
-          <div class="search-wrap">
-            <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="11" cy="11" r="8"></circle>
-              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-            </svg>
-            <input type="search" id="search-input" class="search-input" placeholder="Search snippets or #tags..." aria-label="Search snippets or tags">
-          </div>
-
-          <select id="priority-filter" class="priority-filter-select" aria-label="Filter by priority" title="Filter timeline by task priority">
-            <option value="all" selected>All Priorities</option>
-            <option value="low">Low Priority</option>
-            <option value="normal">Normal Priority</option>
-            <option value="medium">Medium Priority</option>
-            <option value="high">High Priority</option>
-          </select>
-
-          <div class="segmented" role="group" aria-label="View mode">
-            <button type="button" id="view-timeline" class="segmented-btn is-active">5-Min Timeline</button>
-            <button type="button" id="view-list" class="segmented-btn">List</button>
-            <button type="button" id="view-agenda" class="segmented-btn">By Due Date</button>
-          </div>
-
-          <div id="density-group" class="segmented" role="group" aria-label="Timeline density">
-            <button type="button" id="density-active" class="segmented-btn is-active" title="Show only 5-minute slots that have snippets">Active</button>
-            <button type="button" id="density-full" class="segmented-btn" title="Show every 5-minute increment across the day">Every 5m</button>
-          </div>
-
-          <button type="button" id="btn-sort" class="btn btn-subtle btn-sm" title="Toggle chronological order">Newest</button>
           <button type="button" id="btn-clock-format" class="btn btn-subtle btn-sm" title="Toggle 12-hour or 24-hour timestamps">12h</button>
         </div>
       </header>
@@ -343,6 +315,59 @@
           </section>
         </div>
         <div id="composer-spacer" class="composer-spacer" aria-hidden="true"></div>
+
+        <!-- Timeline Filters & Ordering Toolbar -->
+        <section id="timeline-toolbar" class="timeline-toolbar" aria-label="Filter and order timeline">
+          <div class="timeline-toolbar-row">
+            <div class="search-wrap timeline-search-wrap">
+              <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <input type="search" id="search-input" class="search-input" placeholder="Search snippets or #tags..." aria-label="Search snippets or tags">
+            </div>
+
+            <select id="priority-filter" class="toolbar-select priority-filter-select" aria-label="Filter by priority" title="Filter timeline by task priority">
+              <option value="all" selected>All Priorities</option>
+              <option value="low">Low Priority</option>
+              <option value="normal">Normal Priority</option>
+              <option value="medium">Medium Priority</option>
+              <option value="high">High Priority</option>
+            </select>
+
+            <div class="segmented" role="group" aria-label="View mode">
+              <button type="button" id="view-timeline" class="segmented-btn is-active">5-Min Timeline</button>
+              <button type="button" id="view-list" class="segmented-btn">List</button>
+              <button type="button" id="view-agenda" class="segmented-btn">By Due Date</button>
+            </div>
+          </div>
+
+          <div id="timeline-order-row" class="timeline-toolbar-row timeline-order-row">
+            <div id="density-group" class="segmented" role="group" aria-label="Timeline density">
+              <button type="button" id="density-active" class="segmented-btn is-active" title="Show only 5-minute slots that have snippets">Active</button>
+              <button type="button" id="density-full" class="segmented-btn" title="Show every 5-minute increment across the day">Every 5m</button>
+            </div>
+
+            <div id="sort-controls" class="timeline-sort-controls">
+              <label class="toolbar-control" for="sort-order">
+                <span class="toolbar-control-label">Order</span>
+                <select id="sort-order" class="toolbar-select" aria-label="Order whole timeline" title="Order dates across the whole timeline">
+                  <option value="desc" selected>Newest first</option>
+                  <option value="asc">Oldest first</option>
+                </select>
+              </label>
+
+              <label class="toolbar-control" for="day-time-sort">
+                <span class="toolbar-control-label">Day time</span>
+                <select id="day-time-sort" class="toolbar-select" aria-label="Order times inside each date">
+                  <option value="match" selected>Match timeline</option>
+                  <option value="asc">Earliest → Latest</option>
+                  <option value="desc">Latest → Earliest</option>
+                </select>
+              </label>
+            </div>
+          </div>
+        </section>
 
         <!-- Snippets Display -->
         <section id="snippets-container" class="snippets-container" aria-live="polite"></section>

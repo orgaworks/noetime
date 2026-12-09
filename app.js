@@ -520,9 +520,17 @@
     };
   }
 
+  function resolveTimeSortOrder(sortOrder, timeSortOrder) {
+    if (timeSortOrder === 'asc' || timeSortOrder === 'desc') {
+      return timeSortOrder;
+    }
+    return sortOrder === 'asc' ? 'asc' : 'desc';
+  }
+
   function groupByFiveMinuteIncrements(snippets, options) {
     var opts = options || {};
     var sortOrder = opts.sortOrder === 'asc' ? 'asc' : 'desc';
+    var timeSortOrder = resolveTimeSortOrder(sortOrder, opts.timeSortOrder);
     var density = opts.density === 'full' ? 'full' : 'active';
     var list = Array.isArray(snippets) ? snippets : [];
 
@@ -573,7 +581,7 @@
       var bucketStarts = Object.keys(bucketMap).map(Number);
       for (var b = 0; b < bucketStarts.length; b++) {
         bucketMap[bucketStarts[b]].sort(function (a, c) {
-          return sortOrder === 'asc'
+          return timeSortOrder === 'asc'
             ? getSnippetTimestamp(a) - getSnippetTimestamp(c)
             : getSnippetTimestamp(c) - getSnippetTimestamp(a);
         });
@@ -582,7 +590,7 @@
       var slots = [];
 
       if (density === 'full') {
-        if (sortOrder === 'asc') {
+        if (timeSortOrder === 'asc') {
           for (var t = minBucket; t <= maxBucket; t += FIVE_MIN_MS) {
             slots.push({
               bucketStartMs: t,
@@ -603,7 +611,7 @@
         }
       } else {
         bucketStarts.sort(function (a, c) {
-          return sortOrder === 'asc' ? a - c : c - a;
+          return timeSortOrder === 'asc' ? a - c : c - a;
         });
 
         for (var idx = 0; idx < bucketStarts.length; idx++) {
@@ -1699,6 +1707,7 @@
     resolveManualTimestampEdit: resolveManualTimestampEdit,
     collectDaySnippetCounts: collectDaySnippetCounts,
     buildCalendarMonthGrid: buildCalendarMonthGrid,
+    resolveTimeSortOrder: resolveTimeSortOrder,
     groupByFiveMinuteIncrements: groupByFiveMinuteIncrements,
     parseLocalDateKey: parseLocalDateKey,
     formatLocalDateKey: formatLocalDateKey,
@@ -1830,6 +1839,7 @@
       viewMode: 'timeline',
       timelineDensity: 'active',
       sortOrder: 'desc',
+      timeSortOrder: 'match',
       clockFormat: '12h',
       theme: 'light',
       sidebarCollapsed: false
@@ -1849,6 +1859,10 @@
               : 'timeline',
         timelineDensity: parsed.timelineDensity === 'full' ? 'full' : 'active',
         sortOrder: parsed.sortOrder === 'asc' ? 'asc' : 'desc',
+        timeSortOrder:
+          parsed.timeSortOrder === 'asc' || parsed.timeSortOrder === 'desc'
+            ? parsed.timeSortOrder
+            : 'match',
         clockFormat: parsed.clockFormat === '24h' ? '24h' : '12h',
         theme: parsed.theme === 'dark' ? 'dark' : 'light',
         sidebarCollapsed: Boolean(parsed.sidebarCollapsed)
@@ -1942,7 +1956,9 @@
     densityGroup: document.getElementById('density-group'),
     densityActive: document.getElementById('density-active'),
     densityFull: document.getElementById('density-full'),
-    btnSort: document.getElementById('btn-sort'),
+    timelineOrderRow: document.getElementById('timeline-order-row'),
+    sortOrder: document.getElementById('sort-order'),
+    dayTimeSort: document.getElementById('day-time-sort'),
     btnClockFormat: document.getElementById('btn-clock-format'),
     reminderBanner: document.getElementById('reminder-banner'),
     composerStickyWrap: document.getElementById('composer-sticky-wrap'),
@@ -2287,6 +2303,7 @@
     state.priorityFilter = valid.indexOf(priority) !== -1 ? priority : 'all';
     renderTopbar();
     renderSnippets();
+    syncComposerFloatingState();
   }
 
   // =========================================================================
@@ -3822,12 +3839,22 @@
     dom.viewList.classList.toggle('is-active', isList);
     dom.viewAgenda.classList.toggle('is-active', isAgenda);
 
+    dom.timelineOrderRow.hidden = isAgenda;
     dom.densityGroup.hidden = !isTimeline;
-    dom.btnSort.hidden = isAgenda;
     dom.densityActive.classList.toggle('is-active', state.prefs.timelineDensity === 'active');
     dom.densityFull.classList.toggle('is-active', state.prefs.timelineDensity === 'full');
 
-    dom.btnSort.textContent = state.prefs.sortOrder === 'desc' ? 'Newest' : 'Oldest';
+    dom.sortOrder.value = state.prefs.sortOrder;
+    dom.dayTimeSort.value = state.prefs.timeSortOrder;
+    dom.dayTimeSort.classList.toggle('is-active', state.prefs.timeSortOrder !== 'match');
+    if (state.prefs.timeSortOrder === 'match') {
+      var matchedLabel =
+        state.prefs.sortOrder === 'asc' ? 'Earliest → Latest' : 'Latest → Earliest';
+      dom.dayTimeSort.title =
+        'Order times inside each date (currently matching timeline: ' + matchedLabel + ')';
+    } else {
+      dom.dayTimeSort.title = 'Order times inside each date independently of timeline date order';
+    }
     dom.btnClockFormat.textContent = state.prefs.clockFormat;
   }
 
@@ -4255,9 +4282,15 @@
       return;
     }
 
+    var effectiveTimeSortOrder = resolveTimeSortOrder(
+      state.prefs.sortOrder,
+      state.prefs.timeSortOrder
+    );
+
     if (state.prefs.viewMode === 'timeline') {
       var dayGroups = groupByFiveMinuteIncrements(filtered, {
         sortOrder: state.prefs.sortOrder,
+        timeSortOrder: effectiveTimeSortOrder,
         density: state.prefs.timelineDensity
       });
 
@@ -4336,6 +4369,7 @@
       // List View (still grouped cleanly by day)
       var listGroups = groupByFiveMinuteIncrements(filtered, {
         sortOrder: state.prefs.sortOrder,
+        timeSortOrder: effectiveTimeSortOrder,
         density: 'active'
       });
 
@@ -4827,6 +4861,7 @@
       state.searchQuery = dom.searchInput.value;
       renderTopbar();
       renderSnippets();
+      syncComposerFloatingState();
     });
 
     dom.priorityFilter.addEventListener('change', function () {
@@ -4838,6 +4873,7 @@
       persistPrefs();
       renderTopbar();
       renderSnippets();
+      syncComposerFloatingState();
     });
 
     dom.viewList.addEventListener('click', function () {
@@ -4845,6 +4881,7 @@
       persistPrefs();
       renderTopbar();
       renderSnippets();
+      syncComposerFloatingState();
     });
 
     dom.viewAgenda.addEventListener('click', function () {
@@ -4852,6 +4889,7 @@
       persistPrefs();
       renderTopbar();
       renderSnippets();
+      syncComposerFloatingState();
     });
 
     dom.densityActive.addEventListener('click', function () {
@@ -4859,6 +4897,7 @@
       persistPrefs();
       renderTopbar();
       renderSnippets();
+      syncComposerFloatingState();
     });
 
     dom.densityFull.addEventListener('click', function () {
@@ -4866,13 +4905,24 @@
       persistPrefs();
       renderTopbar();
       renderSnippets();
+      syncComposerFloatingState();
     });
 
-    dom.btnSort.addEventListener('click', function () {
-      state.prefs.sortOrder = state.prefs.sortOrder === 'desc' ? 'asc' : 'desc';
+    dom.sortOrder.addEventListener('change', function () {
+      state.prefs.sortOrder = dom.sortOrder.value === 'asc' ? 'asc' : 'desc';
       persistPrefs();
       renderTopbar();
       renderSnippets();
+      syncComposerFloatingState();
+    });
+
+    dom.dayTimeSort.addEventListener('change', function () {
+      var val = dom.dayTimeSort.value;
+      state.prefs.timeSortOrder = val === 'asc' || val === 'desc' ? val : 'match';
+      persistPrefs();
+      renderTopbar();
+      renderSnippets();
+      syncComposerFloatingState();
     });
 
     dom.btnClockFormat.addEventListener('click', function () {
