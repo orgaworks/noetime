@@ -905,6 +905,23 @@
       rec.interval
     );
 
+    if (rec.mode === 'completed_date' && normalized.dueDate) {
+      var currentDueNoon = getTaskDueTimestamp(normalized.dueDate, null, 12);
+      var nextDueNoon = getTaskDueTimestamp(nextDueDate, null, 12);
+      if (currentDueNoon !== null && nextDueNoon !== null && nextDueNoon <= currentDueNoon) {
+        var parsedCurrentDue = parseLocalDateKey(normalized.dueDate);
+        if (parsedCurrentDue) {
+          nextDueDate = addCalendarInterval(
+            parsedCurrentDue.year,
+            parsedCurrentDue.monthIndex,
+            parsedCurrentDue.day,
+            rec.frequency,
+            rec.interval
+          );
+        }
+      }
+    }
+
     var nextReminderCustom = null;
     var nextReminderAt = null;
     if (normalized.reminderPreset === 'custom' && normalized.reminderCustom) {
