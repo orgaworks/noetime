@@ -1640,7 +1640,8 @@
       timelineDensity: 'active',
       sortOrder: 'desc',
       clockFormat: '12h',
-      theme: 'light'
+      theme: 'light',
+      sidebarCollapsed: false
     };
     var raw = safeStorageGet(PREFS_KEY);
     if (!raw) {
@@ -1658,7 +1659,8 @@
         timelineDensity: parsed.timelineDensity === 'full' ? 'full' : 'active',
         sortOrder: parsed.sortOrder === 'asc' ? 'asc' : 'desc',
         clockFormat: parsed.clockFormat === '24h' ? '24h' : '12h',
-        theme: parsed.theme === 'dark' ? 'dark' : 'light'
+        theme: parsed.theme === 'dark' ? 'dark' : 'light',
+        sidebarCollapsed: Boolean(parsed.sidebarCollapsed)
       };
     } catch (_err) {
       return defaults;
@@ -1919,14 +1921,66 @@
     }
   }
 
-  function openSidebar() {
-    dom.sidebar.classList.add('is-open');
-    dom.sidebarBackdrop.hidden = false;
+  function isMobileViewport() {
+    return Boolean(window.matchMedia && window.matchMedia('(max-width: 860px)').matches);
+  }
+
+  function applySidebarState() {
+    var mobile = isMobileViewport();
+    dom.sidebar.classList.toggle('is-collapsed', Boolean(state.prefs.sidebarCollapsed));
+    if (!mobile) {
+      dom.sidebar.classList.remove('is-open');
+      dom.sidebarBackdrop.hidden = true;
+    }
+    var isExpanded = mobile
+      ? dom.sidebar.classList.contains('is-open')
+      : !state.prefs.sidebarCollapsed;
+    dom.sidebarOpen.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
+    var label = isExpanded ? 'Collapse sidebar' : 'Expand sidebar';
+    dom.sidebarOpen.title = label;
+    dom.sidebarOpen.setAttribute('aria-label', label);
+  }
+
+  function closeMobileDrawer() {
+    var mobile = isMobileViewport();
+    if (mobile && document.activeElement && dom.sidebar.contains(document.activeElement)) {
+      dom.sidebarOpen.focus();
+    }
+    dom.sidebar.classList.remove('is-open');
+    dom.sidebarBackdrop.hidden = true;
+    applySidebarState();
+  }
+
+  function toggleSidebar() {
+    if (isMobileViewport()) {
+      if (dom.sidebar.classList.contains('is-open')) {
+        closeMobileDrawer();
+      } else {
+        dom.sidebar.classList.add('is-open');
+        dom.sidebarBackdrop.hidden = false;
+        applySidebarState();
+      }
+      return;
+    }
+    state.prefs.sidebarCollapsed = !state.prefs.sidebarCollapsed;
+    persistPrefs();
+    if (state.prefs.sidebarCollapsed && document.activeElement && dom.sidebar.contains(document.activeElement)) {
+      dom.sidebarOpen.focus();
+    }
+    applySidebarState();
   }
 
   function closeSidebar() {
-    dom.sidebar.classList.remove('is-open');
-    dom.sidebarBackdrop.hidden = true;
+    if (isMobileViewport()) {
+      closeMobileDrawer();
+      return;
+    }
+    state.prefs.sidebarCollapsed = true;
+    persistPrefs();
+    if (document.activeElement && dom.sidebar.contains(document.activeElement)) {
+      dom.sidebarOpen.focus();
+    }
+    applySidebarState();
   }
 
   // =========================================================================
@@ -1984,7 +2038,7 @@
   function setFilterMode(filterType) {
     state.filter = { type: filterType, tagKey: null, tagDisplay: null };
     renderAll();
-    closeSidebar();
+    closeMobileDrawer();
   }
 
   function setFilterAll() {
@@ -2006,7 +2060,7 @@
     }
     state.filter = { type: 'tag', tagKey: key, tagDisplay: tagPath };
     renderAll();
-    closeSidebar();
+    closeMobileDrawer();
   }
 
   // =========================================================================
@@ -3839,6 +3893,7 @@
 
   function renderAll() {
     applyTheme();
+    applySidebarState();
     renderSidebar();
     renderReminders();
     renderTopbar();
@@ -3850,9 +3905,10 @@
   // =========================================================================
 
   function bindEvents() {
-    dom.sidebarOpen.addEventListener('click', openSidebar);
+    dom.sidebarOpen.addEventListener('click', toggleSidebar);
     dom.sidebarClose.addEventListener('click', closeSidebar);
-    dom.sidebarBackdrop.addEventListener('click', closeSidebar);
+    dom.sidebarBackdrop.addEventListener('click', closeMobileDrawer);
+    window.addEventListener('resize', applySidebarState);
 
     dom.themeToggle.addEventListener('click', function () {
       state.prefs.theme = state.prefs.theme === 'dark' ? 'light' : 'dark';

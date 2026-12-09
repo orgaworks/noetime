@@ -99,6 +99,7 @@ button {
   position: sticky;
   top: 0;
   z-index: 30;
+  transition: margin-left 0.2s ease, visibility 0.2s ease;
 }
 
 .sidebar-header {
@@ -1528,15 +1529,16 @@ button {
 }
 
 /* Responsive */
-.mobile-only {
-  display: none;
+@media (min-width: 861px) {
+  .sidebar.is-collapsed {
+    margin-left: -272px;
+    border-right-color: transparent;
+    visibility: hidden;
+    pointer-events: none;
+  }
 }
 
 @media (max-width: 860px) {
-  .mobile-only {
-    display: inline-flex;
-  }
-
   .sidebar {
     position: fixed;
     left: 0;
