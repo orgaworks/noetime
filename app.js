@@ -444,22 +444,61 @@
     return null;
   }
 
-  function getSnippetTimestamp(snippet) {
+  function getSnippetTimestampSource(snippet) {
     if (!snippet || typeof snippet !== 'object') {
-      return NaN;
+      return null;
     }
     var manual = normalizeManualTimestamp(snippet.manual);
-    return manual !== null ? manual : Number(snippet.createdAt);
+    var updated = normalizeManualTimestamp(snippet.updated);
+
+    if (manual !== null && updated !== null) {
+      if (snippet.timestampSource === 'manual' || snippet.timestampSource === 'updated') {
+        return snippet.timestampSource;
+      }
+      var manualSetAt = normalizeManualTimestamp(snippet.manualSetAt);
+      if (manualSetAt !== null) {
+        var updatedSetAt = normalizeManualTimestamp(snippet.updatedSetAt);
+        var updatedCompare = updatedSetAt !== null ? updatedSetAt : updated;
+        return manualSetAt >= updatedCompare ? 'manual' : 'updated';
+      }
+      return manual >= updated ? 'manual' : 'updated';
+    }
+    if (manual !== null) {
+      return 'manual';
+    }
+    if (updated !== null) {
+      return 'updated';
+    }
+    return 'created';
+  }
+
+  function getSnippetTimestamp(snippet) {
+    var source = getSnippetTimestampSource(snippet);
+    if (source === 'manual') {
+      return normalizeManualTimestamp(snippet.manual);
+    }
+    if (source === 'updated') {
+      return normalizeManualTimestamp(snippet.updated);
+    }
+    if (source === 'created') {
+      return Number(snippet.createdAt);
+    }
+    return NaN;
   }
 
   function hasManualTimestamp(snippet) {
     return Boolean(snippet && normalizeManualTimestamp(snippet.manual) !== null);
   }
 
+  function hasUpdatedTimestamp(snippet) {
+    return Boolean(snippet && normalizeManualTimestamp(snippet.updated) !== null);
+  }
+
   function resolveManualTimestampEdit(snippet, editedDateTimeStr) {
     var origCreatedAt = Number(snippet && snippet.createdAt);
     var existingManual = normalizeManualTimestamp(snippet && snippet.manual);
-    var effectiveBefore = existingManual !== null ? existingManual : origCreatedAt;
+    var existingUpdated = normalizeManualTimestamp(snippet && snippet.updated);
+    var effectiveBefore = getSnippetTimestamp(snippet);
 
     if (typeof editedDateTimeStr !== 'string' || !editedDateTimeStr.trim()) {
       return existingManual;
@@ -473,10 +512,91 @@
     if (Number.isFinite(effectiveBefore) && parsedSec === Math.floor(effectiveBefore / 1000)) {
       return existingManual;
     }
-    if (Number.isFinite(origCreatedAt) && parsedSec === Math.floor(origCreatedAt / 1000)) {
+    if (
+      existingUpdated === null &&
+      Number.isFinite(origCreatedAt) &&
+      parsedSec === Math.floor(origCreatedAt / 1000)
+    ) {
       return null;
     }
     return parsedMs;
+  }
+
+  function applySnippetTimestampEdit(snippet, options) {
+    var opts = options || {};
+    var origCreatedAt = Number(snippet && snippet.createdAt);
+    var existingManual = normalizeManualTimestamp(snippet && snippet.manual);
+    var existingUpdated = normalizeManualTimestamp(snippet && snippet.updated);
+    var existingManualSetAt = normalizeManualTimestamp(snippet && snippet.manualSetAt);
+    var existingSource =
+      snippet && (snippet.timestampSource === 'manual' || snippet.timestampSource === 'updated')
+        ? snippet.timestampSource
+        : null;
+    var existingUpdatedAt = Number.isFinite(Number(snippet && snippet.updatedAt))
+      ? Number(snippet.updatedAt)
+      : existingUpdated !== null
+        ? existingUpdated
+        : origCreatedAt;
+    var effectiveBefore = getSnippetTimestamp(snippet);
+    var now = Number.isFinite(Number(opts.nowMs)) ? Number(opts.nowMs) : Date.now();
+    var contentChanged = Boolean(opts.contentChanged);
+
+    var parsedMs =
+      opts.hasEditedDate &&
+      typeof opts.editedDateTimeStr === 'string' &&
+      opts.editedDateTimeStr.trim()
+        ? parseLocalDateTime(opts.editedDateTimeStr)
+        : null;
+    var dateChanged =
+      parsedMs !== null &&
+      (!Number.isFinite(effectiveBefore) ||
+        Math.floor(parsedMs / 1000) !== Math.floor(effectiveBefore / 1000));
+
+    var nextManual = existingManual;
+    var nextUpdated = existingUpdated;
+    var nextUpdatedAt = existingUpdatedAt;
+    var nextManualSetAt = existingManualSetAt;
+    var nextSource = existingSource;
+
+    if (dateChanged) {
+      var parsedSec = Math.floor(parsedMs / 1000);
+      if (
+        existingUpdated === null &&
+        !contentChanged &&
+        Number.isFinite(origCreatedAt) &&
+        parsedSec === Math.floor(origCreatedAt / 1000)
+      ) {
+        nextManual = null;
+        nextManualSetAt = null;
+      } else {
+        nextManual = parsedMs;
+        nextManualSetAt = now;
+      }
+    }
+
+    if (contentChanged) {
+      nextUpdated = now;
+      nextUpdatedAt = now;
+      nextSource = 'updated';
+    }
+
+    if (dateChanged) {
+      if (nextManual !== null) {
+        nextSource = 'manual';
+      } else {
+        nextSource = nextUpdated !== null ? 'updated' : null;
+      }
+    }
+
+    return {
+      manual: nextManual,
+      updated: nextUpdated,
+      updatedAt: nextUpdatedAt,
+      timestampSource: nextSource,
+      manualSetAt: nextManualSetAt,
+      dateChanged: dateChanged,
+      contentChanged: contentChanged
+    };
   }
 
   function collectDaySnippetCounts(snippets) {
@@ -1184,13 +1304,15 @@
     });
 
     function sortClosed(a, b) {
+      var updatedA = normalizeManualTimestamp(a.updated);
+      var updatedB = normalizeManualTimestamp(b.updated);
       var ca =
         (a.task && (a.task.closedAt || a.task.completedAt)) ||
-        a.updatedAt ||
+        (updatedA !== null ? updatedA : a.updatedAt) ||
         getSnippetTimestamp(a);
       var cb =
         (b.task && (b.task.closedAt || b.task.completedAt)) ||
-        b.updatedAt ||
+        (updatedB !== null ? updatedB : b.updatedAt) ||
         getSnippetTimestamp(b);
       return cb - ca;
     }
@@ -1733,6 +1855,9 @@
         id: generateId(),
         createdAt: tTs,
         manual: null,
+        updated: null,
+        timestampSource: null,
+        manualSetAt: null,
         updatedAt: tTs,
         headerRaw: tEntry.headerRaw,
         title: tMeta.title,
@@ -1763,6 +1888,9 @@
         id: generateId(),
         createdAt: pTs,
         manual: null,
+        updated: null,
+        timestampSource: null,
+        manualSetAt: null,
         updatedAt: pTs,
         headerRaw: pEntry.headerRaw,
         title: pMeta.title,
@@ -1792,9 +1920,12 @@
     getLocalDayStart: getLocalDayStart,
     getLocalDayKey: getLocalDayKey,
     normalizeManualTimestamp: normalizeManualTimestamp,
+    getSnippetTimestampSource: getSnippetTimestampSource,
     getSnippetTimestamp: getSnippetTimestamp,
     hasManualTimestamp: hasManualTimestamp,
+    hasUpdatedTimestamp: hasUpdatedTimestamp,
     resolveManualTimestampEdit: resolveManualTimestampEdit,
+    applySnippetTimestampEdit: applySnippetTimestampEdit,
     collectDaySnippetCounts: collectDaySnippetCounts,
     buildCalendarMonthGrid: buildCalendarMonthGrid,
     resolveTimeSortOrder: resolveTimeSortOrder,
@@ -1875,12 +2006,40 @@
     meta.inlineTags.forEach(pushTag);
 
     var normalizedTask = s.isTask ? normalizeTask(s.task || {}) : null;
+    var createdAt = Number(s.createdAt);
+    var manual = normalizeManualTimestamp(s.manual);
+    var legacyUpdatedAt = Number.isFinite(Number(s.updatedAt)) ? Number(s.updatedAt) : createdAt;
+    var updated =
+      s.updated !== undefined
+        ? normalizeManualTimestamp(s.updated)
+        : manual === null && Number.isFinite(legacyUpdatedAt) && legacyUpdatedAt > createdAt + 1000
+          ? legacyUpdatedAt
+          : null;
+    var manualSetAt = normalizeManualTimestamp(s.manualSetAt);
+    var explicitSource =
+      (s.timestampSource === 'manual' && manual !== null) ||
+      (s.timestampSource === 'updated' && updated !== null)
+        ? s.timestampSource
+        : null;
+    var derivedSource = explicitSource;
+    if (derivedSource === null) {
+      var resolvedSource = getSnippetTimestampSource({
+        createdAt: createdAt,
+        manual: manual,
+        updated: updated,
+        manualSetAt: manualSetAt
+      });
+      derivedSource = resolvedSource === 'manual' || resolvedSource === 'updated' ? resolvedSource : null;
+    }
 
     return {
       id: s.id ? String(s.id) : generateId(),
-      createdAt: Number(s.createdAt),
-      manual: normalizeManualTimestamp(s.manual),
-      updatedAt: Number.isFinite(Number(s.updatedAt)) ? Number(s.updatedAt) : Number(s.createdAt),
+      createdAt: createdAt,
+      manual: manual,
+      updated: updated,
+      timestampSource: derivedSource,
+      manualSetAt: manualSetAt,
+      updatedAt: updated !== null ? updated : legacyUpdatedAt,
       headerRaw: headerRaw,
       title: headerRaw.trim().length > 0 ? meta.title : typeof s.title === 'string' ? s.title : '',
       headerTags: headerTags,
@@ -3251,6 +3410,9 @@
       id: generateId(),
       createdAt: now,
       manual: null,
+      updated: null,
+      timestampSource: null,
+      manualSetAt: null,
       updatedAt: now,
       headerRaw: inherited.headerRaw,
       title: meta.title,
@@ -3319,12 +3481,17 @@
     if (!target || !target.isTask || !target.task) return;
 
     var prevTask = JSON.parse(JSON.stringify(target.task));
+    var prevUpdated = target.updated;
+    var prevUpdatedAt = target.updatedAt;
+    var prevTimestampSource = target.timestampSource;
     var now = Date.now();
     var outcome = setTaskStatusState(target.task, targetStatus, now);
     if (!outcome.changed) return;
 
     target.task = outcome.nextTask;
+    target.updated = now;
     target.updatedAt = now;
+    target.timestampSource = 'updated';
     target.isDemo = false;
 
     persistSnippets();
@@ -3334,6 +3501,9 @@
       actionLabel: 'Undo',
       onAction: function () {
         target.task = prevTask;
+        target.updated = prevUpdated;
+        target.updatedAt = prevUpdatedAt;
+        target.timestampSource = prevTimestampSource;
         persistSnippets();
         renderAll();
       }
@@ -3382,11 +3552,17 @@
 
     var prevIsTask = Boolean(target.isTask);
     var prevTask = target.task ? JSON.parse(JSON.stringify(target.task)) : null;
+    var prevUpdated = target.updated;
+    var prevUpdatedAt = target.updatedAt;
+    var prevTimestampSource = target.timestampSource;
+    var now = Date.now();
 
     if (prevIsTask) {
       target.isTask = false;
       target.task = null;
-      target.updatedAt = Date.now();
+      target.updated = now;
+      target.updatedAt = now;
+      target.timestampSource = 'updated';
       persistSnippets();
       renderAll();
       showToast('Converted task to note', {
@@ -3394,6 +3570,9 @@
         onAction: function () {
           target.isTask = prevIsTask;
           target.task = prevTask;
+          target.updated = prevUpdated;
+          target.updatedAt = prevUpdatedAt;
+          target.timestampSource = prevTimestampSource;
           persistSnippets();
           renderAll();
         }
@@ -3401,7 +3580,9 @@
     } else {
       target.isTask = true;
       target.task = normalizeTask({ status: 'open', priority: 'normal' });
-      target.updatedAt = Date.now();
+      target.updated = now;
+      target.updatedAt = now;
+      target.timestampSource = 'updated';
       persistSnippets();
       renderAll();
       showToast('Converted note to task');
@@ -3445,24 +3626,53 @@
     var meta = extractSnippetMeta(trimmedHeader, cleanBody, getKnownTagPaths());
     for (var i = 0; i < state.snippets.length; i++) {
       if (state.snippets[i].id === id) {
-        state.snippets[i].headerRaw = trimmedHeader;
-        state.snippets[i].title = meta.title;
-        state.snippets[i].headerTags = meta.headerTags;
-        state.snippets[i].inlineTags = meta.inlineTags;
-        state.snippets[i].tags = meta.tags;
-        state.snippets[i].body = cleanBody;
-        if (hasEditedDate) {
-          state.snippets[i].manual = resolveManualTimestampEdit(
-            state.snippets[i],
-            editedDateTimeStr
-          );
-        }
+        var existing = state.snippets[i];
+        var existingHeader = formatHeaderFromSnippet(existing).trim();
+        var taskChanged = false;
+        var nextIsTask = existing.isTask;
+        var nextTask = existing.task;
+
         if (taskOutcome) {
-          state.snippets[i].isTask = Boolean(taskOutcome.isTask && taskOutcome.task);
-          state.snippets[i].task = taskOutcome.isTask ? taskOutcome.task : null;
+          nextIsTask = Boolean(taskOutcome.isTask && taskOutcome.task);
+          nextTask = taskOutcome.isTask ? taskOutcome.task : null;
+          if (nextIsTask !== Boolean(existing.isTask)) {
+            taskChanged = true;
+          } else if (nextIsTask) {
+            var prevNormTask = existing.task ? normalizeTask(existing.task) : null;
+            taskChanged = JSON.stringify(nextTask) !== JSON.stringify(prevNormTask);
+          }
         }
-        state.snippets[i].updatedAt = Date.now();
-        state.snippets[i].isDemo = false;
+
+        var contentChanged =
+          trimmedHeader !== existingHeader ||
+          cleanBody !== existing.body ||
+          taskChanged;
+
+        var tsUpdate = applySnippetTimestampEdit(existing, {
+          hasEditedDate: hasEditedDate,
+          editedDateTimeStr: editedDateTimeStr,
+          contentChanged: contentChanged,
+          nowMs: Date.now()
+        });
+
+        existing.headerRaw = trimmedHeader;
+        existing.title = meta.title;
+        existing.headerTags = meta.headerTags;
+        existing.inlineTags = meta.inlineTags;
+        existing.tags = meta.tags;
+        existing.body = cleanBody;
+        if (taskOutcome) {
+          existing.isTask = nextIsTask;
+          existing.task = nextTask;
+        }
+        existing.manual = tsUpdate.manual;
+        existing.updated = tsUpdate.updated;
+        existing.updatedAt = tsUpdate.updatedAt;
+        existing.timestampSource = tsUpdate.timestampSource;
+        existing.manualSetAt = tsUpdate.manualSetAt;
+        if (tsUpdate.contentChanged || tsUpdate.dateChanged) {
+          existing.isDemo = false;
+        }
         break;
       }
     }
@@ -3573,6 +3783,9 @@
             id: item.id && !existingIds[item.id] ? String(item.id) : generateId(),
             createdAt: createdAt,
             manual: item.manual,
+            updated: item.updated,
+            timestampSource: item.timestampSource,
+            manualSetAt: item.manualSetAt,
             updatedAt: updatedAt,
             headerRaw: typeof item.headerRaw === 'string' ? item.headerRaw : '',
             title: item.title,
@@ -4253,19 +4466,25 @@
       var dateLabel = document.createElement('label');
       dateLabel.className = 'task-field-label';
       dateLabel.setAttribute('for', 'snippet-edit-created-' + snippet.id);
-      dateLabel.textContent = 'Created';
+      dateLabel.textContent = 'Timestamp';
 
       var dateInput = document.createElement('input');
       dateInput.type = 'datetime-local';
       dateInput.step = '1';
       dateInput.id = 'snippet-edit-created-' + snippet.id;
       dateInput.className = 'task-input snippet-edit-date-input';
-      dateInput.setAttribute('aria-label', 'Snippet creation date and time');
+      dateInput.setAttribute('aria-label', 'Snippet timestamp');
       dateInput.value = formatLocalDateTimeInput(getSnippetTimestamp(snippet), true);
 
+      var updatedTsForEdit = normalizeManualTimestamp(snippet.updated);
       var origInfo = document.createElement('span');
       origInfo.className = 'snippet-edit-date-orig';
-      origInfo.textContent = 'Original: ' + new Date(snippet.createdAt).toLocaleString();
+      origInfo.textContent =
+        'Created: ' +
+        new Date(snippet.createdAt).toLocaleString() +
+        (updatedTsForEdit !== null
+          ? ' · Updated: ' + new Date(updatedTsForEdit).toLocaleString()
+          : '');
 
       var resetDateBtn = document.createElement('button');
       resetDateBtn.type = 'button';
@@ -4273,9 +4492,13 @@
       resetDateBtn.textContent = 'Reset to original';
 
       function syncDateEditMeta() {
-        var isOverridden = resolveManualTimestampEdit(snippet, dateInput.value) !== null;
-        origInfo.hidden = !isOverridden;
-        resetDateBtn.hidden = !isOverridden;
+        var parsed = parseLocalDateTime(dateInput.value);
+        var createdSec = Math.floor(Number(snippet.createdAt) / 1000);
+        var differsFromCreated =
+          parsed !== null &&
+          (!Number.isFinite(createdSec) || Math.floor(parsed / 1000) !== createdSec);
+        resetDateBtn.hidden = !differsFromCreated;
+        origInfo.hidden = !(differsFromCreated || hasUpdatedTimestamp(snippet));
       }
 
       resetDateBtn.addEventListener('click', function () {
@@ -4441,16 +4664,31 @@
     }
 
     var displayTs = getSnippetTimestamp(snippet);
-    var isManualTs = hasManualTimestamp(snippet);
+    var tsSource = getSnippetTimestampSource(snippet);
+    var manualTs = normalizeManualTimestamp(snippet.manual);
+    var updatedTs = normalizeManualTimestamp(snippet.updated);
     var timeBadge = document.createElement('span');
-    timeBadge.className = 'snippet-timestamp' + (isManualTs ? ' is-manual' : '');
+    timeBadge.className =
+      'snippet-timestamp' +
+      (tsSource === 'manual' ? ' is-manual' : tsSource === 'updated' ? ' is-updated' : '');
     timeBadge.textContent = formatTime(displayTs, true);
-    timeBadge.title = isManualTs
-      ? new Date(displayTs).toLocaleString() +
-        ' (manual · originally created ' +
+    if (tsSource === 'manual') {
+      timeBadge.title =
+        new Date(displayTs).toLocaleString() +
+        ' (manual · created ' +
         new Date(snippet.createdAt).toLocaleString() +
-        ')'
-      : new Date(displayTs).toLocaleString();
+        (updatedTs !== null ? ' · updated ' + new Date(updatedTs).toLocaleString() : '') +
+        ')';
+    } else if (tsSource === 'updated') {
+      timeBadge.title =
+        new Date(displayTs).toLocaleString() +
+        ' (updated · created ' +
+        new Date(snippet.createdAt).toLocaleString() +
+        (manualTs !== null ? ' · manual ' + new Date(manualTs).toLocaleString() : '') +
+        ')';
+    } else {
+      timeBadge.title = new Date(displayTs).toLocaleString();
+    }
     metaLeft.appendChild(timeBadge);
 
     if (snippet.title) {
@@ -4460,10 +4698,11 @@
       metaLeft.appendChild(titleEl);
     }
 
-    if (snippet.updatedAt && snippet.updatedAt > snippet.createdAt + 1000) {
+    if (updatedTs !== null) {
       var editedEl = document.createElement('span');
       editedEl.className = 'snippet-edited';
-      editedEl.textContent = 'edited';
+      editedEl.textContent = 'updated';
+      editedEl.title = 'Updated ' + new Date(updatedTs).toLocaleString();
       metaLeft.appendChild(editedEl);
     }
 
