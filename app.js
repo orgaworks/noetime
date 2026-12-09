@@ -1871,6 +1871,9 @@
       tagDisplay: null
     },
     composerTaskActive: false,
+    composerFloating: false,
+    composerExpandedWhileScrolled: false,
+    composerDockedHeight: 0,
     priorityFilter: 'all',
     searchQuery: '',
     expandedTags: Object.create(null),
@@ -1928,6 +1931,7 @@
     btnImport: document.getElementById('btn-import'),
     importFile: document.getElementById('import-file'),
     btnDemoToggle: document.getElementById('btn-demo-toggle'),
+    topbar: document.getElementById('topbar'),
     activeScope: document.getElementById('active-scope'),
     btnShowAll: document.getElementById('btn-show-all'),
     searchInput: document.getElementById('search-input'),
@@ -1941,6 +1945,16 @@
     btnSort: document.getElementById('btn-sort'),
     btnClockFormat: document.getElementById('btn-clock-format'),
     reminderBanner: document.getElementById('reminder-banner'),
+    composerStickyWrap: document.getElementById('composer-sticky-wrap'),
+    composerCard: document.getElementById('composer-card'),
+    composerMinifiedBar: document.getElementById('composer-minified-bar'),
+    composerMinifiedText: document.getElementById('composer-minified-text'),
+    composerMinifiedTag: document.getElementById('composer-minified-tag'),
+    composerMinifiedTask: document.getElementById('composer-minified-task'),
+    composerMinifiedClock: document.getElementById('composer-minified-clock'),
+    composerFull: document.getElementById('composer-full'),
+    composerMinimizeBtn: document.getElementById('composer-minimize-btn'),
+    composerSpacer: document.getElementById('composer-spacer'),
     composerHeader: document.getElementById('composer-header'),
     tagAutocomplete: document.getElementById('tag-autocomplete'),
     composerTagPreview: document.getElementById('composer-tag-preview'),
@@ -2289,6 +2303,114 @@
       formatSlotBoundary(bucketStart) +
       ' – ' +
       formatSlotBoundary(bucketEnd);
+    if (dom.composerMinifiedClock) {
+      dom.composerMinifiedClock.textContent = formatTime(now, false);
+    }
+  }
+
+  function updateComposerMinifiedBar() {
+    if (!dom.composerMinifiedBar) return;
+    var bodyDraft = dom.composerBody.value.trim();
+    var headerDraft = dom.composerHeader.value.trim();
+    var draft = bodyDraft || headerDraft;
+
+    if (draft) {
+      var collapsed = draft.replace(/\s+/g, ' ');
+      dom.composerMinifiedText.textContent = collapsed;
+      dom.composerMinifiedText.classList.add('has-draft');
+    } else {
+      dom.composerMinifiedText.textContent = state.composerTaskActive
+        ? 'Write a task…'
+        : 'Write a snippet…';
+      dom.composerMinifiedText.classList.remove('has-draft');
+    }
+
+    var activeTag = getActiveInheritedTag();
+    if (activeTag) {
+      dom.composerMinifiedTag.textContent = '#' + activeTag;
+      dom.composerMinifiedTag.title = 'New snippets inherit #' + activeTag;
+      dom.composerMinifiedTag.hidden = false;
+    } else {
+      dom.composerMinifiedTag.textContent = '';
+      dom.composerMinifiedTag.title = '';
+      dom.composerMinifiedTag.hidden = true;
+    }
+
+    dom.composerMinifiedTask.hidden = !state.composerTaskActive;
+  }
+
+  function updateStickyOffsets() {
+    var topbarHeight = dom.topbar ? Math.round(dom.topbar.getBoundingClientRect().height) : 53;
+    document.documentElement.style.setProperty('--topbar-height', topbarHeight + 'px');
+    var dayHeaderTop = state.composerFloating ? topbarHeight + 60 : topbarHeight;
+    document.documentElement.style.setProperty('--day-header-top', dayHeaderTop + 'px');
+    return topbarHeight;
+  }
+
+  function applyComposerFloatingClasses() {
+    var isMinified = state.composerFloating && !state.composerExpandedWhileScrolled;
+    var isExpandedFloating = state.composerFloating && state.composerExpandedWhileScrolled;
+
+    dom.composerStickyWrap.classList.toggle('is-floating', state.composerFloating);
+    dom.composerCard.classList.toggle('is-floating', state.composerFloating);
+    dom.composerCard.classList.toggle('is-minified', isMinified);
+    dom.composerCard.classList.toggle('is-expanded-floating', isExpandedFloating);
+
+    dom.composerMinifiedBar.hidden = !isMinified;
+    dom.composerMinifiedBar.setAttribute('aria-expanded', isMinified ? 'false' : 'true');
+    dom.composerFull.hidden = isMinified;
+    dom.composerMinimizeBtn.hidden = !isExpandedFloating;
+
+    updateComposerMinifiedBar();
+    updateStickyOffsets();
+  }
+
+  function expandFloatingComposer() {
+    if (!state.composerFloating) {
+      dom.composerBody.focus();
+      return;
+    }
+    state.composerExpandedWhileScrolled = true;
+    applyComposerFloatingClasses();
+    autoResizeTextarea(dom.composerBody);
+    dom.composerBody.focus();
+    var len = dom.composerBody.value.length;
+    if (typeof dom.composerBody.setSelectionRange === 'function') {
+      dom.composerBody.setSelectionRange(len, len);
+    }
+  }
+
+  function collapseFloatingComposer() {
+    hideAutocomplete();
+    state.composerExpandedWhileScrolled = false;
+    applyComposerFloatingClasses();
+  }
+
+  function syncComposerFloatingState() {
+    if (!dom.composerStickyWrap || !dom.composerSpacer) return;
+    var topbarHeight = updateStickyOffsets();
+
+    if (!state.composerFloating) {
+      var rect = dom.composerStickyWrap.getBoundingClientRect();
+      if (window.scrollY > 20 && rect.bottom <= topbarHeight + 48) {
+        state.composerDockedHeight = Math.round(rect.height);
+        dom.composerSpacer.style.height = state.composerDockedHeight + 'px';
+        state.composerFloating = true;
+        state.composerExpandedWhileScrolled = false;
+        if (document.activeElement && dom.composerCard.contains(document.activeElement)) {
+          document.activeElement.blur();
+        }
+        applyComposerFloatingClasses();
+      }
+    } else {
+      var spacerRect = dom.composerSpacer.getBoundingClientRect();
+      if (window.scrollY <= 12 || spacerRect.bottom > topbarHeight + 60) {
+        state.composerFloating = false;
+        state.composerExpandedWhileScrolled = false;
+        dom.composerSpacer.style.height = '';
+        applyComposerFloatingClasses();
+      }
+    }
   }
 
   function autoResizeTextarea(textarea) {
@@ -2720,6 +2842,7 @@
     dom.composerTaskToggle.classList.toggle('is-active', state.composerTaskActive);
     dom.composerTaskToggle.setAttribute('aria-pressed', state.composerTaskActive ? 'true' : 'false');
     dom.btnSave.textContent = state.composerTaskActive ? 'Save Task' : 'Save Snippet';
+    updateComposerMinifiedBar();
   }
 
   function buildInlineTaskEditor(initialIsTask, initialTask) {
@@ -2983,6 +3106,8 @@
       }
     });
 
+    var wasFloating = state.composerFloating;
+
     dom.composerBody.value = '';
     autoResizeTextarea(dom.composerBody);
 
@@ -2996,7 +3121,21 @@
     renderComposerPreview();
     hideAutocomplete();
     renderAll();
-    dom.composerBody.focus();
+
+    if (wasFloating) {
+      showToast(
+        inherited.wasInherited
+          ? 'Snippet saved with #' + inherited.inheritedTag
+          : 'Snippet saved'
+      );
+      if (!dom.pinHeader.checked) {
+        collapseFloatingComposer();
+      } else {
+        dom.composerBody.focus();
+      }
+    } else {
+      dom.composerBody.focus();
+    }
   }
 
   function toggleTaskCompletion(id) {
@@ -4265,12 +4404,10 @@
       '.day-section[data-day-key="' + dayKey + '"]'
     );
     if (section) {
-      var topbarEl = document.querySelector('.topbar');
-      var topbarHeight = topbarEl ? topbarEl.getBoundingClientRect().height : 53;
-      var targetY = Math.max(
-        0,
-        section.getBoundingClientRect().top + window.scrollY - topbarHeight - 4
-      );
+      var topbarHeight = dom.topbar ? Math.round(dom.topbar.getBoundingClientRect().height) : 53;
+      var rawTop = section.getBoundingClientRect().top + window.scrollY;
+      var baseTargetY = Math.max(0, rawTop - topbarHeight - 4);
+      var targetY = baseTargetY > 80 ? Math.max(0, rawTop - topbarHeight - 60) : baseTargetY;
       window.scrollTo({ top: targetY, behavior: 'smooth' });
 
       var prevHighlighted = dom.snippetsContainer.querySelector('.day-header.is-jump-highlight');
@@ -4583,7 +4720,9 @@
     renderReminders();
     renderTopbar();
     renderComposerPreview();
+    updateComposerMinifiedBar();
     renderSnippets();
+    syncComposerFloatingState();
   }
 
   // =========================================================================
@@ -4596,12 +4735,35 @@
     dom.sidebarBackdrop.addEventListener('click', closeMobileDrawer);
     window.addEventListener('resize', function () {
       applySidebarState();
+      syncComposerFloatingState();
       if (state.calendar.isOpen) {
         positionCalendarPopover();
       }
     });
 
+    var scrollTicking = false;
+    window.addEventListener(
+      'scroll',
+      function () {
+        if (scrollTicking) return;
+        scrollTicking = true;
+        window.requestAnimationFrame(function () {
+          scrollTicking = false;
+          syncComposerFloatingState();
+        });
+      },
+      { passive: true }
+    );
+
     document.addEventListener('click', function (e) {
+      if (
+        state.composerFloating &&
+        state.composerExpandedWhileScrolled &&
+        document.body.contains(e.target) &&
+        !dom.composerCard.contains(e.target)
+      ) {
+        collapseFloatingComposer();
+      }
       if (!state.calendar.isOpen) {
         return;
       }
@@ -4621,6 +4783,16 @@
         if (anchor && document.body.contains(anchor)) {
           anchor.focus();
         }
+        return;
+      }
+      if (
+        e.key === 'Escape' &&
+        state.composerFloating &&
+        state.composerExpandedWhileScrolled &&
+        dom.tagAutocomplete.hidden &&
+        dom.bodyTagAutocomplete.hidden
+      ) {
+        collapseFloatingComposer();
       }
     });
 
@@ -4711,8 +4883,18 @@
       renderSnippets();
     });
 
+    dom.composerMinifiedBar.addEventListener('click', expandFloatingComposer);
+    dom.composerMinifiedBar.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        expandFloatingComposer();
+      }
+    });
+    dom.composerMinimizeBtn.addEventListener('click', collapseFloatingComposer);
+
     dom.composerHeader.addEventListener('input', function () {
       renderComposerPreview();
+      updateComposerMinifiedBar();
       updateAutocomplete(dom.composerHeader, dom.tagAutocomplete);
     });
 
@@ -4732,6 +4914,7 @@
     dom.composerBody.addEventListener('input', function () {
       autoResizeTextarea(dom.composerBody);
       renderComposerPreview();
+      updateComposerMinifiedBar();
       updateAutocomplete(dom.composerBody, dom.bodyTagAutocomplete);
     });
 
@@ -4775,6 +4958,8 @@
     setInterval(renderReminders, 15000);
   }
   renderComposerPreview();
+  applyComposerFloatingClasses();
   renderAll();
+  syncComposerFloatingState();
   dom.composerBody.focus();
 })();

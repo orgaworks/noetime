@@ -139,7 +139,7 @@
 
     <!-- Main Workspace -->
     <main class="workspace">
-      <header class="topbar">
+      <header id="topbar" class="topbar">
         <div class="topbar-left">
           <button type="button" id="sidebar-open" class="icon-btn" title="Toggle sidebar" aria-label="Toggle sidebar" aria-controls="sidebar" aria-expanded="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -189,117 +189,160 @@
         <!-- Live Due Reminders Banner -->
         <section id="reminder-banner" class="reminder-banner" aria-live="polite" hidden></section>
 
-        <!-- Immediate Snippet Composer -->
-        <section class="composer-card" aria-label="Create snippet">
-          <div class="composer-header-wrap">
-            <input
-              type="text"
-              id="composer-header"
-              class="composer-header-input"
-              autocomplete="off"
-              placeholder="Optional header or direct tags — e.g. #work/project 1/etc"
-              aria-label="Optional header or direct tags"
+        <!-- Immediate Snippet Composer (Sticky Minified on Scroll) -->
+        <div id="composer-sticky-wrap" class="composer-sticky-wrap">
+          <section id="composer-card" class="composer-card" aria-label="Create snippet">
+            <div
+              id="composer-minified-bar"
+              class="composer-minified-bar"
+              role="button"
+              tabindex="0"
+              aria-expanded="false"
+              aria-controls="composer-full"
+              aria-label="Expand snippet composer"
+              hidden
             >
-            <div id="tag-autocomplete" class="tag-autocomplete" role="listbox" aria-label="Tag suggestions" hidden></div>
-            <div id="composer-tag-preview" class="composer-tag-preview" hidden></div>
-          </div>
-
-          <div class="composer-body-wrap">
-            <textarea
-              id="composer-body"
-              class="composer-body-input"
-              rows="3"
-              autofocus
-              placeholder="Write a snippet immediately… Use #tags inline or in the header above (⌘/Ctrl + Enter to save)"
-              aria-label="Snippet text"
-            ></textarea>
-            <div id="body-tag-autocomplete" class="tag-autocomplete" role="listbox" aria-label="Inline tag suggestions" hidden></div>
-          </div>
-
-          <!-- Task Configuration Panel -->
-          <div id="composer-task-panel" class="composer-task-panel" hidden>
-            <div class="task-panel-row">
-              <div class="task-field">
-                <label class="task-field-label" for="composer-due-date">Due</label>
-                <input type="date" id="composer-due-date" class="task-input">
-                <input type="time" id="composer-due-time" class="task-input" aria-label="Due time">
+              <div class="composer-minified-left">
+                <svg class="composer-minified-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="12" y1="5" x2="12" y2="19"></line>
+                  <line x1="5" y1="12" x2="19" y2="12"></line>
+                </svg>
+                <span id="composer-minified-text" class="composer-minified-text">Write a snippet…</span>
               </div>
-
-              <div class="task-quick-dates" role="group" aria-label="Quick due dates">
-                <button type="button" id="composer-quick-today" class="quick-pill">Today</button>
-                <button type="button" id="composer-quick-tomorrow" class="quick-pill">Tomorrow</button>
-                <button type="button" id="composer-quick-nextweek" class="quick-pill">+7d</button>
-                <button type="button" id="composer-quick-clear" class="quick-pill">Clear</button>
-              </div>
-
-              <div class="task-field">
-                <label class="task-field-label" for="composer-priority">Priority</label>
-                <select id="composer-priority" class="task-input">
-                  <option value="low">Low</option>
-                  <option value="normal" selected>Normal</option>
-                  <option value="medium">Medium</option>
-                  <option value="high">High</option>
-                </select>
+              <div class="composer-minified-right">
+                <span id="composer-minified-tag" class="composer-minified-tag" hidden></span>
+                <span id="composer-minified-task" class="composer-minified-task" hidden>Task</span>
+                <span id="composer-minified-clock" class="composer-minified-clock"></span>
               </div>
             </div>
 
-            <div class="task-panel-row">
-              <div class="task-field">
-                <label class="task-field-label" for="composer-reminder-preset">Reminder</label>
-                <select id="composer-reminder-preset" class="task-input">
-                  <option value="none">None</option>
-                  <option value="at_due">At due time</option>
-                  <option value="15m">15 min before</option>
-                  <option value="1h">1 hour before</option>
-                  <option value="1d">1 day before</option>
-                  <option value="custom">Custom date/time</option>
-                </select>
-                <input type="datetime-local" id="composer-reminder-custom" class="task-input" aria-label="Custom reminder date and time" hidden>
+            <div id="composer-full" class="composer-full">
+              <div class="composer-header-wrap">
+                <div class="composer-header-row">
+                  <input
+                    type="text"
+                    id="composer-header"
+                    class="composer-header-input"
+                    autocomplete="off"
+                    placeholder="Optional header or direct tags — e.g. #work/project 1/etc"
+                    aria-label="Optional header or direct tags"
+                  >
+                  <button
+                    type="button"
+                    id="composer-minimize-btn"
+                    class="icon-btn composer-minimize-btn"
+                    title="Minimize composer (Esc)"
+                    aria-label="Minimize composer"
+                    hidden
+                  >
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="18 15 12 9 6 15"></polyline>
+                    </svg>
+                  </button>
+                </div>
+                <div id="tag-autocomplete" class="tag-autocomplete" role="listbox" aria-label="Tag suggestions" hidden></div>
+                <div id="composer-tag-preview" class="composer-tag-preview" hidden></div>
               </div>
 
-              <div class="task-field">
-                <label class="task-field-label" for="composer-recur-freq">Repeat</label>
-                <select id="composer-recur-freq" class="task-input">
-                  <option value="none">Does not repeat</option>
-                  <option value="daily">Daily</option>
-                  <option value="weekly">Weekly</option>
-                  <option value="monthly">Monthly</option>
-                  <option value="yearly">Yearly</option>
-                </select>
-                <div id="composer-recur-options" class="recur-options" hidden>
-                  <span class="recur-label">every</span>
-                  <input type="number" id="composer-recur-interval" class="task-input task-input-num" min="1" max="365" value="1" aria-label="Repeat interval">
-                  <span id="composer-recur-unit" class="recur-label">day(s)</span>
-                  <select id="composer-recur-mode" class="task-input" aria-label="Recurrence calculation basis">
-                    <option value="due_date">Based on due date</option>
-                    <option value="completed_date">Based on completed date</option>
-                  </select>
+              <div class="composer-body-wrap">
+                <textarea
+                  id="composer-body"
+                  class="composer-body-input"
+                  rows="3"
+                  autofocus
+                  placeholder="Write a snippet immediately… Use #tags inline or in the header above (⌘/Ctrl + Enter to save)"
+                  aria-label="Snippet text"
+                ></textarea>
+                <div id="body-tag-autocomplete" class="tag-autocomplete" role="listbox" aria-label="Inline tag suggestions" hidden></div>
+              </div>
+
+              <!-- Task Configuration Panel -->
+              <div id="composer-task-panel" class="composer-task-panel" hidden>
+                <div class="task-panel-row">
+                  <div class="task-field">
+                    <label class="task-field-label" for="composer-due-date">Due</label>
+                    <input type="date" id="composer-due-date" class="task-input">
+                    <input type="time" id="composer-due-time" class="task-input" aria-label="Due time">
+                  </div>
+
+                  <div class="task-quick-dates" role="group" aria-label="Quick due dates">
+                    <button type="button" id="composer-quick-today" class="quick-pill">Today</button>
+                    <button type="button" id="composer-quick-tomorrow" class="quick-pill">Tomorrow</button>
+                    <button type="button" id="composer-quick-nextweek" class="quick-pill">+7d</button>
+                    <button type="button" id="composer-quick-clear" class="quick-pill">Clear</button>
+                  </div>
+
+                  <div class="task-field">
+                    <label class="task-field-label" for="composer-priority">Priority</label>
+                    <select id="composer-priority" class="task-input">
+                      <option value="low">Low</option>
+                      <option value="normal" selected>Normal</option>
+                      <option value="medium">Medium</option>
+                      <option value="high">High</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="task-panel-row">
+                  <div class="task-field">
+                    <label class="task-field-label" for="composer-reminder-preset">Reminder</label>
+                    <select id="composer-reminder-preset" class="task-input">
+                      <option value="none">None</option>
+                      <option value="at_due">At due time</option>
+                      <option value="15m">15 min before</option>
+                      <option value="1h">1 hour before</option>
+                      <option value="1d">1 day before</option>
+                      <option value="custom">Custom date/time</option>
+                    </select>
+                    <input type="datetime-local" id="composer-reminder-custom" class="task-input" aria-label="Custom reminder date and time" hidden>
+                  </div>
+
+                  <div class="task-field">
+                    <label class="task-field-label" for="composer-recur-freq">Repeat</label>
+                    <select id="composer-recur-freq" class="task-input">
+                      <option value="none">Does not repeat</option>
+                      <option value="daily">Daily</option>
+                      <option value="weekly">Weekly</option>
+                      <option value="monthly">Monthly</option>
+                      <option value="yearly">Yearly</option>
+                    </select>
+                    <div id="composer-recur-options" class="recur-options" hidden>
+                      <span class="recur-label">every</span>
+                      <input type="number" id="composer-recur-interval" class="task-input task-input-num" min="1" max="365" value="1" aria-label="Repeat interval">
+                      <span id="composer-recur-unit" class="recur-label">day(s)</span>
+                      <select id="composer-recur-mode" class="task-input" aria-label="Recurrence calculation basis">
+                        <option value="due_date">Based on due date</option>
+                        <option value="completed_date">Based on completed date</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="composer-footer">
+                <div class="composer-meta">
+                  <span class="live-dot" aria-hidden="true"></span>
+                  <span id="composer-clock" class="composer-clock"></span>
+                </div>
+                <div class="composer-actions">
+                  <button type="button" id="composer-task-toggle" class="btn btn-subtle btn-sm composer-task-toggle" aria-pressed="false" title="Toggle task options (due date, reminder, recurring)">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="9 11 12 14 22 4"></polyline>
+                      <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+                    </svg>
+                    <span>Task</span>
+                  </button>
+                  <label class="pin-toggle" title="Keep header/tags after saving for rapid-fire notes">
+                    <input type="checkbox" id="pin-header">
+                    <span>Pin header</span>
+                  </label>
+                  <button type="button" id="btn-save" class="btn btn-primary">Save Snippet</button>
                 </div>
               </div>
             </div>
-          </div>
-
-          <div class="composer-footer">
-            <div class="composer-meta">
-              <span class="live-dot" aria-hidden="true"></span>
-              <span id="composer-clock" class="composer-clock"></span>
-            </div>
-            <div class="composer-actions">
-              <button type="button" id="composer-task-toggle" class="btn btn-subtle btn-sm composer-task-toggle" aria-pressed="false" title="Toggle task options (due date, reminder, recurring)">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <polyline points="9 11 12 14 22 4"></polyline>
-                  <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
-                </svg>
-                <span>Task</span>
-              </button>
-              <label class="pin-toggle" title="Keep header/tags after saving for rapid-fire notes">
-                <input type="checkbox" id="pin-header">
-                <span>Pin header</span>
-              </label>
-              <button type="button" id="btn-save" class="btn btn-primary">Save Snippet</button>
-            </div>
-          </div>
-        </section>
+          </section>
+        </div>
+        <div id="composer-spacer" class="composer-spacer" aria-hidden="true"></div>
 
         <!-- Snippets Display -->
         <section id="snippets-container" class="snippets-container" aria-live="polite"></section>
