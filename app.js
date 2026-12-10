@@ -17,7 +17,7 @@
   var SHOW_REMINDER_BANNER = false;
 
   // =========================================================================
-  // Core Pure Logic (exposed on globalThis.NoteTimeCore for unit testing)
+  // Core Pure Logic (exposed on globalThis.NoetimeCore for unit testing)
   // =========================================================================
 
   function generateId() {
@@ -2045,6 +2045,8 @@
   };
 
   if (typeof globalThis !== 'undefined') {
+    globalThis.NoetimeCore = coreApi;
+    // Deprecated alias kept for scripts written before the rename.
     globalThis.NoteTimeCore = coreApi;
   }
 
