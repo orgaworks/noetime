@@ -2251,6 +2251,9 @@
     composerFloating: false,
     composerExpandedWhileScrolled: false,
     composerDockedHeight: 0,
+    toolbarFloating: false,
+    toolbarExpandedWhileScrolled: false,
+    toolbarDockedHeight: 0,
     priorityFilter: 'all',
     searchQuery: '',
     expandedTags: Object.create(null),
@@ -2340,6 +2343,14 @@
     composerFull: document.getElementById('composer-full'),
     composerMinimizeBtn: document.getElementById('composer-minimize-btn'),
     composerSpacer: document.getElementById('composer-spacer'),
+    toolbarStickyWrap: document.getElementById('toolbar-sticky-wrap'),
+    timelineToolbar: document.getElementById('timeline-toolbar'),
+    toolbarMinifiedBar: document.getElementById('toolbar-minified-bar'),
+    toolbarMinifiedText: document.getElementById('toolbar-minified-text'),
+    toolbarMinifiedChips: document.getElementById('toolbar-minified-chips'),
+    toolbarFull: document.getElementById('toolbar-full'),
+    toolbarMinimizeBtn: document.getElementById('toolbar-minimize-btn'),
+    toolbarSpacer: document.getElementById('toolbar-spacer'),
     composerHeader: document.getElementById('composer-header'),
     tagAutocomplete: document.getElementById('tag-autocomplete'),
     composerTagPreview: document.getElementById('composer-tag-preview'),
@@ -2743,9 +2754,128 @@
   function updateStickyOffsets() {
     var topOffset = 0;
     document.documentElement.style.setProperty('--topbar-height', topOffset + 'px');
-    var dayHeaderTop = state.composerFloating ? 60 : 0;
+    document.documentElement.style.setProperty('--toolbar-float-top', TOOLBAR_FLOAT_TOP + 'px');
+    var dayHeaderTop = state.toolbarFloating
+      ? TOOLBAR_FLOAT_BOTTOM + 6
+      : state.composerFloating
+        ? 60
+        : 0;
     document.documentElement.style.setProperty('--day-header-top', dayHeaderTop + 'px');
     return topOffset;
+  }
+
+  // The minified composer occupies 8px padding + ~44px card; the floating
+  // toolbar sits right below it (6px padding + ~40px minified bar).
+  var TOOLBAR_FLOAT_TOP = 52;
+  var TOOLBAR_FLOAT_BOTTOM = TOOLBAR_FLOAT_TOP + 6 + 40;
+
+  var VIEW_MODE_LABELS = { timeline: 'Timeline', list: 'List', agenda: 'By Due Date' };
+  var PRIORITY_LABELS = { low: 'Low', normal: 'Normal', medium: 'Medium', high: 'High' };
+
+  function appendToolbarChip(label, isActive, title) {
+    var chip = document.createElement('span');
+    chip.className = 'toolbar-minified-chip' + (isActive ? ' is-active' : '');
+    chip.textContent = label;
+    if (title) chip.title = title;
+    dom.toolbarMinifiedChips.appendChild(chip);
+  }
+
+  function updateToolbarMinifiedBar() {
+    if (!dom.toolbarMinifiedBar) return;
+    var query = (state.searchQuery || '').trim();
+    if (query) {
+      dom.toolbarMinifiedText.textContent = query;
+      dom.toolbarMinifiedText.classList.add('has-query');
+    } else {
+      dom.toolbarMinifiedText.textContent = 'Search snippets or #tags…';
+      dom.toolbarMinifiedText.classList.remove('has-query');
+    }
+
+    while (dom.toolbarMinifiedChips.firstChild) {
+      dom.toolbarMinifiedChips.removeChild(dom.toolbarMinifiedChips.firstChild);
+    }
+    if (state.priorityFilter && state.priorityFilter !== 'all') {
+      appendToolbarChip(
+        (PRIORITY_LABELS[state.priorityFilter] || state.priorityFilter) + ' priority',
+        true,
+        'Priority filter'
+      );
+    }
+    var mode = state.prefs.viewMode;
+    appendToolbarChip(VIEW_MODE_LABELS[mode] || 'Timeline', false, 'View mode');
+    if (mode === 'timeline') {
+      appendToolbarChip(
+        state.prefs.timelineDensity === 'full' ? 'Every 5m' : 'Dynamic',
+        false,
+        'Timeline mode'
+      );
+    }
+    if (mode !== 'agenda') {
+      appendToolbarChip(
+        state.prefs.sortOrder === 'asc' ? 'Oldest first' : 'Newest first',
+        false,
+        'Order'
+      );
+    }
+  }
+
+  function applyToolbarFloatingClasses() {
+    var isMinified = state.toolbarFloating && !state.toolbarExpandedWhileScrolled;
+    var isExpandedFloating = state.toolbarFloating && state.toolbarExpandedWhileScrolled;
+
+    dom.toolbarStickyWrap.classList.toggle('is-floating', state.toolbarFloating);
+    dom.timelineToolbar.classList.toggle('is-floating', state.toolbarFloating);
+    dom.timelineToolbar.classList.toggle('is-minified', isMinified);
+
+    dom.toolbarMinifiedBar.hidden = !isMinified;
+    dom.toolbarMinifiedBar.setAttribute('aria-expanded', isMinified ? 'false' : 'true');
+    dom.toolbarFull.hidden = isMinified;
+    dom.toolbarMinimizeBtn.hidden = !isExpandedFloating;
+
+    updateToolbarMinifiedBar();
+    updateStickyOffsets();
+  }
+
+  function expandFloatingToolbar() {
+    if (!state.toolbarFloating) {
+      dom.searchInput.focus();
+      return;
+    }
+    state.toolbarExpandedWhileScrolled = true;
+    applyToolbarFloatingClasses();
+    dom.searchInput.focus();
+  }
+
+  function collapseFloatingToolbar() {
+    state.toolbarExpandedWhileScrolled = false;
+    applyToolbarFloatingClasses();
+  }
+
+  function syncToolbarFloatingState() {
+    if (!dom.toolbarStickyWrap || !dom.toolbarSpacer) return;
+
+    if (!state.toolbarFloating) {
+      if (!state.composerFloating) return;
+      var rect = dom.toolbarStickyWrap.getBoundingClientRect();
+      if (rect.bottom <= TOOLBAR_FLOAT_BOTTOM) {
+        state.toolbarDockedHeight = Math.round(rect.height);
+        dom.toolbarSpacer.style.height = state.toolbarDockedHeight + 'px';
+        state.toolbarFloating = true;
+        state.toolbarExpandedWhileScrolled = false;
+        if (document.activeElement && dom.timelineToolbar.contains(document.activeElement)) {
+          document.activeElement.blur();
+        }
+        applyToolbarFloatingClasses();
+      }
+    } else {
+      var spacerRect = dom.toolbarSpacer.getBoundingClientRect();
+      if (!state.composerFloating || spacerRect.bottom > TOOLBAR_FLOAT_BOTTOM + 12) {
+        state.toolbarFloating = false;
+        state.toolbarExpandedWhileScrolled = false;
+        dom.toolbarSpacer.style.height = '';
+        applyToolbarFloatingClasses();
+      }
+    }
   }
 
   function applyComposerFloatingClasses() {
@@ -2812,6 +2942,7 @@
         applyComposerFloatingClasses();
       }
     }
+    syncToolbarFloatingState();
   }
 
   function autoResizeTextarea(textarea) {
@@ -4343,6 +4474,7 @@
       dom.dayTimeSort.title = 'Order times inside each date independently of timeline date order';
     }
     dom.btnClockFormat.textContent = state.prefs.clockFormat;
+    updateToolbarMinifiedBar();
   }
 
   function createTaskStatusIconSvg(status) {
@@ -5677,6 +5809,14 @@
         collapseFloatingComposer();
       }
       if (
+        state.toolbarFloating &&
+        state.toolbarExpandedWhileScrolled &&
+        document.body.contains(e.target) &&
+        !dom.timelineToolbar.contains(e.target)
+      ) {
+        collapseFloatingToolbar();
+      }
+      if (
         state.statusMenu.isOpen &&
         !dom.taskStatusPopover.contains(e.target) &&
         !(state.statusMenu.anchorEl && state.statusMenu.anchorEl.contains(e.target))
@@ -5720,6 +5860,13 @@
         dom.bodyTagAutocomplete.hidden
       ) {
         collapseFloatingComposer();
+      }
+      if (
+        e.key === 'Escape' &&
+        state.toolbarFloating &&
+        state.toolbarExpandedWhileScrolled
+      ) {
+        collapseFloatingToolbar();
       }
     });
 
@@ -5839,6 +5986,14 @@
       }
     });
     dom.composerMinimizeBtn.addEventListener('click', collapseFloatingComposer);
+    dom.toolbarMinifiedBar.addEventListener('click', expandFloatingToolbar);
+    dom.toolbarMinifiedBar.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        expandFloatingToolbar();
+      }
+    });
+    dom.toolbarMinimizeBtn.addEventListener('click', collapseFloatingToolbar);
 
     dom.composerHeader.addEventListener('input', function () {
       renderComposerPreview();

@@ -329,8 +329,30 @@
         </div>
         <div id="composer-spacer" class="composer-spacer" aria-hidden="true"></div>
 
-        <!-- Timeline Filters & Ordering Toolbar -->
+        <!-- Timeline Filters & Ordering Toolbar (Sticky Minified on Scroll) -->
+        <div id="toolbar-sticky-wrap" class="toolbar-sticky-wrap">
         <section id="timeline-toolbar" class="timeline-toolbar" aria-label="Filter and order timeline">
+          <div
+            id="toolbar-minified-bar"
+            class="toolbar-minified-bar"
+            role="button"
+            tabindex="0"
+            aria-expanded="false"
+            aria-controls="toolbar-full"
+            aria-label="Expand search, filters and ordering"
+            hidden
+          >
+            <div class="toolbar-minified-left">
+              <svg class="toolbar-minified-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <span id="toolbar-minified-text" class="toolbar-minified-text">Search snippets or #tags…</span>
+            </div>
+            <div id="toolbar-minified-chips" class="toolbar-minified-right"></div>
+          </div>
+
+          <div id="toolbar-full" class="toolbar-full">
           <div class="timeline-toolbar-row">
             <div class="search-wrap timeline-search-wrap">
               <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -353,6 +375,19 @@
               <button type="button" id="view-list" class="segmented-btn">List</button>
               <button type="button" id="view-agenda" class="segmented-btn">By Due Date</button>
             </div>
+
+            <button
+              type="button"
+              id="toolbar-minimize-btn"
+              class="icon-btn toolbar-minimize-btn"
+              title="Minimize filters (Esc)"
+              aria-label="Minimize filters"
+              hidden
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="18 15 12 9 6 15"></polyline>
+              </svg>
+            </button>
           </div>
 
           <div id="timeline-order-row" class="timeline-toolbar-row timeline-order-row">
@@ -382,7 +417,10 @@
               </label>
             </div>
           </div>
+          </div>
         </section>
+        </div>
+        <div id="toolbar-spacer" class="toolbar-spacer" aria-hidden="true"></div>
 
         <!-- Snippets Display -->
         <section id="snippets-container" class="snippets-container" aria-live="polite"></section>
