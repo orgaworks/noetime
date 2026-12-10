@@ -624,8 +624,9 @@ button {
   top: 0;
   left: -12px;
   right: -12px;
-  height: 52px;
-  background: linear-gradient(to bottom, var(--bg-page) 70%, transparent);
+  /* Solid shade down to the sticky day header so content never peeks between bars */
+  height: calc(var(--day-header-top, 104px) - var(--toolbar-float-top, 52px));
+  background: var(--bg-page);
   pointer-events: none;
   z-index: -1;
 }
@@ -832,8 +833,8 @@ button {
   top: 0;
   left: -12px;
   right: -12px;
-  height: 54px;
-  background: linear-gradient(to bottom, var(--bg-page) 70%, transparent);
+  height: var(--composer-shade-height, 60px);
+  background: var(--bg-page);
   pointer-events: none;
   z-index: -1;
 }
@@ -1186,15 +1187,13 @@ button {
   justify-content: space-between;
   padding: 8px 4px 10px;
   margin-bottom: 6px;
-  background: rgba(250, 249, 246, 0.92);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  background: var(--bg-page);
   border-bottom: 1px solid var(--border);
   transition: background 0.25s ease;
 }
 
 [data-theme="dark"] .day-header {
-  background: rgba(20, 20, 19, 0.92);
+  background: var(--bg-page);
 }
 
 .day-header.is-jump-highlight {

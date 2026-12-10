@@ -2761,6 +2761,11 @@
         ? 60
         : 0;
     document.documentElement.style.setProperty('--day-header-top', dayHeaderTop + 'px');
+    // Solid shade behind the floating composer: reach the toolbar when it
+    // floats too, otherwise reach the sticky day header so no content peeks
+    // through the gap between the bars.
+    var composerShade = state.toolbarFloating ? TOOLBAR_FLOAT_TOP : Math.max(dayHeaderTop, 54);
+    document.documentElement.style.setProperty('--composer-shade-height', composerShade + 'px');
     return topOffset;
   }
 
