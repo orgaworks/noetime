@@ -1,9 +1,15 @@
 (function () {
   'use strict';
 
-  var STORAGE_KEY = 'notetime.snippets.v1';
-  var PREFS_KEY = 'notetime.prefs.v1';
-  var DEMO_VERSION_KEY = 'notetime.demoVersion';
+  var STORAGE_KEY = 'noetime.snippets.v1';
+  var PREFS_KEY = 'noetime.prefs.v1';
+  var DEMO_VERSION_KEY = 'noetime.demoVersion';
+  // Keys used before the app was renamed from NoteTime; migrated on load.
+  var LEGACY_STORAGE_KEYS = {
+    'noetime.snippets.v1': 'notetime.snippets.v1',
+    'noetime.prefs.v1': 'notetime.prefs.v1',
+    'noetime.demoVersion': 'notetime.demoVersion'
+  };
   var CURRENT_DEMO_VERSION = '6';
   var FIVE_MIN_MS = 5 * 60 * 1000;
   var DAY_MS = 24 * 60 * 60 * 1000;
@@ -2067,6 +2073,24 @@
       return false;
     }
   }
+
+  // Copy data saved under the old NoteTime keys to the new noetime keys,
+  // then remove the old keys once the copy succeeded.
+  function migrateLegacyStorageKeys() {
+    Object.keys(LEGACY_STORAGE_KEYS).forEach(function (newKey) {
+      var oldKey = LEGACY_STORAGE_KEYS[newKey];
+      var oldValue = safeStorageGet(oldKey);
+      if (oldValue === null) return;
+      if (safeStorageGet(newKey) === null && !safeStorageSet(newKey, oldValue)) return;
+      try {
+        window.localStorage.removeItem(oldKey);
+      } catch (_err) {
+        /* ignore */
+      }
+    });
+  }
+
+  migrateLegacyStorageKeys();
 
   function normalizeSnippetRecord(s) {
     var headerRaw = typeof s.headerRaw === 'string' ? s.headerRaw : '';
