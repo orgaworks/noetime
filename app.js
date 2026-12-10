@@ -3988,7 +3988,7 @@
   function exportSnippets() {
     var payload = JSON.stringify(
       {
-        app: 'NoteTime',
+        app: 'noetime',
         version: 1,
         exportedAt: new Date().toISOString(),
         snippets: state.snippets
