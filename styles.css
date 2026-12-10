@@ -2123,6 +2123,21 @@ button.task-badge.is-active-filter {
   }
 }
 
+/* Wider timeline workspace on desktop screens */
+@media (min-width: 1280px) {
+  .workspace-content {
+    max-width: 1120px;
+    padding-left: 32px;
+    padding-right: 32px;
+  }
+}
+
+@media (min-width: 1680px) {
+  .workspace-content {
+    max-width: 1320px;
+  }
+}
+
 @media (min-width: 861px) and (max-width: 980px) {
   .sidebar.is-collapsed ~ .workspace .workspace-content {
     padding-left: 52px;
