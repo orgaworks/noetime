@@ -13,6 +13,7 @@ Use these line numbers with bounded reads (StartLine/EndLine) instead of opening
 | scripts/test.sh | — | Run unit tests: `scripts/test.sh [-q] [filter]` |
 | scripts/check-dom-ids.sh | — | Verify getElementById ids exist in index.html |
 | scripts/gen-codebase-map.sh | — | Regenerate this file |
+| scripts/verify.sh | — | Full pre-commit suite (tests, ids, file:// safety, map freshness) |
 
 ## app.js
 

@@ -22,6 +22,7 @@ mkdir -p docs
   echo "| scripts/test.sh | — | Run unit tests: \`scripts/test.sh [-q] [filter]\` |"
   echo "| scripts/check-dom-ids.sh | — | Verify getElementById ids exist in index.html |"
   echo "| scripts/gen-codebase-map.sh | — | Regenerate this file |"
+  echo "| scripts/verify.sh | — | Full pre-commit suite (tests, ids, file:// safety, map freshness) |"
   echo
 
   echo "## app.js"
