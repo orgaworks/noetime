@@ -4,7 +4,7 @@
   var STORAGE_KEY = 'notetime.snippets.v1';
   var PREFS_KEY = 'notetime.prefs.v1';
   var DEMO_VERSION_KEY = 'notetime.demoVersion';
-  var CURRENT_DEMO_VERSION = '5';
+  var CURRENT_DEMO_VERSION = '6';
   var FIVE_MIN_MS = 5 * 60 * 1000;
   var DAY_MS = 24 * 60 * 60 * 1000;
   // Reminders banner hidden pending integration redesign
@@ -1488,6 +1488,10 @@
               16
             )
           : null;
+      var closedAt =
+        spec.status === 'cancelled' || spec.status === 'wont_do'
+          ? getTaskDueTimestamp(offsetLocalDateKey(typeof spec.dueOffsetDays === 'number' ? spec.dueOffsetDays : -1), '12:00', 12)
+          : null;
       return normalizeTask({
         status: spec.status || 'open',
         completedAt: completedAt,
@@ -1496,6 +1500,7 @@
         dueTime: dueTime,
         reminderPreset: reminderPreset,
         reminderCustom: reminderCustom,
+        closedAt: closedAt,
         recurrence: spec.recurrence || null,
         completionHistory: completedAt ? [completedAt] : []
       });
@@ -1551,402 +1556,373 @@
     var todayFractions = [0.95, 0.80, 0.62, 0.44, 0.27, 0.12];
 
     var pastEntries = [
-      // daysAgo: 1 (Yesterday) — 6 notes
       {
-        daysAgo: 1,
+        daysAgo: -3,
         hour: 9,
-        minute: 6,
-        second: 15,
-        headerRaw: 'Timeline Concept #personal/ideas',
-        body: 'What if every fleeting thought automatically slotted into 5-minute increments so you can trace your day at a glance?'
-      },
-      {
-        daysAgo: 1,
-        hour: 9,
-        minute: 9,
-        second: 40,
-        headerRaw: '#personal/ideas',
-        body: 'Same 09:05 slot: prototype voice-to-snippet quick capture shortcut.',
-        taskSpec: {
-          priority: 'low'
-        }
-      },
-      {
-        daysAgo: 1,
-        hour: 11,
-        minute: 12,
-        second: 10,
-        headerRaw: 'Index Strategy',
-        body: 'Keep parent tag counts deduplicated under #work/project 1/architecture so a note with two child tags is only counted once.'
-      },
-      {
-        daysAgo: 1,
-        hour: 14,
-        minute: 16,
-        second: 5,
-        headerRaw: '#work/project 1/bugs',
-        body: 'Found edge case when filtering work/project 1 — must not match work/project 10. Added trailing slash check.'
-      },
-      {
-        daysAgo: 1,
-        hour: 14,
-        minute: 18,
-        second: 50,
-        headerRaw: 'Fix Verified #work/project 1/bugs',
-        body: 'Prefix boundary test passes for both root and nested segments with spaces.'
-      },
-      {
-        daysAgo: 1,
-        hour: 19,
-        minute: 42,
-        second: 22,
-        headerRaw: '',
-        body: 'Call dentist tomorrow morning to confirm Thursday appointment.',
-        taskSpec: {
-          dueOffsetDays: 1,
-          dueTime: '09:30',
-          priority: 'normal',
-          recurrence: { frequency: 'weekly', interval: 1, mode: 'due_date' }
-        }
-      },
-
-      // daysAgo: 2 — 6 notes
-      {
-        daysAgo: 2,
-        hour: 8,
-        minute: 50,
-        second: 12,
-        headerRaw: 'Tempo Run #personal/health/running',
-        body: '6.5 km along the river trail before work. Cadence felt smooth at 172 spm.'
-      },
-      {
-        daysAgo: 2,
-        hour: 10,
-        minute: 5,
-        second: 30,
-        headerRaw: 'Discovery Brief #work/project 2/discovery',
-        body: 'Customer interviews highlighted two themes: faster keyboard entry and predictable chronological review.'
-      },
-      {
-        daysAgo: 2,
-        hour: 10,
-        minute: 10,
-        second: 45,
-        headerRaw: '#work/project 2/design',
-        body: 'Sketched sticky day headers above the 5-minute time rail so multi-day scrolling keeps context.'
-      },
-      {
-        daysAgo: 2,
-        hour: 10,
         minute: 15,
-        second: 18,
-        headerRaw: '#work/project 2/design',
-        body: 'Reduced card padding slightly so two notes in the same 5-minute block feel grouped together.'
+        second: 10,
+        headerRaw: 'Quarterly Planning #work/project 1/meetings',
+        body: 'Block time to outline Q1 goals and share the draft agenda with the team.',
+        taskSpec: { dueOffsetDays: -3, dueTime: '11:00', priority: 'high', reminderPreset: '15m' }
       },
       {
-        daysAgo: 2,
-        hour: 15,
-        minute: 33,
+        daysAgo: -3,
+        hour: 13,
+        minute: 40,
         second: 0,
         headerRaw: '',
-        body: 'Alert triage for #work/ops/incidents: follow up on EU edge connection pool limits.',
-        taskSpec: {
-          dueOffsetDays: -1,
-          dueTime: '16:00',
-          priority: 'high',
-          reminderPreset: '15m'
-        }
+        body: 'Idea for next week: add weekly review template under #personal/ideas.'
+      },
+      {
+        daysAgo: -3,
+        hour: 16,
+        minute: 5,
+        second: 30,
+        headerRaw: '#work/ops/deploy',
+        body: 'Schedule maintenance window for database failover rehearsal.',
+        taskSpec: { status: 'cancelled', dueOffsetDays: -3, priority: 'medium' }
+      },
+      {
+        daysAgo: -2,
+        hour: 8,
+        minute: 30,
+        second: 0,
+        headerRaw: 'Travel Prep #personal/travel',
+        body: 'Pack charger, passport, and printed boarding passes for the Friday flight.',
+        taskSpec: { dueOffsetDays: -2, dueTime: '18:00', priority: 'normal', reminderPreset: 'custom', reminderOffsetDays: -2, reminderTime: '08:00' }
+      },
+      {
+        daysAgo: -2,
+        hour: 11,
+        minute: 20,
+        second: 45,
+        headerRaw: '',
+        body: 'Pre-read the vendor proposal and jot questions for #work/project 2/discovery.'
+      },
+      {
+        daysAgo: -2,
+        hour: 15,
+        minute: 50,
+        second: 10,
+        headerRaw: 'Retire Legacy Export #work/project 1/etc',
+        body: 'Remove the old CSV export path once usage drops to zero.',
+        taskSpec: { status: 'wont_do', dueOffsetDays: -2, priority: 'low' }
+      },
+      {
+        daysAgo: -1,
+        hour: 9,
+        minute: 5,
+        second: 0,
+        headerRaw: 'Design Review #work/project 2/design',
+        body: 'Walk through the sticky header redesign and capture feedback.',
+        taskSpec: { dueOffsetDays: -1, dueTime: '10:30', priority: 'medium', recurrence: { frequency: 'weekly', interval: 1, mode: 'due_date' } }
+      },
+      {
+        daysAgo: -1,
+        hour: 12,
+        minute: 10,
+        second: 20,
+        headerRaw: '',
+        body: 'Lunch with Marco to catch up on the open-source plans. #personal/social'
+      },
+      {
+        daysAgo: -1,
+        hour: 17,
+        minute: 45,
+        second: 0,
+        headerRaw: 'Submit Expense Report #personal/admin',
+        body: 'Upload receipts and submit before the Friday cutoff.',
+        taskSpec: { status: 'completed', dueOffsetDays: -1, completedOffsetDays: 0, priority: 'normal' }
+      },
+      {
+        daysAgo: 1,
+        hour: 8,
+        minute: 55,
+        second: 10,
+        headerRaw: 'Morning Pages #personal/journal',
+        body: 'Wrote three pages about priorities for the week; clarity on what to drop.'
+      },
+      {
+        daysAgo: 1,
+        hour: 10,
+        minute: 2,
+        second: 30,
+        headerRaw: 'API Contract #work/project 1/architecture',
+        body: 'Finalize the snippet sync payload schema and circulate for sign-off.',
+        taskSpec: { dueOffsetDays: 2, dueTime: '15:00', priority: 'high', reminderPreset: 'at_due' }
+      },
+      {
+        daysAgo: 1,
+        hour: 13,
+        minute: 31,
+        second: 0,
+        headerRaw: '',
+        body: 'Remember to water the plants and take out recycling tonight.',
+        taskSpec: { status: 'completed', dueOffsetDays: 1, completedOffsetDays: 1, priority: 'low' }
+      },
+      {
+        daysAgo: 1,
+        hour: 16,
+        minute: 20,
+        second: 45,
+        headerRaw: '#work/ops/incidents',
+        body: 'Postmortem draft: root cause was an expired certificate on the edge proxy.'
+      },
+      {
+        daysAgo: 1,
+        hour: 20,
+        minute: 10,
+        second: 5,
+        headerRaw: 'Grocery Run #personal/errands',
+        body: 'Milk, eggs, spinach, oat bread, and coffee filters.',
+        taskSpec: { status: 'cancelled', dueOffsetDays: 1, priority: 'low' }
       },
       {
         daysAgo: 2,
-        hour: 21,
-        minute: 14,
-        second: 55,
-        headerRaw: '',
-        body: 'Finished chapter 4 of Designing Data-Intensive Applications — great breakdown on log compaction. #personal/reading/tech',
-        taskSpec: {
-          status: 'completed',
-          dueOffsetDays: -2,
-          completedOffsetDays: -1,
-          priority: 'low'
-        }
-      },
-
-      // daysAgo: 3 — 6 notes
-      {
-        daysAgo: 3,
         hour: 9,
-        minute: 1,
-        second: 8,
-        headerRaw: 'Sprint Retro #work/project 1/meetings',
-        body: 'Prepare monthly architecture & retro summary for #work/project 1/meetings.',
-        taskSpec: {
-          dueOffsetDays: 4,
-          dueTime: '10:00',
-          priority: 'medium',
-          reminderPreset: 'custom',
-          reminderOffsetDays: 3,
-          reminderTime: '09:00',
-          recurrence: { frequency: 'monthly', interval: 1, mode: 'due_date' }
-        }
+        minute: 12,
+        second: 0,
+        headerRaw: 'Standup #work/project 1/meetings',
+        body: 'Blocked on staging credentials; Priya will request access today.'
       },
       {
-        daysAgo: 3,
-        hour: 9,
-        minute: 4,
-        second: 35,
+        daysAgo: 2,
+        hour: 11,
+        minute: 47,
+        second: 30,
         headerRaw: '',
-        body: 'Captured miscellaneous follow-ups from retro inline under #work/project 1/etc so they stay easy to sweep later.'
+        body: 'Refactor tag tree builder to dedupe parent counts. #work/project 1/architecture',
+        taskSpec: { status: 'completed', dueOffsetDays: -2, completedOffsetDays: -2, priority: 'medium' }
+      },
+      {
+        daysAgo: 2,
+        hour: 14,
+        minute: 3,
+        second: 15,
+        headerRaw: 'Renew Passport #personal/admin',
+        body: 'Book the appointment and gather the photo and old passport.',
+        taskSpec: { dueOffsetDays: -1, priority: 'high', reminderPreset: 'custom', reminderOffsetDays: -1, reminderTime: '09:00' }
+      },
+      {
+        daysAgo: 2,
+        hour: 18,
+        minute: 25,
+        second: 0,
+        headerRaw: 'Yoga Session #personal/health',
+        body: '45 minute evening flow; shoulders finally loosened up.'
+      },
+      {
+        daysAgo: 3,
+        hour: 8,
+        minute: 40,
+        second: 20,
+        headerRaw: 'Interval Run #personal/health/running',
+        body: '6 x 800m at 3:40 pace with 90 second rests.'
+      },
+      {
+        daysAgo: 3,
+        hour: 10,
+        minute: 15,
+        second: 0,
+        headerRaw: 'Migrate Analytics #work/project 2/discovery',
+        body: 'Evaluate moving usage metrics to the new pipeline; too risky this quarter.',
+        taskSpec: { status: 'wont_do', dueOffsetDays: -3, priority: 'medium' }
       },
       {
         daysAgo: 3,
         hour: 12,
-        minute: 22,
-        second: 19,
+        minute: 50,
+        second: 40,
         headerRaw: '',
-        body: 'Untagged midday note: Thai green curry place on 4th St has great lunch specials.'
+        body: 'Idea: let pinned notes stay visible across all timeline modes. #personal/ideas'
       },
       {
         daysAgo: 3,
-        hour: 14,
-        minute: 51,
-        second: 42,
-        headerRaw: 'Grid Layout Tokens #learning/frontend/css',
-        body: 'Using CSS grid-template-columns: 92px 1fr keeps the monospace time rail aligned across all viewport widths.'
+        hour: 15,
+        minute: 35,
+        second: 0,
+        headerRaw: 'Customer Call Follow-up #work/project 2/discovery',
+        body: 'Send recap email with the three action items agreed on the call.',
+        taskSpec: { status: 'completed', dueOffsetDays: -3, completedOffsetDays: -3, priority: 'high' }
       },
       {
         daysAgo: 3,
-        hour: 16,
-        minute: 12,
-        second: 7,
-        headerRaw: 'Deploy Window #work/project 1/architecture',
-        body: 'Coordinated schema migration with zero-downtime rollout during low-traffic afternoon window. #work/ops/deploy'
-      },
-      {
-        daysAgo: 3,
-        hour: 20,
-        minute: 48,
-        second: 25,
-        headerRaw: '#personal/ideas',
-        body: 'Keyboard-first autocomplete for nested tags makes mobile and desktop capture noticeably faster.'
-      },
-
-      // daysAgo: 4 — 6 notes
-      {
-        daysAgo: 4,
-        hour: 9,
-        minute: 17,
-        second: 11,
-        headerRaw: '#work/project 2/discovery',
-        body: 'Send onboarding funnel follow-up survey to pilot cohort.',
-        taskSpec: {
-          dueOffsetDays: -2,
-          priority: 'medium'
-        }
+        hour: 19,
+        minute: 0,
+        second: 10,
+        headerRaw: 'Book Dentist #personal/health',
+        body: 'Call the clinic to reschedule the cleaning.',
+        taskSpec: { dueOffsetDays: -2, dueTime: '09:00', priority: 'normal', recurrence: { frequency: 'monthly', interval: 6, mode: 'completed_date' } }
       },
       {
         daysAgo: 4,
         hour: 9,
-        minute: 19,
-        second: 48,
-        headerRaw: '',
-        body: 'Second note in the 09:15 slot: add a quick "Pin header" checkbox for rapid-fire #work/project 2/discovery notes.'
+        minute: 30,
+        second: 0,
+        headerRaw: 'Sprint Planning #work/project 1/meetings',
+        body: 'Committed to 18 points; carry over the search indexing story.'
       },
       {
         daysAgo: 4,
         hour: 11,
-        minute: 44,
-        second: 3,
-        headerRaw: 'Postmortem Draft #work/ops/incidents',
-        body: 'Added automated circuit-breaker threshold test to CI so connection pool exhaustion surfaces early.',
-        taskSpec: {
-          status: 'completed',
-          dueOffsetDays: -3,
-          completedOffsetDays: -3,
-          priority: 'high'
-        }
+        minute: 5,
+        second: 20,
+        headerRaw: 'Update Dependencies #work/project 1/etc',
+        body: 'Bump dev tooling and rerun the full verification suite.',
+        taskSpec: { status: 'cancelled', dueOffsetDays: -4, priority: 'low' }
       },
       {
         daysAgo: 4,
-        hour: 13,
-        minute: 56,
-        second: 29,
-        headerRaw: '#work/project 1/bugs',
-        body: 'Checked clipboard fallback in older webviews when navigator.clipboard is unavailable over file://.'
+        hour: 14,
+        minute: 45,
+        second: 0,
+        headerRaw: '',
+        body: 'Read the RFC on offline-first sync; strong ideas on conflict resolution. #personal/reading/tech'
       },
       {
         daysAgo: 4,
         hour: 17,
-        minute: 8,
-        second: 14,
-        headerRaw: '',
-        body: 'font-variant-numeric: tabular-nums prevents jitter in the live second-by-second composer clock. #learning/frontend/css'
+        minute: 20,
+        second: 30,
+        headerRaw: 'Plan Birthday Dinner #personal/social',
+        body: 'Reserve a table for eight and confirm dietary needs.',
+        taskSpec: { dueOffsetDays: 0, dueTime: '12:00', priority: 'medium', reminderPreset: '15m' }
       },
       {
-        daysAgo: 4,
-        hour: 22,
-        minute: 2,
-        second: 50,
-        headerRaw: '#personal/reading/tech',
-        body: 'Bookmarked essay on local-first software and offline-friendly JSON export formats.'
-      },
-
-      // daysAgo: 6 — 6 notes
-      {
-        daysAgo: 6,
+        daysAgo: 5,
         hour: 8,
-        minute: 11,
-        second: 5,
-        headerRaw: 'Long Run Prep #personal/health/running',
-        body: '14 km weekend endurance run & shoe rotation check.',
-        taskSpec: {
-          dueOffsetDays: 7,
-          priority: 'low',
-          recurrence: { frequency: 'weekly', interval: 2, mode: 'completed_date' }
-        }
+        minute: 50,
+        second: 0,
+        headerRaw: 'Coffee Chat #work/project 2/design',
+        body: 'Mentorship chat on balancing speed and polish in UI work.'
+      },
+      {
+        daysAgo: 5,
+        hour: 10,
+        minute: 20,
+        second: 10,
+        headerRaw: 'Fix Overdue Invoice #work/ops/billing',
+        body: 'Resolve the duplicate charge flagged by finance.',
+        taskSpec: { dueOffsetDays: -4, dueTime: '14:00', priority: 'high', reminderPreset: 'at_due' }
+      },
+      {
+        daysAgo: 5,
+        hour: 13,
+        minute: 0,
+        second: 0,
+        headerRaw: '',
+        body: 'Quick note: keep the day header opaque so cards never show through. #work/project 2/design'
+      },
+      {
+        daysAgo: 5,
+        hour: 16,
+        minute: 40,
+        second: 25,
+        headerRaw: 'Backup Verification #work/ops/deploy',
+        body: 'Restored last night snapshot into a scratch environment; all checks pass.',
+        taskSpec: { status: 'completed', dueOffsetDays: -5, completedOffsetDays: -5, priority: 'medium' }
       },
       {
         daysAgo: 6,
-        hour: 10,
-        minute: 31,
-        second: 40,
-        headerRaw: '#work/project 1/etc',
-        body: 'Weekend clean-up: archived stale feature flags and updated README setup steps.'
+        hour: 9,
+        minute: 10,
+        second: 0,
+        headerRaw: 'Weekly Review #personal/journal',
+        body: 'Reviewed completed tasks and picked three focus items for next week.',
+        taskSpec: { status: 'completed', dueOffsetDays: -6, completedOffsetDays: -6, priority: 'normal', recurrence: { frequency: 'weekly', interval: 1, mode: 'completed_date' } }
       },
       {
         daysAgo: 6,
-        hour: 10,
-        minute: 34,
-        second: 12,
-        headerRaw: '#work/project 1/etc',
-        body: 'Same 10:30 slot: also verified dark mode contrast ratios on muted gap divider labels.'
+        hour: 11,
+        minute: 30,
+        second: 45,
+        headerRaw: 'Hackathon Idea #personal/ideas',
+        body: 'Voice-first capture that drops snippets into the correct 5-minute slot.'
       },
       {
         daysAgo: 6,
         hour: 15,
-        minute: 7,
-        second: 33,
-        headerRaw: '',
-        body: 'Grocery list: sourdough, olive oil, roasted almonds, sparkling water.'
+        minute: 15,
+        second: 0,
+        headerRaw: 'Vendor Evaluation #work/project 2/discovery',
+        body: 'Compare two hosted search providers; decided to build in-house instead.',
+        taskSpec: { status: 'wont_do', dueOffsetDays: -6, priority: 'low' }
       },
       {
         daysAgo: 6,
         hour: 18,
-        minute: 26,
-        second: 18,
-        headerRaw: 'Color Tokens #work/project 2/design',
-        body: 'Warm paper #faf9f6 reduces glare compared to pure white while keeping text contrast crisp.'
+        minute: 50,
+        second: 20,
+        headerRaw: 'Long Run #personal/health/running',
+        body: '16 km easy pace; fueling every 45 minutes worked well.'
       },
       {
-        daysAgo: 6,
-        hour: 20,
-        minute: 54,
-        second: 9,
-        headerRaw: '',
-        body: 'Idea for #personal/ideas: allow exporting a single filtered tag branch to JSON when sharing project logs.'
-      },
-
-      // daysAgo: 8 — 6 notes
-      {
-        daysAgo: 8,
+        daysAgo: 7,
         hour: 9,
-        minute: 26,
-        second: 22,
-        headerRaw: 'Architecture Sync #work/project 1/meetings #work/project 1/architecture',
-        body: 'Agreed on keeping pure timeline and tag-tree helpers decoupled from DOM rendering for easy testing.'
+        minute: 45,
+        second: 0,
+        headerRaw: 'Onboarding Doc #work/project 1/etc',
+        body: 'Draft a one-page guide for new teammates covering tags and timeline modes.',
+        taskSpec: { dueOffsetDays: -5, dueTime: '16:00', priority: 'medium' }
       },
       {
-        daysAgo: 8,
-        hour: 11,
-        minute: 3,
-        second: 47,
-        headerRaw: '#work/ops/deploy',
-        body: 'Automated preview deploys now finish in under 38 seconds after caching dependencies.'
-      },
-      {
-        daysAgo: 8,
-        hour: 13,
-        minute: 41,
-        second: 15,
-        headerRaw: '#work/project 1/bugs',
-        body: 'Normalized repeated internal spaces in tag segments so work/Project 1 merges cleanly.'
-      },
-      {
-        daysAgo: 8,
-        hour: 13,
-        minute: 44,
-        second: 52,
-        headerRaw: '#work/project 1/bugs',
-        body: 'Audit keyboard focus ring contrast across dark theme inputs.',
-        taskSpec: {
-          priority: 'normal'
-        }
-      },
-      {
-        daysAgo: 8,
-        hour: 16,
-        minute: 58,
-        second: 6,
-        headerRaw: '#learning/frontend/css',
-        body: 'Tested sticky day headers inside scrolled container — backdrop-filter blurs scrolling cards nicely.'
-      },
-      {
-        daysAgo: 8,
-        hour: 21,
-        minute: 37,
-        second: 28,
-        headerRaw: '#personal/reading/tech',
-        body: 'Notes on incremental search: matching both with and without leading hash symbol feels natural.'
-      },
-
-      // daysAgo: 10 — 6 notes
-      {
-        daysAgo: 10,
-        hour: 8,
-        minute: 42,
-        second: 19,
-        headerRaw: '',
-        body: 'Initial workspace scratchpad — testing instant capture without any tags.'
-      },
-      {
-        daysAgo: 10,
-        hour: 10,
-        minute: 16,
-        second: 4,
-        headerRaw: 'Kickoff #work/project 1/etc',
-        body: 'Set up initial nested tag structure starting with #work/project 1/etc for misc project notes.'
-      },
-      {
-        daysAgo: 10,
-        hour: 10,
-        minute: 18,
-        second: 55,
-        headerRaw: '#work/project 1/architecture',
-        body: 'Defined snippet schema: id, createdAt, updatedAt, headerRaw, title, tags, body.'
-      },
-      {
-        daysAgo: 10,
+        daysAgo: 7,
         hour: 12,
-        minute: 5,
-        second: 31,
-        headerRaw: '#work/project 2/discovery',
-        body: 'Benchmarked 5-minute vs 15-minute timeline granularity; 5-minute increments capture work bursts best.'
-      },
-      {
-        daysAgo: 10,
-        hour: 15,
-        minute: 23,
-        second: 44,
-        headerRaw: '#work/ops/deploy',
-        body: 'Verified rollback drill took 90 seconds end-to-end with zero dropped requests. #work/ops/incidents'
-      },
-      {
-        daysAgo: 10,
-        hour: 19,
-        minute: 11,
+        minute: 20,
         second: 10,
-        headerRaw: 'Recovery Jog #personal/health/running',
-        body: 'Easy 4 km shakeout run; calves feel recovered after Sunday intervals.'
+        headerRaw: '',
+        body: 'Lunch notes: try the new ramen place near the office. #personal/errands'
+      },
+      {
+        daysAgo: 7,
+        hour: 14,
+        minute: 55,
+        second: 35,
+        headerRaw: 'Cancel Gym Trial #personal/admin',
+        body: 'Cancel before the trial renews; no longer needed after moving.',
+        taskSpec: { status: 'cancelled', dueOffsetDays: -7, priority: 'normal' }
+      },
+      {
+        daysAgo: 7,
+        hour: 20,
+        minute: 5,
+        second: 0,
+        headerRaw: 'Finish Book #personal/reading/fiction',
+        body: 'Read the final two chapters; ending was worth the wait.',
+        taskSpec: { status: 'completed', dueOffsetDays: -7, completedOffsetDays: -7, priority: 'low' }
+      },
+      {
+        daysAgo: 8,
+        hour: 8,
+        minute: 35,
+        second: 0,
+        headerRaw: 'Deep Work Block #work/project 1/architecture',
+        body: 'Two uninterrupted hours on the storage layer; notes in the next snippet.'
+      },
+      {
+        daysAgo: 8,
+        hour: 10,
+        minute: 50,
+        second: 15,
+        headerRaw: '#work/project 1/architecture',
+        body: 'Decided to keep a single flat snippet array with derived indexes for tags.'
+      },
+      {
+        daysAgo: 8,
+        hour: 14,
+        minute: 10,
+        second: 0,
+        headerRaw: 'Prepare Demo #work/project 2/design',
+        body: 'Assemble the demo script and sample data for Friday.',
+        taskSpec: { dueOffsetDays: -8, priority: 'high', reminderPreset: 'none' }
+      },
+      {
+        daysAgo: 8,
+        hour: 17,
+        minute: 30,
+        second: 40,
+        headerRaw: '',
+        body: 'Evening walk; thought through how to simplify the composer layout.'
       }
     ];
 
