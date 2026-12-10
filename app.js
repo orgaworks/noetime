@@ -4000,7 +4000,7 @@
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
     a.href = url;
-    a.download = 'notetime-snippets-' + getLocalDayKey(Date.now()) + '.json';
+    a.download = 'noetime-snippets-' + getLocalDayKey(Date.now()) + '.json';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
