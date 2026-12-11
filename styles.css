@@ -2402,13 +2402,67 @@ button.task-badge.is-active-filter {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 4px;
   margin-bottom: 8px;
 }
 
-.calendar-month-label {
+.calendar-header-title {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.calendar-header-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
   font-size: 13px;
   font-weight: 650;
-  color: var(--text-primary);
+  line-height: 1.2;
+  padding: 3px 6px;
+  user-select: none;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.calendar-header-btn:hover {
+  background: var(--bg-muted);
+  border-color: var(--border);
+}
+
+.calendar-header-btn.is-active {
+  background: var(--accent-soft);
+  border-color: rgba(59, 91, 219, 0.35);
+  color: var(--accent-text);
+}
+
+[data-theme="dark"] .calendar-header-btn.is-active {
+  border-color: rgba(116, 143, 252, 0.4);
+}
+
+.calendar-header-chevron {
+  color: var(--text-muted);
+  flex-shrink: 0;
+  transition: transform 0.15s ease, color 0.12s ease;
+}
+
+.calendar-header-btn.is-active .calendar-header-chevron {
+  color: var(--accent-text);
+  transform: rotate(180deg);
+}
+
+.calendar-header-btn:focus-visible,
+.calendar-nav-btn:focus-visible,
+.calendar-day:focus-visible,
+.calendar-period-btn:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
 }
 
 .calendar-nav-btn {
@@ -2446,6 +2500,54 @@ button.task-badge.is-active-filter {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
   gap: 2px;
+}
+
+.calendar-period-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 2px 0;
+}
+
+.calendar-period-btn {
+  position: relative;
+  height: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  padding: 0 4px 4px;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.calendar-period-btn:hover {
+  background: var(--bg-muted);
+}
+
+.calendar-period-btn.is-outside {
+  color: var(--text-faint);
+}
+
+.calendar-period-btn.is-current {
+  border-color: var(--accent);
+  font-weight: 700;
+}
+
+.calendar-period-btn.is-selected {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
+.calendar-period-btn.is-outside .calendar-day-dot {
+  opacity: 0.55;
 }
 
 .calendar-day {

@@ -2305,7 +2305,9 @@
       anchorDayKey: null,
       anchorEl: null,
       viewYear: null,
-      viewMonth: null
+      viewMonth: null,
+      viewMode: 'days',
+      decadeAnchorYear: null
     },
     statusMenu: {
       isOpen: false,
@@ -5461,7 +5463,9 @@
       anchorDayKey: null,
       anchorEl: null,
       viewYear: null,
-      viewMonth: null
+      viewMonth: null,
+      viewMode: 'days',
+      decadeAnchorYear: null
     };
     dom.dateCalendarPopover.hidden = true;
     dom.dateCalendarPopover.textContent = '';
@@ -5545,51 +5549,51 @@
     return false;
   }
 
-  function renderCalendarPopover() {
-    dom.dateCalendarPopover.textContent = '';
+  function createCalendarChevronSvg() {
+    var svgNs = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(svgNs, 'svg');
+    svg.setAttribute('width', '10');
+    svg.setAttribute('height', '10');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2.4');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('class', 'calendar-header-chevron');
+    var poly = document.createElementNS(svgNs, 'polyline');
+    poly.setAttribute('points', '6 9 12 15 18 9');
+    svg.appendChild(poly);
+    return svg;
+  }
 
-    var grid = buildCalendarMonthGrid(state.calendar.viewYear, state.calendar.viewMonth);
-    state.calendar.viewYear = grid.year;
-    state.calendar.viewMonth = grid.monthIndex;
+  function appendCalendarDot(el) {
+    var dotSpan = document.createElement('span');
+    dotSpan.className = 'calendar-day-dot';
+    dotSpan.setAttribute('aria-hidden', 'true');
+    el.appendChild(dotSpan);
+  }
 
-    var dayCounts = collectDaySnippetCounts(getFilteredSnippets());
-    var todayKey = getLocalDayKey(Date.now());
+  function createCalendarHeaderButton(text, opts) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'calendar-header-btn' + (opts.active ? ' is-active' : '');
+    btn.setAttribute('aria-pressed', opts.active ? 'true' : 'false');
+    btn.setAttribute('aria-label', opts.ariaLabel);
+    btn.title = opts.title;
+    btn.setAttribute('data-cal-role', opts.role);
 
-    var header = document.createElement('div');
-    header.className = 'calendar-header';
+    var labelSpan = document.createElement('span');
+    labelSpan.textContent = text;
+    btn.appendChild(labelSpan);
+    btn.appendChild(createCalendarChevronSvg());
 
-    var prevBtn = document.createElement('button');
-    prevBtn.type = 'button';
-    prevBtn.className = 'calendar-nav-btn';
-    prevBtn.setAttribute('aria-label', 'Previous month');
-    prevBtn.textContent = '‹';
-    prevBtn.addEventListener('click', function () {
-      state.calendar.viewMonth -= 1;
-      renderCalendarPopover();
-    });
+    btn.addEventListener('click', opts.onClick);
+    return btn;
+  }
 
-    var monthLabel = document.createElement('div');
-    monthLabel.className = 'calendar-month-label';
-    monthLabel.textContent = new Date(grid.year, grid.monthIndex, 1, 12, 0, 0, 0).toLocaleDateString(
-      [],
-      { month: 'long', year: 'numeric' }
-    );
-
-    var nextBtn = document.createElement('button');
-    nextBtn.type = 'button';
-    nextBtn.className = 'calendar-nav-btn';
-    nextBtn.setAttribute('aria-label', 'Next month');
-    nextBtn.textContent = '›';
-    nextBtn.addEventListener('click', function () {
-      state.calendar.viewMonth += 1;
-      renderCalendarPopover();
-    });
-
-    header.appendChild(prevBtn);
-    header.appendChild(monthLabel);
-    header.appendChild(nextBtn);
-    dom.dateCalendarPopover.appendChild(header);
-
+  function renderCalendarDaysGrid(grid, dayCounts, todayKey) {
     var weekdaysRow = document.createElement('div');
     weekdaysRow.className = 'calendar-weekdays';
     ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].forEach(function (wd) {
@@ -5635,10 +5639,7 @@
       btn.appendChild(numSpan);
 
       if (count > 0) {
-        var dotSpan = document.createElement('span');
-        dotSpan.className = 'calendar-day-dot';
-        dotSpan.setAttribute('aria-hidden', 'true');
-        btn.appendChild(dotSpan);
+        appendCalendarDot(btn);
       }
 
       btn.addEventListener('click', function () {
@@ -5649,6 +5650,242 @@
     });
 
     dom.dateCalendarPopover.appendChild(gridEl);
+  }
+
+  function renderCalendarMonthsGrid(viewYear, viewMonth, filteredSnippets) {
+    var monthCounts = collectMonthSnippetCounts(filteredSnippets);
+    var now = new Date();
+    var currentYear = now.getFullYear();
+    var currentMonth = now.getMonth();
+
+    var gridEl = document.createElement('div');
+    gridEl.className = 'calendar-period-grid';
+
+    for (var m = 0; m < 12; m++) {
+      (function (monthIdx) {
+        var key = viewYear + '-' + String(monthIdx + 1).padStart(2, '0');
+        var count = monthCounts[key] || 0;
+        var monthDate = new Date(viewYear, monthIdx, 1, 12, 0, 0, 0);
+        var shortLabel = monthDate.toLocaleDateString([], { month: 'short' });
+        var fullLabel = monthDate.toLocaleDateString([], { month: 'long', year: 'numeric' });
+        var labelText =
+          count > 0
+            ? fullLabel + ' (' + count + (count === 1 ? ' snippet' : ' snippets') + ')'
+            : fullLabel;
+
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className =
+          'calendar-period-btn' +
+          (viewYear === currentYear && monthIdx === currentMonth ? ' is-current' : '') +
+          (monthIdx === viewMonth ? ' is-selected' : '') +
+          (count > 0 ? ' has-notes' : '');
+        btn.setAttribute('aria-label', labelText);
+        btn.title = labelText;
+
+        var textSpan = document.createElement('span');
+        textSpan.textContent = shortLabel;
+        btn.appendChild(textSpan);
+
+        if (count > 0) {
+          appendCalendarDot(btn);
+        }
+
+        btn.addEventListener('click', function () {
+          state.calendar.viewMonth = monthIdx;
+          state.calendar.viewMode = 'days';
+          renderCalendarPopover();
+        });
+
+        gridEl.appendChild(btn);
+      })(m);
+    }
+
+    dom.dateCalendarPopover.appendChild(gridEl);
+  }
+
+  function renderCalendarYearsGrid(range, viewYear, filteredSnippets) {
+    var yearCounts = collectYearSnippetCounts(filteredSnippets);
+    var currentYear = new Date().getFullYear();
+
+    var gridEl = document.createElement('div');
+    gridEl.className = 'calendar-period-grid';
+
+    range.years.forEach(function (item) {
+      var count = yearCounts[String(item.year)] || 0;
+      var labelText =
+        count > 0
+          ? item.year + ' (' + count + (count === 1 ? ' snippet' : ' snippets') + ')'
+          : String(item.year);
+
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className =
+        'calendar-period-btn' +
+        (!item.inCurrentDecade ? ' is-outside' : '') +
+        (item.year === currentYear ? ' is-current' : '') +
+        (item.year === viewYear ? ' is-selected' : '') +
+        (count > 0 ? ' has-notes' : '');
+      btn.setAttribute('aria-label', labelText);
+      btn.title = labelText;
+
+      var textSpan = document.createElement('span');
+      textSpan.textContent = String(item.year);
+      btn.appendChild(textSpan);
+
+      if (count > 0) {
+        appendCalendarDot(btn);
+      }
+
+      btn.addEventListener('click', function () {
+        state.calendar.viewYear = item.year;
+        state.calendar.decadeAnchorYear = item.year;
+        state.calendar.viewMode = 'months';
+        renderCalendarPopover();
+      });
+
+      gridEl.appendChild(btn);
+    });
+
+    dom.dateCalendarPopover.appendChild(gridEl);
+  }
+
+  function renderCalendarPopover(focusRole) {
+    var activeRole = focusRole;
+    if (
+      !activeRole &&
+      document.activeElement &&
+      dom.dateCalendarPopover.contains(document.activeElement)
+    ) {
+      activeRole = document.activeElement.getAttribute('data-cal-role');
+    }
+
+    dom.dateCalendarPopover.textContent = '';
+
+    var grid = buildCalendarMonthGrid(state.calendar.viewYear, state.calendar.viewMonth);
+    state.calendar.viewYear = grid.year;
+    state.calendar.viewMonth = grid.monthIndex;
+
+    var viewMode = state.calendar.viewMode || 'days';
+    if (!Number.isFinite(state.calendar.decadeAnchorYear)) {
+      state.calendar.decadeAnchorYear = grid.year;
+    }
+    var yearRange = buildCalendarYearRange(state.calendar.decadeAnchorYear);
+
+    var filteredSnippets = getFilteredSnippets();
+    var dayCounts = collectDaySnippetCounts(filteredSnippets);
+    var todayKey = getLocalDayKey(Date.now());
+
+    var header = document.createElement('div');
+    header.className = 'calendar-header';
+
+    var prevBtn = document.createElement('button');
+    prevBtn.type = 'button';
+    prevBtn.className = 'calendar-nav-btn';
+    prevBtn.setAttribute('data-cal-role', 'prev');
+    prevBtn.textContent = '‹';
+
+    var nextBtn = document.createElement('button');
+    nextBtn.type = 'button';
+    nextBtn.className = 'calendar-nav-btn';
+    nextBtn.setAttribute('data-cal-role', 'next');
+    nextBtn.textContent = '›';
+
+    if (viewMode === 'years') {
+      prevBtn.setAttribute('aria-label', 'Previous 10 years');
+      prevBtn.addEventListener('click', function () {
+        state.calendar.decadeAnchorYear -= 10;
+        renderCalendarPopover('prev');
+      });
+      nextBtn.setAttribute('aria-label', 'Next 10 years');
+      nextBtn.addEventListener('click', function () {
+        state.calendar.decadeAnchorYear += 10;
+        renderCalendarPopover('next');
+      });
+    } else if (viewMode === 'months') {
+      prevBtn.setAttribute('aria-label', 'Previous year');
+      prevBtn.addEventListener('click', function () {
+        state.calendar.viewYear -= 1;
+        renderCalendarPopover('prev');
+      });
+      nextBtn.setAttribute('aria-label', 'Next year');
+      nextBtn.addEventListener('click', function () {
+        state.calendar.viewYear += 1;
+        renderCalendarPopover('next');
+      });
+    } else {
+      prevBtn.setAttribute('aria-label', 'Previous month');
+      prevBtn.addEventListener('click', function () {
+        state.calendar.viewMonth -= 1;
+        renderCalendarPopover('prev');
+      });
+      nextBtn.setAttribute('aria-label', 'Next month');
+      nextBtn.addEventListener('click', function () {
+        state.calendar.viewMonth += 1;
+        renderCalendarPopover('next');
+      });
+    }
+
+    var titleWrap = document.createElement('div');
+    titleWrap.className = 'calendar-header-title';
+
+    if (viewMode === 'years') {
+      titleWrap.appendChild(
+        createCalendarHeaderButton(yearRange.startYear + ' – ' + yearRange.endYear, {
+          active: true,
+          role: 'decade',
+          ariaLabel: 'Back to days',
+          title: 'Back to days',
+          onClick: function () {
+            state.calendar.viewMode = 'days';
+            renderCalendarPopover('month');
+          }
+        })
+      );
+    } else {
+      var monthName = new Date(grid.year, grid.monthIndex, 1, 12, 0, 0, 0).toLocaleDateString(
+        [],
+        { month: 'long' }
+      );
+      titleWrap.appendChild(
+        createCalendarHeaderButton(monthName, {
+          active: viewMode === 'months',
+          role: 'month',
+          ariaLabel: viewMode === 'months' ? 'Back to days' : 'Choose month',
+          title: viewMode === 'months' ? 'Back to days' : 'Choose month',
+          onClick: function () {
+            state.calendar.viewMode = viewMode === 'months' ? 'days' : 'months';
+            renderCalendarPopover('month');
+          }
+        })
+      );
+      titleWrap.appendChild(
+        createCalendarHeaderButton(String(grid.year), {
+          active: false,
+          role: 'year',
+          ariaLabel: 'Choose year',
+          title: 'Choose year',
+          onClick: function () {
+            state.calendar.decadeAnchorYear = grid.year;
+            state.calendar.viewMode = 'years';
+            renderCalendarPopover('decade');
+          }
+        })
+      );
+    }
+
+    header.appendChild(prevBtn);
+    header.appendChild(titleWrap);
+    header.appendChild(nextBtn);
+    dom.dateCalendarPopover.appendChild(header);
+
+    if (viewMode === 'months') {
+      renderCalendarMonthsGrid(grid.year, grid.monthIndex, filteredSnippets);
+    } else if (viewMode === 'years') {
+      renderCalendarYearsGrid(yearRange, grid.year, filteredSnippets);
+    } else {
+      renderCalendarDaysGrid(grid, dayCounts, todayKey);
+    }
 
     var footer = document.createElement('div');
     footer.className = 'calendar-footer';
@@ -5674,10 +5911,13 @@
       }
       var now = new Date();
       var alreadyOnTodayMonth =
+        state.calendar.viewMode === 'days' &&
         state.calendar.viewYear === now.getFullYear() &&
         state.calendar.viewMonth === now.getMonth();
       state.calendar.viewYear = now.getFullYear();
       state.calendar.viewMonth = now.getMonth();
+      state.calendar.viewMode = 'days';
+      state.calendar.decadeAnchorYear = now.getFullYear();
       renderCalendarPopover();
       if (alreadyOnTodayMonth) {
         showToast('No snippets today');
@@ -5690,6 +5930,15 @@
 
     dom.dateCalendarPopover.hidden = false;
     positionCalendarPopover();
+
+    if (activeRole) {
+      var restored = dom.dateCalendarPopover.querySelector(
+        '[data-cal-role="' + activeRole + '"]'
+      );
+      if (restored) {
+        restored.focus({ preventScroll: true });
+      }
+    }
   }
 
   function openCalendarPopover(anchorEl, dayKey) {
@@ -5703,12 +5952,15 @@
     }
     var parsed = parseLocalDateKey(dayKey);
     var now = new Date();
+    var initialYear = parsed ? parsed.year : now.getFullYear();
     state.calendar = {
       isOpen: true,
       anchorDayKey: dayKey,
       anchorEl: anchorEl,
-      viewYear: parsed ? parsed.year : now.getFullYear(),
-      viewMonth: parsed ? parsed.monthIndex : now.getMonth()
+      viewYear: initialYear,
+      viewMonth: parsed ? parsed.monthIndex : now.getMonth(),
+      viewMode: 'days',
+      decadeAnchorYear: initialYear
     };
     anchorEl.setAttribute('aria-expanded', 'true');
     renderCalendarPopover();
@@ -5849,6 +6101,10 @@
       },
       { passive: true }
     );
+
+    dom.dateCalendarPopover.addEventListener('click', function (e) {
+      e.stopPropagation();
+    });
 
     document.addEventListener('click', function (e) {
       if (
