@@ -343,6 +343,50 @@
     eq(C.snippetMatchesPriority(note, ['low', 'normal']), false);
   });
 
+  // ---------------------------------------------------------------------------
+  // Timezone formatting
+  // ---------------------------------------------------------------------------
+  test('timezone: formatUtcOffset formats integer, half-hour, and zero offsets', function () {
+    eq(C.formatUtcOffset(0), 'UTC');
+    eq(C.formatUtcOffset(-360), 'UTC-6');
+    eq(C.formatUtcOffset(330), 'UTC+5:30');
+    eq(C.formatUtcOffset(-210), 'UTC-3:30');
+    eq(C.formatUtcOffset(60), 'UTC+1');
+  });
+
+  test('timezone: formatTimezoneParts builds distinct compact, label, and tooltip', function () {
+    var res = C.formatTimezoneParts({
+      offsetMinutes: -360,
+      shortName: 'CST',
+      longName: 'Central Standard Time',
+      ianaName: 'America/Monterrey'
+    });
+    eq(res.compact, 'CST');
+    eq(res.label, 'CST (UTC-6)');
+    eq(res.utcOffset, 'UTC-6');
+    eq(res.tooltip, 'America/Monterrey · Central Standard Time (UTC-6)');
+  });
+
+  test('timezone: formatTimezoneParts avoids redundant offset when shortName is GMT offset', function () {
+    var res = C.formatTimezoneParts({
+      offsetMinutes: 330,
+      shortName: 'GMT+5:30',
+      longName: 'India Standard Time',
+      ianaName: 'Asia/Kolkata'
+    });
+    eq(res.compact, 'UTC+5:30');
+    eq(res.label, 'UTC+5:30');
+    eq(res.tooltip, 'Asia/Kolkata · India Standard Time (UTC+5:30)');
+  });
+
+  test('timezone: getLocalTimezoneInfo returns non-empty fields for current locale', function () {
+    var info = C.getLocalTimezoneInfo(Date.now());
+    assert(typeof info.label === 'string' && info.label.length > 0, 'label should be non-empty');
+    assert(typeof info.compact === 'string' && info.compact.length > 0, 'compact should be non-empty');
+    assert(typeof info.utcOffset === 'string' && info.utcOffset.indexOf('UTC') === 0, 'utcOffset should start with UTC');
+    assert(typeof info.tooltip === 'string' && info.tooltip.length > 0, 'tooltip should be non-empty');
+  });
+
   print((failed ? 'FAILED' : 'PASSED') + ': ' + passed + ' passed, ' + failed + ' failed' +
     (skipped ? ', ' + skipped + ' skipped' : ''));
   if (failed) throw new Error(failed + ' test(s) failed');

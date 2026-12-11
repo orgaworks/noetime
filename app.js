@@ -1192,6 +1192,105 @@
     return result;
   }
 
+  /** Formats a signed UTC offset in minutes as "UTC", "UTC-6", or "UTC+5:30". */
+  function formatUtcOffset(offsetMinutes) {
+    if (!Number.isFinite(offsetMinutes)) {
+      return 'UTC';
+    }
+    var rounded = Math.round(offsetMinutes);
+    if (rounded === 0) {
+      return 'UTC';
+    }
+    var sign = rounded > 0 ? '+' : '-';
+    var abs = Math.abs(rounded);
+    var hours = Math.floor(abs / 60);
+    var mins = abs % 60;
+    var minPart = mins > 0 ? ':' + (mins < 10 ? '0' + mins : String(mins)) : '';
+    return 'UTC' + sign + hours + minPart;
+  }
+
+  /** Builds compact, full, and tooltip labels from resolved timezone metadata. */
+  function formatTimezoneParts(parts) {
+    var p = parts || {};
+    var utcOffset = formatUtcOffset(p.offsetMinutes);
+    var shortName = typeof p.shortName === 'string' ? p.shortName.trim() : '';
+    var longName = typeof p.longName === 'string' ? p.longName.trim() : '';
+    var ianaName = typeof p.ianaName === 'string' ? p.ianaName.trim() : '';
+
+    var isOffsetLike = /^(?:UTC|(?:GMT|UTC)[+-]\d+(?::\d{2})?)$/i.test(shortName);
+    var compact = shortName && !isOffsetLike ? shortName : utcOffset;
+    var label =
+      shortName && !isOffsetLike
+        ? shortName + ' (' + utcOffset + ')'
+        : utcOffset;
+
+    var tooltipParts = [];
+    if (ianaName) {
+      tooltipParts.push(ianaName);
+    }
+    if (longName && longName !== ianaName) {
+      tooltipParts.push(longName);
+    }
+    var tooltip =
+      tooltipParts.length > 0
+        ? tooltipParts.join(' · ') + ' (' + utcOffset + ')'
+        : label;
+
+    return {
+      compact: compact,
+      label: label,
+      utcOffset: utcOffset,
+      shortName: shortName,
+      longName: longName,
+      ianaName: ianaName,
+      tooltip: tooltip
+    };
+  }
+
+  function extractIntlTimezonePart(date, style) {
+    if (typeof Intl === 'undefined' || typeof Intl.DateTimeFormat !== 'function') {
+      return '';
+    }
+    try {
+      var fmt = new Intl.DateTimeFormat([], { timeZoneName: style });
+      if (typeof fmt.formatToParts === 'function') {
+        var parts = fmt.formatToParts(date);
+        for (var i = 0; i < parts.length; i++) {
+          if (parts[i].type === 'timeZoneName') {
+            return parts[i].value || '';
+          }
+        }
+      }
+    } catch (_err) {
+      return '';
+    }
+    return '';
+  }
+
+  /** Resolves the local timezone abbreviation, UTC offset, and IANA tooltip for a timestamp. */
+  function getLocalTimezoneInfo(ms) {
+    var ts = Number.isFinite(Number(ms)) ? Number(ms) : Date.now();
+    var d = new Date(ts);
+    var offsetMinutes = -d.getTimezoneOffset() || 0;
+    var ianaName = '';
+    if (typeof Intl !== 'undefined' && typeof Intl.DateTimeFormat === 'function') {
+      try {
+        var resolved = new Intl.DateTimeFormat().resolvedOptions();
+        if (resolved && typeof resolved.timeZone === 'string') {
+          ianaName = resolved.timeZone;
+        }
+      } catch (_err) {
+        ianaName = '';
+      }
+    }
+    return formatTimezoneParts({
+      offsetMinutes: offsetMinutes,
+      shortName: extractIntlTimezonePart(d, 'short'),
+      longName: extractIntlTimezonePart(d, 'long'),
+      ianaName: ianaName
+    });
+  }
+
   // =========================================================================
   // Task Management Pure Logic (Dates, Reminders, Recurrence, Agenda)
   // =========================================================================
@@ -1830,6 +1929,9 @@
     resolveTimeSortOrder: resolveTimeSortOrder,
     formatElapsedGap: formatElapsedGap,
     groupByDynamicTimeline: groupByDynamicTimeline,
+    formatUtcOffset: formatUtcOffset,
+    formatTimezoneParts: formatTimezoneParts,
+    getLocalTimezoneInfo: getLocalTimezoneInfo,
     parseLocalDateKey: parseLocalDateKey,
     formatLocalDateKey: formatLocalDateKey,
     parseLocalTime: parseLocalTime,
@@ -2095,6 +2197,7 @@
     searchQuery: '',
     expandedTags: Object.create(null),
     editingId: null,
+    editingTagKey: null,
     calendar: {
       isOpen: false,
       anchorDayKey: null,
@@ -2208,6 +2311,7 @@
     composerRecurUnit: document.getElementById('composer-recur-unit'),
     composerRecurMode: document.getElementById('composer-recur-mode'),
     composerClock: document.getElementById('composer-clock'),
+    composerTimezone: document.getElementById('composer-timezone'),
     pinHeader: document.getElementById('pin-header'),
     btnSave: document.getElementById('btn-save'),
     snippetsContainer: document.getElementById('snippets-container'),
@@ -2556,9 +2660,16 @@
 
   function updateComposerClock() {
     var now = Date.now();
+    var tz = getLocalTimezoneInfo(now);
     dom.composerClock.textContent = formatTime(now, true);
+    dom.composerClock.title = tz.tooltip;
+    if (dom.composerTimezone) {
+      dom.composerTimezone.textContent = tz.label;
+      dom.composerTimezone.title = tz.tooltip;
+    }
     if (dom.composerMinifiedClock) {
-      dom.composerMinifiedClock.textContent = formatTime(now, false);
+      dom.composerMinifiedClock.textContent = formatTime(now, false) + ' ' + tz.compact;
+      dom.composerMinifiedClock.title = tz.tooltip;
     }
   }
 
@@ -3743,6 +3854,189 @@
     });
   }
 
+  function createSmallSvgIcon(kind) {
+    var svgNs = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(svgNs, 'svg');
+    svg.setAttribute('width', '12');
+    svg.setAttribute('height', '12');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2.1');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+
+    if (kind === 'pencil') {
+      var p1 = document.createElementNS(svgNs, 'path');
+      p1.setAttribute('d', 'M12 20h9');
+      var p2 = document.createElementNS(svgNs, 'path');
+      p2.setAttribute('d', 'M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z');
+      svg.appendChild(p1);
+      svg.appendChild(p2);
+    } else if (kind === 'trash') {
+      var poly = document.createElementNS(svgNs, 'polyline');
+      poly.setAttribute('points', '3 6 5 6 21 6');
+      var path = document.createElementNS(svgNs, 'path');
+      path.setAttribute('d', 'M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6');
+      var path2 = document.createElementNS(svgNs, 'path');
+      path2.setAttribute('d', 'M10 11v6M14 11v6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2');
+      svg.appendChild(poly);
+      svg.appendChild(path);
+      svg.appendChild(path2);
+    } else if (kind === 'check') {
+      var chk = document.createElementNS(svgNs, 'polyline');
+      chk.setAttribute('points', '20 6 9 17 4 12');
+      svg.appendChild(chk);
+    } else {
+      var l1 = document.createElementNS(svgNs, 'line');
+      l1.setAttribute('x1', '18');
+      l1.setAttribute('y1', '6');
+      l1.setAttribute('x2', '6');
+      l1.setAttribute('y2', '18');
+      var l2 = document.createElementNS(svgNs, 'line');
+      l2.setAttribute('x1', '6');
+      l2.setAttribute('y1', '6');
+      l2.setAttribute('x2', '18');
+      l2.setAttribute('y2', '18');
+      svg.appendChild(l1);
+      svg.appendChild(l2);
+    }
+    return svg;
+  }
+
+  function expandTagParents(tagPath) {
+    var segments = String(tagPath || '').split('/');
+    var acc = [];
+    for (var i = 0; i < segments.length - 1; i++) {
+      acc.push(segments[i]);
+      state.expandedTags[acc.join('/').toLowerCase()] = true;
+    }
+  }
+
+  function renameGlobalTag(oldPath, rawNewPath) {
+    var newPath = normalizeTagPath(rawNewPath);
+    if (!newPath) {
+      showToast('Enter a valid tag path without commas or semicolons');
+      return false;
+    }
+    if (newPath === oldPath) {
+      state.editingTagKey = null;
+      renderSidebar();
+      return true;
+    }
+
+    var prevSnippets = state.snippets;
+    var prevFilter = {
+      type: state.filter.type,
+      tagKey: state.filter.tagKey,
+      tagDisplay: state.filter.tagDisplay
+    };
+    var prevExpanded = Object.assign({}, state.expandedTags);
+
+    var outcome = renameTagInSnippets(state.snippets, oldPath, newPath, getKnownTagPaths());
+    state.editingTagKey = null;
+
+    if (outcome.changedCount === 0) {
+      renderSidebar();
+      return true;
+    }
+
+    state.snippets = outcome.snippets;
+    var oldKey = oldPath.toLowerCase();
+    if (state.filter.type === 'tag' && state.filter.tagKey) {
+      if (state.filter.tagKey === oldKey) {
+        state.filter = {
+          type: 'tag',
+          tagKey: newPath.toLowerCase(),
+          tagDisplay: newPath
+        };
+      } else if (state.filter.tagKey.indexOf(oldKey + '/') === 0) {
+        var suffix = state.filter.tagDisplay
+          ? state.filter.tagDisplay.slice(oldPath.length)
+          : state.filter.tagKey.slice(oldKey.length);
+        var nextDisplay = newPath + suffix;
+        state.filter = {
+          type: 'tag',
+          tagKey: nextDisplay.toLowerCase(),
+          tagDisplay: nextDisplay
+        };
+      }
+    }
+    expandTagParents(newPath);
+
+    persistSnippets();
+    renderAll();
+
+    showToast(
+      'Renamed #' +
+        oldPath +
+        ' to #' +
+        newPath +
+        ' (' +
+        outcome.changedCount +
+        (outcome.changedCount === 1 ? ' snippet)' : ' snippets)'),
+      {
+        actionLabel: 'Undo',
+        onAction: function () {
+          state.snippets = prevSnippets;
+          state.filter = prevFilter;
+          state.expandedTags = prevExpanded;
+          persistSnippets();
+          renderAll();
+        }
+      }
+    );
+    return true;
+  }
+
+  function deleteGlobalTag(targetPath) {
+    var prevSnippets = state.snippets;
+    var prevFilter = {
+      type: state.filter.type,
+      tagKey: state.filter.tagKey,
+      tagDisplay: state.filter.tagDisplay
+    };
+
+    var outcome = deleteTagFromSnippets(state.snippets, targetPath, getKnownTagPaths());
+    state.editingTagKey = null;
+
+    if (outcome.changedCount === 0) {
+      renderSidebar();
+      return;
+    }
+
+    state.snippets = outcome.snippets;
+    var targetKey = targetPath.toLowerCase();
+    if (
+      state.filter.type === 'tag' &&
+      state.filter.tagKey &&
+      (state.filter.tagKey === targetKey || state.filter.tagKey.indexOf(targetKey + '/') === 0)
+    ) {
+      state.filter = { type: 'all', tagKey: null, tagDisplay: null };
+    }
+
+    persistSnippets();
+    renderAll();
+
+    showToast(
+      'Removed #' +
+        targetPath +
+        ' from ' +
+        outcome.changedCount +
+        (outcome.changedCount === 1 ? ' snippet' : ' snippets'),
+      {
+        actionLabel: 'Undo',
+        onAction: function () {
+          state.snippets = prevSnippets;
+          state.filter = prevFilter;
+          persistSnippets();
+          renderAll();
+        }
+      }
+    );
+  }
+
   function saveEditedSnippet(id, newHeaderRaw, newBody, taskOutcome, editedDateTimeStr) {
     var cleanBody = newBody.replace(/\s+$/, '');
     if (!cleanBody.trim()) {
@@ -4098,8 +4392,12 @@
         var isExpanded = state.expandedTags[node.key] !== false;
         var isActive = state.filter.type === 'tag' && state.filter.tagKey === node.key;
 
+        var isEditingThisTag = state.editingTagKey === node.key;
         var row = document.createElement('div');
-        row.className = 'tag-row' + (isActive ? ' is-active' : '');
+        row.className =
+          'tag-row' +
+          (isActive ? ' is-active' : '') +
+          (isEditingThisTag ? ' is-editing' : '');
 
         if (hasChildren) {
           var chevBtn = document.createElement('button');
@@ -4120,34 +4418,130 @@
           row.appendChild(spacer);
         }
 
-        var selectBtn = document.createElement('button');
-        selectBtn.type = 'button';
-        selectBtn.className = 'tag-select-btn';
-        selectBtn.title = '#' + node.path;
+        if (isEditingThisTag) {
+          var renameForm = document.createElement('form');
+          renameForm.className = 'tag-rename-form';
 
-        var nameSpan = document.createElement('span');
-        nameSpan.className = 'tag-select-name';
+          var renameInput = document.createElement('input');
+          renameInput.type = 'text';
+          renameInput.className = 'tag-rename-input';
+          renameInput.value = node.path;
+          renameInput.setAttribute('aria-label', 'Rename tag #' + node.path);
+          renameInput.title = 'Edit full tag path (e.g. work/client alpha) and press Enter';
 
-        var hashSpan = document.createElement('span');
-        hashSpan.className = 'tag-hash';
-        hashSpan.textContent = '#';
+          var saveRenameBtn = document.createElement('button');
+          saveRenameBtn.type = 'submit';
+          saveRenameBtn.className = 'tag-row-action-btn is-confirm';
+          saveRenameBtn.title = 'Save tag name';
+          saveRenameBtn.setAttribute('aria-label', 'Save tag name');
+          saveRenameBtn.appendChild(createSmallSvgIcon('check'));
 
-        var labelText = document.createTextNode(node.name);
-        nameSpan.appendChild(hashSpan);
-        nameSpan.appendChild(labelText);
+          var cancelRenameBtn = document.createElement('button');
+          cancelRenameBtn.type = 'button';
+          cancelRenameBtn.className = 'tag-row-action-btn';
+          cancelRenameBtn.title = 'Cancel rename';
+          cancelRenameBtn.setAttribute('aria-label', 'Cancel rename');
+          cancelRenameBtn.appendChild(createSmallSvgIcon('close'));
 
-        var countSpan = document.createElement('span');
-        countSpan.className = 'count-badge';
-        countSpan.textContent = String(node.totalCount);
+          cancelRenameBtn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            state.editingTagKey = null;
+            renderSidebar();
+          });
 
-        selectBtn.appendChild(nameSpan);
-        selectBtn.appendChild(countSpan);
+          renameInput.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              state.editingTagKey = null;
+              renderSidebar();
+            }
+          });
 
-        selectBtn.addEventListener('click', function () {
-          setFilterTag(node.path);
-        });
+          renameForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!renameGlobalTag(node.path, renameInput.value)) {
+              renameInput.focus();
+            }
+          });
 
-        row.appendChild(selectBtn);
+          renameForm.appendChild(renameInput);
+          renameForm.appendChild(saveRenameBtn);
+          renameForm.appendChild(cancelRenameBtn);
+          row.appendChild(renameForm);
+
+          setTimeout(function () {
+            if (!document.body.contains(renameInput)) return;
+            renameInput.focus();
+            var slashIdx = renameInput.value.lastIndexOf('/');
+            var selStart = slashIdx !== -1 ? slashIdx + 1 : 0;
+            renameInput.setSelectionRange(selStart, renameInput.value.length);
+          }, 0);
+        } else {
+          var selectBtn = document.createElement('button');
+          selectBtn.type = 'button';
+          selectBtn.className = 'tag-select-btn';
+          selectBtn.title = '#' + node.path;
+
+          var nameSpan = document.createElement('span');
+          nameSpan.className = 'tag-select-name';
+
+          var hashSpan = document.createElement('span');
+          hashSpan.className = 'tag-hash';
+          hashSpan.textContent = '#';
+
+          var labelText = document.createTextNode(node.name);
+          nameSpan.appendChild(hashSpan);
+          nameSpan.appendChild(labelText);
+
+          var countSpan = document.createElement('span');
+          countSpan.className = 'count-badge';
+          countSpan.textContent = String(node.totalCount);
+
+          selectBtn.appendChild(nameSpan);
+          selectBtn.appendChild(countSpan);
+
+          selectBtn.addEventListener('click', function () {
+            setFilterTag(node.path);
+          });
+
+          var rowActions = document.createElement('div');
+          rowActions.className = 'tag-row-actions';
+
+          var renameBtn = document.createElement('button');
+          renameBtn.type = 'button';
+          renameBtn.className = 'tag-row-action-btn';
+          renameBtn.title = 'Rename #' + node.path;
+          renameBtn.setAttribute('aria-label', 'Rename tag #' + node.path);
+          renameBtn.appendChild(createSmallSvgIcon('pencil'));
+          renameBtn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            state.editingTagKey = node.key;
+            renderSidebar();
+          });
+
+          var deleteTagBtn = document.createElement('button');
+          deleteTagBtn.type = 'button';
+          deleteTagBtn.className = 'tag-row-action-btn is-danger';
+          deleteTagBtn.title =
+            hasChildren
+              ? 'Remove #' + node.path + ' and subtags from all snippets'
+              : 'Remove #' + node.path + ' from all snippets';
+          deleteTagBtn.setAttribute('aria-label', 'Delete tag #' + node.path);
+          deleteTagBtn.appendChild(createSmallSvgIcon('trash'));
+          deleteTagBtn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            deleteGlobalTag(node.path);
+          });
+
+          rowActions.appendChild(renameBtn);
+          rowActions.appendChild(deleteTagBtn);
+
+          row.appendChild(selectBtn);
+          row.appendChild(rowActions);
+        }
+
         wrapper.appendChild(row);
 
         if (hasChildren) {
@@ -4502,28 +4896,32 @@
     renderStatusPopover(snippet);
   }
 
+  function formatTooltipDateTime(ms) {
+    return new Date(ms).toLocaleString() + ' ' + getLocalTimezoneInfo(ms).compact;
+  }
+
   function buildSnippetTimestampTooltip(snippet, displayTs, tsSource) {
     var manualTs = normalizeManualTimestamp(snippet && snippet.manual);
     var updatedTs = normalizeManualTimestamp(snippet && snippet.updated);
     if (tsSource === 'manual') {
       return (
-        new Date(displayTs).toLocaleString() +
+        formatTooltipDateTime(displayTs) +
         ' (manual · created ' +
-        new Date(snippet.createdAt).toLocaleString() +
-        (updatedTs !== null ? ' · updated ' + new Date(updatedTs).toLocaleString() : '') +
+        formatTooltipDateTime(snippet.createdAt) +
+        (updatedTs !== null ? ' · updated ' + formatTooltipDateTime(updatedTs) : '') +
         ')'
       );
     }
     if (tsSource === 'updated') {
       return (
-        new Date(displayTs).toLocaleString() +
+        formatTooltipDateTime(displayTs) +
         ' (updated · created ' +
-        new Date(snippet.createdAt).toLocaleString() +
-        (manualTs !== null ? ' · manual ' + new Date(manualTs).toLocaleString() : '') +
+        formatTooltipDateTime(snippet.createdAt) +
+        (manualTs !== null ? ' · manual ' + formatTooltipDateTime(manualTs) : '') +
         ')'
       );
     }
-    return new Date(displayTs).toLocaleString();
+    return formatTooltipDateTime(displayTs);
   }
 
   function createSnippetCard(snippet, options) {

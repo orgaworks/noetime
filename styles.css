@@ -350,6 +350,80 @@ button {
   color: var(--accent-text);
 }
 
+.tag-row-actions {
+  display: none;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.tag-row:hover .tag-row-actions,
+.tag-row:focus-within .tag-row-actions {
+  display: inline-flex;
+}
+
+@media (hover: none) {
+  .tag-row-actions {
+    display: inline-flex;
+  }
+}
+
+.tag-row-action-btn {
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  border-radius: 4px;
+  padding: 0;
+  flex-shrink: 0;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.tag-row-action-btn:hover {
+  background: var(--bg-page);
+  color: var(--text-primary);
+}
+
+.tag-row-action-btn.is-danger:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.tag-row-action-btn.is-confirm {
+  color: var(--accent-text);
+}
+
+.tag-row-action-btn.is-confirm:hover {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.tag-rename-form {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.tag-rename-input {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 2px 6px;
+  font-size: 12.5px;
+  border: 1px solid var(--accent);
+  border-radius: 5px;
+  background: var(--bg-page);
+  color: var(--text-primary);
+  outline: none;
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
 .sidebar-footer {
   padding: 12px;
   border-top: 1px solid var(--border);
@@ -1229,6 +1303,15 @@ button {
 .composer-clock {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+.composer-timezone {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  opacity: 0.85;
+  white-space: nowrap;
 }
 
 .composer-actions {
