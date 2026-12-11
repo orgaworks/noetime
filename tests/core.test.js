@@ -199,6 +199,33 @@
     eq(C.isTaskClosedStatus('open'), false);
   });
 
+  test('tasks: normalizePriorityFilter deduplicates, orders, and collapses full set', function () {
+    eq(C.normalizePriorityFilter('all'), []);
+    eq(C.normalizePriorityFilter([]), []);
+    eq(C.normalizePriorityFilter('none'), ['none']);
+    eq(C.normalizePriorityFilter(['high', 'none', 'high', 'bogus']), ['none', 'high']);
+    eq(C.normalizePriorityFilter(['low', 'all']), []);
+    eq(C.normalizePriorityFilter(['high', 'medium', 'normal', 'low', 'none']), []);
+  });
+
+  test('tasks: snippetMatchesPriority supports no-priority and multi-priority filters', function () {
+    var note = { id: 'n1', isTask: false, body: 'plain note' };
+    var lowTask = { id: 't1', isTask: true, task: { status: 'open', priority: 'low' } };
+    var normalTask = { id: 't2', isTask: true, task: { status: 'open', priority: 'normal' } };
+    var highTask = { id: 't3', isTask: true, task: { status: 'open', priority: 'high' } };
+
+    eq(C.snippetMatchesPriority(note, []), true);
+    eq(C.snippetMatchesPriority(note, 'all'), true);
+    eq(C.snippetMatchesPriority(note, 'none'), true);
+    eq(C.snippetMatchesPriority(highTask, 'none'), false);
+
+    eq(C.snippetMatchesPriority(note, ['none', 'high']), true);
+    eq(C.snippetMatchesPriority(highTask, ['none', 'high']), true);
+    eq(C.snippetMatchesPriority(lowTask, ['none', 'high']), false);
+    eq(C.snippetMatchesPriority(normalTask, ['low', 'normal']), true);
+    eq(C.snippetMatchesPriority(note, ['low', 'normal']), false);
+  });
+
   print((failed ? 'FAILED' : 'PASSED') + ': ' + passed + ' passed, ' + failed + ' failed' +
     (skipped ? ', ' + skipped + ' skipped' : ''));
   if (failed) throw new Error(failed + ' test(s) failed');

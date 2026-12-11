@@ -1031,24 +1031,47 @@
     };
   }
 
+  var PRIORITY_FILTER_VALUES = ['none', 'low', 'normal', 'medium', 'high'];
+
+  function normalizePriorityFilter(selected) {
+    if (!selected || selected === 'all') {
+      return [];
+    }
+    var list = Array.isArray(selected) ? selected : [selected];
+    var seen = Object.create(null);
+    var result = [];
+    for (var i = 0; i < list.length; i++) {
+      var val = String(list[i] || '')
+        .trim()
+        .toLowerCase();
+      if (val === 'all') {
+        return [];
+      }
+      if (PRIORITY_FILTER_VALUES.indexOf(val) !== -1 && !seen[val]) {
+        seen[val] = true;
+        result.push(val);
+      }
+    }
+    if (result.length === PRIORITY_FILTER_VALUES.length) {
+      return [];
+    }
+    result.sort(function (a, b) {
+      return PRIORITY_FILTER_VALUES.indexOf(a) - PRIORITY_FILTER_VALUES.indexOf(b);
+    });
+    return result;
+  }
+
   function snippetMatchesPriority(snippet, selectedPriority) {
-    if (!selectedPriority || selectedPriority === 'all') {
+    var targets = normalizePriorityFilter(selectedPriority);
+    if (targets.length === 0) {
       return true;
     }
-    var target = String(selectedPriority).toLowerCase();
-    if (
-      target !== 'low' &&
-      target !== 'normal' &&
-      target !== 'medium' &&
-      target !== 'high'
-    ) {
-      return true;
+    var snippetPriority = 'none';
+    if (snippet && snippet.isTask && snippet.task) {
+      var normalized = normalizeTask(snippet.task);
+      snippetPriority = normalized && normalized.priority ? normalized.priority : 'none';
     }
-    if (!snippet || !snippet.isTask || !snippet.task) {
-      return false;
-    }
-    var normalized = normalizeTask(snippet.task);
-    return Boolean(normalized && normalized.priority === target);
+    return targets.indexOf(snippetPriority) !== -1;
   }
 
   function computeNextRecurrence(task, completedAtMs) {
@@ -1417,6 +1440,7 @@
     normalizeTaskStatus: normalizeTaskStatus,
     isTaskClosedStatus: isTaskClosedStatus,
     normalizeTask: normalizeTask,
+    normalizePriorityFilter: normalizePriorityFilter,
     snippetMatchesPriority: snippetMatchesPriority,
     computeNextRecurrence: computeNextRecurrence,
     setTaskStatusState: setTaskStatusState,
