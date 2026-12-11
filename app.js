@@ -2479,6 +2479,7 @@
       clockFormat: '12h',
       dayArrowNav: true,
       theme: 'light',
+      palette: 'default',
       sidebarCollapsed: false
     };
     var raw = safeStorageGet(PREFS_KEY);
@@ -2504,6 +2505,7 @@
         clockFormat: parsed.clockFormat === '24h' ? '24h' : '12h',
         dayArrowNav: parsed.dayArrowNav === false ? false : true,
         theme: parsed.theme === 'dark' ? 'dark' : 'light',
+        palette: resolveColorPalette(parsed.palette).id,
         sidebarCollapsed: Boolean(parsed.sidebarCollapsed)
       };
     } catch (_err) {
@@ -2571,6 +2573,10 @@
       snippetId: null,
       anchorEl: null
     },
+    paletteMenu: {
+      isOpen: false,
+      anchorEl: null
+    },
     autocomplete: {
       items: [],
       activeIndex: -1,
@@ -2599,6 +2605,7 @@
     sidebarBackdrop: document.getElementById('sidebar-backdrop'),
     sidebarOpen: document.getElementById('sidebar-open'),
     sidebarClose: document.getElementById('sidebar-close'),
+    paletteToggle: document.getElementById('palette-toggle'),
     themeToggle: document.getElementById('theme-toggle'),
     navAll: document.getElementById('nav-all'),
     navUntagged: document.getElementById('nav-untagged'),
@@ -2679,7 +2686,8 @@
     snippetsContainer: document.getElementById('snippets-container'),
     toastContainer: document.getElementById('toast-container'),
     dateCalendarPopover: document.getElementById('date-calendar-popover'),
-    taskStatusPopover: document.getElementById('task-status-popover')
+    taskStatusPopover: document.getElementById('task-status-popover'),
+    palettePopover: document.getElementById('palette-popover')
   };
 
   // =========================================================================
@@ -2855,11 +2863,193 @@
   // =========================================================================
 
   function applyTheme() {
-    if (state.prefs.theme === 'dark') {
-      document.documentElement.setAttribute('data-theme', 'dark');
+    var mode = state.prefs.theme === 'dark' ? 'dark' : 'light';
+    var palette = resolveColorPalette(state.prefs.palette);
+    state.prefs.palette = palette.id;
+
+    var root = document.documentElement;
+    if (mode === 'dark') {
+      root.setAttribute('data-theme', 'dark');
     } else {
-      document.documentElement.removeAttribute('data-theme');
+      root.removeAttribute('data-theme');
     }
+    root.setAttribute('data-palette', palette.id);
+
+    var vars = buildPaletteCssVariables(palette.id, mode);
+    var keys = Object.keys(vars);
+    for (var i = 0; i < keys.length; i++) {
+      root.style.setProperty(keys[i], vars[keys[i]]);
+    }
+
+    if (dom.paletteToggle) {
+      var label = 'Color palette: ' + palette.name;
+      dom.paletteToggle.title = label;
+      dom.paletteToggle.setAttribute('aria-label', label);
+    }
+  }
+
+  function closePalettePopover() {
+    if (state.paletteMenu.anchorEl) {
+      state.paletteMenu.anchorEl.setAttribute('aria-expanded', 'false');
+    }
+    state.paletteMenu = {
+      isOpen: false,
+      anchorEl: null
+    };
+    dom.palettePopover.hidden = true;
+    dom.palettePopover.textContent = '';
+  }
+
+  function positionPalettePopover() {
+    if (
+      !state.paletteMenu.isOpen ||
+      !state.paletteMenu.anchorEl ||
+      !document.body.contains(state.paletteMenu.anchorEl)
+    ) {
+      closePalettePopover();
+      return;
+    }
+    var rect = state.paletteMenu.anchorEl.getBoundingClientRect();
+    var popRect = dom.palettePopover.getBoundingClientRect();
+    var top = rect.bottom + 6;
+    if (top + popRect.height > window.innerHeight - 12) {
+      top = Math.max(12, rect.top - popRect.height - 6);
+    }
+    var left = Math.max(12, Math.min(rect.left, window.innerWidth - popRect.width - 12));
+    dom.palettePopover.style.left = Math.round(left) + 'px';
+    dom.palettePopover.style.top = Math.round(top) + 'px';
+  }
+
+  function renderPalettePopover(focusPaletteId, skipFocus) {
+    dom.palettePopover.textContent = '';
+    var mode = state.prefs.theme === 'dark' ? 'dark' : 'light';
+    var currentPalette = resolveColorPalette(state.prefs.palette);
+
+    var header = document.createElement('div');
+    header.className = 'palette-popover-header';
+    var titleSpan = document.createElement('span');
+    titleSpan.textContent = 'Color Palette';
+    var modeSpan = document.createElement('span');
+    modeSpan.className = 'palette-popover-mode';
+    modeSpan.textContent = mode === 'dark' ? 'Dark' : 'Light';
+    header.appendChild(titleSpan);
+    header.appendChild(modeSpan);
+    dom.palettePopover.appendChild(header);
+
+    var optionBtns = [];
+    COLOR_PALETTES.forEach(function (palette, idx) {
+      var isCurrent = currentPalette.id === palette.id;
+      var tokens = mode === 'dark' ? palette.dark : palette.light;
+
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'palette-option' + (isCurrent ? ' is-current' : '');
+      btn.setAttribute('role', 'menuitemradio');
+      btn.setAttribute('aria-checked', isCurrent ? 'true' : 'false');
+      btn.setAttribute('data-palette-id', palette.id);
+
+      var swatch = document.createElement('span');
+      swatch.className = 'palette-swatch';
+      swatch.setAttribute('aria-hidden', 'true');
+      swatch.style.backgroundColor = tokens.bg;
+
+      var swatchSurface = document.createElement('span');
+      swatchSurface.className = 'palette-swatch-surface';
+      swatchSurface.style.backgroundColor = tokens.surface;
+
+      var swatchText = document.createElement('span');
+      swatchText.className = 'palette-swatch-text';
+      swatchText.style.backgroundColor = tokens.text;
+
+      var swatchAccent = document.createElement('span');
+      swatchAccent.className = 'palette-swatch-accent';
+      swatchAccent.style.backgroundColor = tokens.accent;
+
+      swatchSurface.appendChild(swatchText);
+      swatchSurface.appendChild(swatchAccent);
+      swatch.appendChild(swatchSurface);
+
+      var info = document.createElement('span');
+      info.className = 'palette-option-info';
+
+      var nameEl = document.createElement('span');
+      nameEl.className = 'palette-option-name';
+      nameEl.textContent = palette.name;
+
+      var descEl = document.createElement('span');
+      descEl.className = 'palette-option-desc';
+      descEl.textContent = palette.description;
+
+      info.appendChild(nameEl);
+      info.appendChild(descEl);
+
+      btn.appendChild(swatch);
+      btn.appendChild(info);
+
+      if (isCurrent) {
+        var checkEl = document.createElement('span');
+        checkEl.className = 'palette-option-check';
+        checkEl.setAttribute('aria-hidden', 'true');
+        checkEl.textContent = '✓';
+        btn.appendChild(checkEl);
+      }
+
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        state.prefs.palette = palette.id;
+        persistPrefs();
+        applyTheme();
+        renderPalettePopover(palette.id);
+      });
+
+      btn.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          optionBtns[(idx + 1) % optionBtns.length].focus();
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          optionBtns[(idx - 1 + optionBtns.length) % optionBtns.length].focus();
+        } else if (e.key === 'Home') {
+          e.preventDefault();
+          optionBtns[0].focus();
+        } else if (e.key === 'End') {
+          e.preventDefault();
+          optionBtns[optionBtns.length - 1].focus();
+        }
+      });
+
+      optionBtns.push(btn);
+      dom.palettePopover.appendChild(btn);
+    });
+
+    dom.palettePopover.hidden = false;
+    positionPalettePopover();
+
+    if (!skipFocus) {
+      var targetId = focusPaletteId || currentPalette.id;
+      var targetIdx = COLOR_PALETTES.findIndex(function (p) {
+        return p.id === targetId;
+      });
+      var focusTarget = optionBtns[targetIdx >= 0 ? targetIdx : 0];
+      if (focusTarget) {
+        focusTarget.focus();
+      }
+    }
+  }
+
+  function openPalettePopover(anchorEl) {
+    closeCalendarPopover();
+    closeStatusPopover();
+    if (state.paletteMenu.isOpen) {
+      closePalettePopover();
+      return;
+    }
+    state.paletteMenu = {
+      isOpen: true,
+      anchorEl: anchorEl
+    };
+    anchorEl.setAttribute('aria-expanded', 'true');
+    renderPalettePopover();
   }
 
   function isMobileViewport() {
@@ -2884,6 +3074,7 @@
   }
 
   function closeMobileDrawer() {
+    closePalettePopover();
     var mobile = isMobileViewport();
     var hadFocus = mobile && document.activeElement && dom.sidebar.contains(document.activeElement);
     dom.sidebar.classList.remove('is-open');
@@ -2906,6 +3097,7 @@
       return;
     }
     var hadFocus = document.activeElement && dom.sidebar.contains(document.activeElement);
+    closePalettePopover();
     state.prefs.sidebarCollapsed = !state.prefs.sidebarCollapsed;
     persistPrefs();
     applySidebarState();
@@ -2920,6 +3112,7 @@
       return;
     }
     var hadFocus = document.activeElement && dom.sidebar.contains(document.activeElement);
+    closePalettePopover();
     state.prefs.sidebarCollapsed = true;
     persistPrefs();
     applySidebarState();
@@ -5427,6 +5620,7 @@
 
   function openStatusPopover(anchorEl, snippet) {
     closeCalendarPopover();
+    closePalettePopover();
     if (state.statusMenu.isOpen && state.statusMenu.snippetId === snippet.id) {
       closeStatusPopover();
       return;
@@ -6727,7 +6921,7 @@
 
   function scheduleDayScrollSwitch(direction) {
     if (state.prefs.viewMode !== 'day') return;
-    if (state.calendar.isOpen || state.statusMenu.isOpen) return;
+    if (state.calendar.isOpen || state.statusMenu.isOpen || state.paletteMenu.isOpen) return;
 
     var now = Date.now();
     if (now < state.dayScroll.cooldownUntil) {
@@ -6866,6 +7060,7 @@
     var hasOpenOverlay =
       state.calendar.isOpen ||
       state.statusMenu.isOpen ||
+      state.paletteMenu.isOpen ||
       !dom.tagAutocomplete.hidden ||
       !dom.bodyTagAutocomplete.hidden ||
       Boolean(document.querySelector('.card-tag-autocomplete:not([hidden])'));
@@ -7441,6 +7636,7 @@
 
   function openCalendarPopover(anchorEl, dayKey) {
     closeStatusPopover();
+    closePalettePopover();
     if (state.calendar.isOpen && state.calendar.anchorEl === anchorEl) {
       closeCalendarPopover();
       return;
@@ -7655,6 +7851,9 @@
       if (state.statusMenu.isOpen) {
         positionStatusPopover();
       }
+      if (state.paletteMenu.isOpen) {
+        positionPalettePopover();
+      }
     });
 
     var scrollTicking = false;
@@ -7718,6 +7917,10 @@
       e.stopPropagation();
     });
 
+    dom.palettePopover.addEventListener('click', function (e) {
+      e.stopPropagation();
+    });
+
     document.addEventListener('click', function (e) {
       if (
         state.composerFloating &&
@@ -7742,6 +7945,13 @@
       ) {
         closeStatusPopover();
       }
+      if (
+        state.paletteMenu.isOpen &&
+        !dom.palettePopover.contains(e.target) &&
+        !(state.paletteMenu.anchorEl && state.paletteMenu.anchorEl.contains(e.target))
+      ) {
+        closePalettePopover();
+      }
       if (!state.calendar.isOpen) {
         return;
       }
@@ -7755,6 +7965,14 @@
     });
 
     document.addEventListener('keydown', function (e) {
+      if (state.paletteMenu.isOpen && e.key === 'Escape') {
+        var paletteAnchor = state.paletteMenu.anchorEl;
+        closePalettePopover();
+        if (paletteAnchor && document.body.contains(paletteAnchor)) {
+          paletteAnchor.focus();
+        }
+        return;
+      }
       if (state.statusMenu.isOpen && e.key === 'Escape') {
         var statusAnchor = state.statusMenu.anchorEl;
         closeStatusPopover();
@@ -7802,10 +8020,18 @@
       }
     });
 
+    dom.paletteToggle.addEventListener('click', function (e) {
+      e.stopPropagation();
+      openPalettePopover(dom.paletteToggle);
+    });
+
     dom.themeToggle.addEventListener('click', function () {
       state.prefs.theme = state.prefs.theme === 'dark' ? 'light' : 'dark';
       persistPrefs();
       applyTheme();
+      if (state.paletteMenu.isOpen) {
+        renderPalettePopover(state.prefs.palette, true);
+      }
     });
 
     dom.navAll.addEventListener('click', setFilterAll);
