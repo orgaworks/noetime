@@ -11,7 +11,7 @@ A zero-dependency, local-first timestamped snippet and task note-taking web app.
   - **List**: Flat chronological snippet list.
   - **By Due Date**: Agenda view grouping tasks by due status.
 - **Task Management**: Optional task mode with due date/time, quick date pills (`Today`, `Tomorrow`, `+7d`), priority (`Low`, `Normal`, `Medium`, `High`), reminders, recurring schedules (`Daily`, `Weekly`, `Monthly`, `Yearly` based on due or completion date), and statuses (`Open`, `Completed`, `Cancelled`, `Won't Do`).
-- **Local Persistence & Portability**: Stored in `localStorage` (`noetime.snippets.v1`, `noetime.prefs.v1`, `noetime.demoVersion`), with JSON export/import, light/dark theme toggle, and built-in demo data (`Clear Demo` / restore).
+- **Local Persistence & Portability**: Stored in `localStorage` (`noetime.snippets.v1`, `noetime.prefs.v1`), with JSON export/import and light/dark theme toggle.
 
 ## Quick Start
 
