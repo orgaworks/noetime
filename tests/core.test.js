@@ -48,7 +48,7 @@
     assert(C && typeof C === 'object', 'NoetimeCore missing');
     assert(globalThis.NoteTimeCore === C, 'alias mismatch');
     ['parseHeader', 'parseInlineTags', 'buildTagTree',
-      'groupByFiveMinuteIncrements', 'groupByDynamicTimeline'].forEach(function (k) {
+      'groupByDynamicTimeline', 'formatElapsedGap'].forEach(function (k) {
       assert(typeof C[k] === 'function', k + ' not exported');
     });
   });
@@ -99,47 +99,49 @@
   });
 
   // ---------------------------------------------------------------------------
-  // 5-minute timeline grouping
+  // Dynamic timeline grouping
   // ---------------------------------------------------------------------------
   var base = new Date(2026, 0, 1, 10, 0).getTime();
   var MIN = 60000;
 
-  test('timeline: getFiveMinBucketStart floors to 5-minute boundary', function () {
-    eq(C.getFiveMinBucketStart(base + 7 * MIN + 30000), base + 5 * MIN);
-  });
-
-  test('timeline: groupByFiveMinuteIncrements buckets and orders desc by default', function () {
+  test('timeline: groupByDynamicTimeline groups by day and orders desc by default', function () {
     var sn = [
       { id: 'a', createdAt: base + 1 * MIN, tags: [], body: 'x' },
       { id: 'b', createdAt: base + 7 * MIN, tags: [], body: 'y' },
       { id: 'c', createdAt: base + 2 * MIN, tags: [], body: 'z' }
     ];
-    var days = C.groupByFiveMinuteIncrements(sn, {});
+    var days = C.groupByDynamicTimeline(sn, {});
     eq(days.length, 1);
     eq(days[0].snippetCount, 3);
-    var slots = days[0].slots;
-    eq(slots.map(function (s) { return s.bucketStartMs; }), [base + 5 * MIN, base]);
-    eq(slots[1].snippets.map(function (s) { return s.id; }), ['c', 'a']);
+    eq(days[0].entries.map(function (e) { return e.snippet.id; }), ['b', 'c', 'a']);
   });
 
-  test('timeline: asc sort order reverses slots', function () {
+  test('timeline: groupByDynamicTimeline supports asc sortOrder and timeSortOrder', function () {
     var sn = [
       { id: 'a', createdAt: base + 1 * MIN, tags: [], body: 'x' },
       { id: 'b', createdAt: base + 7 * MIN, tags: [], body: 'y' }
     ];
-    var slots = C.groupByFiveMinuteIncrements(sn, { sortOrder: 'asc' })[0].slots;
-    eq(slots[0].bucketStartMs, base);
+    var ascEntries = C.groupByDynamicTimeline(sn, { sortOrder: 'asc' })[0].entries;
+    eq(ascEntries.map(function (e) { return e.snippet.id; }), ['a', 'b']);
+
+    var overrideEntries = C.groupByDynamicTimeline(sn, {
+      sortOrder: 'desc',
+      timeSortOrder: 'asc'
+    })[0].entries;
+    eq(overrideEntries.map(function (e) { return e.snippet.id; }), ['a', 'b']);
   });
 
-  test('timeline: Every 5m (full) density fills empty buckets', function () {
+  test('timeline: groupByDynamicTimeline flags gaps >= 5 minutes', function () {
     var sn = [
       { id: 'a', createdAt: base, tags: [], body: 'x' },
-      { id: 'b', createdAt: base + 20 * MIN, tags: [], body: 'y' }
+      { id: 'b', createdAt: base + 2 * MIN, tags: [], body: 'y' },
+      { id: 'c', createdAt: base + 22 * MIN, tags: [], body: 'z' }
     ];
-    var active = C.groupByFiveMinuteIncrements(sn, { density: 'active' })[0].slots;
-    var full = C.groupByFiveMinuteIncrements(sn, { density: 'full' })[0].slots;
-    eq(active.length, 2);
-    eq(full.length, 5);
+    var entries = C.groupByDynamicTimeline(sn, { sortOrder: 'asc' })[0].entries;
+    eq(entries[0].showGapBefore, false);
+    eq(entries[1].showGapBefore, false);
+    eq(entries[2].showGapBefore, true);
+    eq(entries[2].gapLabel, '20 min gap');
   });
 
   test('timeline: formatElapsedGap renders hours and minutes', function () {

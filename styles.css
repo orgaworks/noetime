@@ -1273,7 +1273,7 @@ button {
   color: var(--text-muted);
 }
 
-/* 5-Min Timeline */
+/* Timeline */
 .timeline-slots {
   display: flex;
   flex-direction: column;
@@ -1317,11 +1317,6 @@ button {
   align-items: stretch;
 }
 
-.slot-row.is-empty-slot {
-  min-height: 26px;
-  align-items: center;
-}
-
 .slot-rail {
   position: relative;
   padding: 12px 16px 12px 0;
@@ -1329,10 +1324,6 @@ button {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-}
-
-.slot-row.is-empty-slot .slot-rail {
-  padding: 4px 16px 4px 0;
 }
 
 .slot-rail::before {
@@ -1357,53 +1348,12 @@ button {
   z-index: 1;
 }
 
-.slot-row.is-empty-slot .slot-node {
-  top: 50%;
-  transform: translateY(-50%);
-  width: 5px;
-  height: 5px;
-  right: 3px;
-  border-width: 1px;
-  border-color: var(--border-strong);
-  background: var(--border-strong);
-}
-
-.slot-time-start {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  line-height: 1.2;
-}
-
-.slot-row.is-empty-slot .slot-time-start {
-  font-size: 11px;
-  font-weight: 400;
-  color: var(--text-faint);
-}
-
-.slot-time-range {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 10.5px;
-  color: var(--text-faint);
-  margin-top: 2px;
-}
-
 .slot-cards {
   padding: 6px 0 14px 16px;
   display: flex;
   flex-direction: column;
   gap: 10px;
   min-width: 0;
-}
-
-.slot-empty-line {
-  margin-left: 16px;
-  height: 1px;
-  background: var(--border);
-  opacity: 0.5;
 }
 
 /* Dynamic Timeline */

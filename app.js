@@ -409,13 +409,6 @@
     return paths;
   }
 
-  function getFiveMinBucketStart(timestampMs) {
-    var d = new Date(timestampMs);
-    var flooredMinutes = Math.floor(d.getMinutes() / 5) * 5;
-    d.setMinutes(flooredMinutes, 0, 0);
-    return d.getTime();
-  }
-
   function getLocalDayStart(timestampMs) {
     var d = new Date(timestampMs);
     d.setHours(0, 0, 0, 0);
@@ -694,123 +687,6 @@
       return timeSortOrder;
     }
     return sortOrder === 'asc' ? 'asc' : 'desc';
-  }
-
-  function groupByFiveMinuteIncrements(snippets, options) {
-    var opts = options || {};
-    var sortOrder = opts.sortOrder === 'asc' ? 'asc' : 'desc';
-    var timeSortOrder = resolveTimeSortOrder(sortOrder, opts.timeSortOrder);
-    var density = opts.density === 'full' ? 'full' : 'active';
-    var list = Array.isArray(snippets) ? snippets : [];
-
-    var dayMap = Object.create(null);
-
-    for (var i = 0; i < list.length; i++) {
-      var snippet = list[i];
-      var effectiveTs = getSnippetTimestamp(snippet);
-      if (!Number.isFinite(effectiveTs)) {
-        continue;
-      }
-      var dayKey = getLocalDayKey(effectiveTs);
-      if (!dayMap[dayKey]) {
-        dayMap[dayKey] = {
-          dayKey: dayKey,
-          dayStartMs: getLocalDayStart(effectiveTs),
-          snippets: []
-        };
-      }
-      dayMap[dayKey].snippets.push(snippet);
-    }
-
-    var dayKeys = Object.keys(dayMap).sort(function (a, b) {
-      return sortOrder === 'asc'
-        ? dayMap[a].dayStartMs - dayMap[b].dayStartMs
-        : dayMap[b].dayStartMs - dayMap[a].dayStartMs;
-    });
-
-    var result = [];
-
-    for (var d = 0; d < dayKeys.length; d++) {
-      var day = dayMap[dayKeys[d]];
-      var bucketMap = Object.create(null);
-      var minBucket = Infinity;
-      var maxBucket = -Infinity;
-
-      for (var s = 0; s < day.snippets.length; s++) {
-        var item = day.snippets[s];
-        var bucketStart = getFiveMinBucketStart(getSnippetTimestamp(item));
-        if (bucketStart < minBucket) minBucket = bucketStart;
-        if (bucketStart > maxBucket) maxBucket = bucketStart;
-        if (!bucketMap[bucketStart]) {
-          bucketMap[bucketStart] = [];
-        }
-        bucketMap[bucketStart].push(item);
-      }
-
-      var bucketStarts = Object.keys(bucketMap).map(Number);
-      for (var b = 0; b < bucketStarts.length; b++) {
-        bucketMap[bucketStarts[b]].sort(function (a, c) {
-          return timeSortOrder === 'asc'
-            ? getSnippetTimestamp(a) - getSnippetTimestamp(c)
-            : getSnippetTimestamp(c) - getSnippetTimestamp(a);
-        });
-      }
-
-      var slots = [];
-
-      if (density === 'full') {
-        if (timeSortOrder === 'asc') {
-          for (var t = minBucket; t <= maxBucket; t += FIVE_MIN_MS) {
-            slots.push({
-              bucketStartMs: t,
-              bucketEndMs: t + FIVE_MIN_MS,
-              snippets: bucketMap[t] || [],
-              gapMinutesBefore: 0
-            });
-          }
-        } else {
-          for (var tDesc = maxBucket; tDesc >= minBucket; tDesc -= FIVE_MIN_MS) {
-            slots.push({
-              bucketStartMs: tDesc,
-              bucketEndMs: tDesc + FIVE_MIN_MS,
-              snippets: bucketMap[tDesc] || [],
-              gapMinutesBefore: 0
-            });
-          }
-        }
-      } else {
-        bucketStarts.sort(function (a, c) {
-          return timeSortOrder === 'asc' ? a - c : c - a;
-        });
-
-        for (var idx = 0; idx < bucketStarts.length; idx++) {
-          var bs = bucketStarts[idx];
-          var gapMinutes = 0;
-          if (idx > 0) {
-            var prevBs = bucketStarts[idx - 1];
-            var diffMinutes = Math.round(Math.abs(prevBs - bs) / 60000);
-            if (diffMinutes > 5) {
-              gapMinutes = diffMinutes - 5;
-            }
-          }
-          slots.push({
-            bucketStartMs: bs,
-            bucketEndMs: bs + FIVE_MIN_MS,
-            snippets: bucketMap[bs],
-            gapMinutesBefore: gapMinutes
-          });
-        }
-      }
-
-      result.push({
-        dayKey: day.dayKey,
-        dayStartMs: day.dayStartMs,
-        snippetCount: day.snippets.length,
-        slots: slots
-      });
-    }
-
-    return result;
   }
 
   function formatElapsedGap(gapMs) {
@@ -1513,7 +1389,6 @@
     applyInheritedTag: applyInheritedTag,
     buildTagTree: buildTagTree,
     collectAllTagPaths: collectAllTagPaths,
-    getFiveMinBucketStart: getFiveMinBucketStart,
     getLocalDayStart: getLocalDayStart,
     getLocalDayKey: getLocalDayKey,
     normalizeManualTimestamp: normalizeManualTimestamp,
@@ -1529,7 +1404,6 @@
     buildCalendarMonthGrid: buildCalendarMonthGrid,
     buildCalendarYearRange: buildCalendarYearRange,
     resolveTimeSortOrder: resolveTimeSortOrder,
-    groupByFiveMinuteIncrements: groupByFiveMinuteIncrements,
     formatElapsedGap: formatElapsedGap,
     groupByDynamicTimeline: groupByDynamicTimeline,
     parseLocalDateKey: parseLocalDateKey,
@@ -1740,7 +1614,6 @@
   function loadPrefs() {
     var defaults = {
       viewMode: 'timeline',
-      timelineDensity: 'dynamic',
       sortOrder: 'desc',
       timeSortOrder: 'match',
       clockFormat: '12h',
@@ -1760,7 +1633,6 @@
             : parsed.viewMode === 'list'
               ? 'list'
               : 'timeline',
-        timelineDensity: parsed.timelineDensity === 'full' ? 'full' : 'dynamic',
         sortOrder: parsed.sortOrder === 'asc' ? 'asc' : 'desc',
         timeSortOrder:
           parsed.timeSortOrder === 'asc' || parsed.timeSortOrder === 'desc'
@@ -1866,9 +1738,6 @@
     viewTimeline: document.getElementById('view-timeline'),
     viewList: document.getElementById('view-list'),
     viewAgenda: document.getElementById('view-agenda'),
-    densityGroup: document.getElementById('density-group'),
-    densityActive: document.getElementById('density-active'),
-    densityFull: document.getElementById('density-full'),
     sortControls: document.getElementById('sort-controls'),
     sortOrder: document.getElementById('sort-order'),
     dayTimeSort: document.getElementById('day-time-sort'),
@@ -2242,20 +2111,7 @@
 
   function updateComposerClock() {
     var now = Date.now();
-    var showSlot =
-      state.prefs.viewMode === 'timeline' && state.prefs.timelineDensity === 'full';
-    if (showSlot) {
-      var bucketStart = getFiveMinBucketStart(now);
-      var bucketEnd = bucketStart + FIVE_MIN_MS;
-      dom.composerClock.textContent =
-        formatTime(now, true) +
-        '  •  slot ' +
-        formatSlotBoundary(bucketStart) +
-        ' – ' +
-        formatSlotBoundary(bucketEnd);
-    } else {
-      dom.composerClock.textContent = formatTime(now, true);
-    }
+    dom.composerClock.textContent = formatTime(now, true);
     if (dom.composerMinifiedClock) {
       dom.composerMinifiedClock.textContent = formatTime(now, false);
     }
@@ -2349,13 +2205,6 @@
     }
     var mode = state.prefs.viewMode;
     appendToolbarChip(VIEW_MODE_LABELS[mode] || 'Timeline', false, 'View mode');
-    if (mode === 'timeline') {
-      appendToolbarChip(
-        state.prefs.timelineDensity === 'full' ? 'Every 5m' : 'Dynamic',
-        false,
-        'Timeline mode'
-      );
-    }
     if (mode !== 'agenda') {
       appendToolbarChip(
         state.prefs.sortOrder === 'asc' ? 'Oldest first' : 'Newest first',
@@ -3972,9 +3821,6 @@
     dom.viewAgenda.classList.toggle('is-active', isAgenda);
 
     dom.sortControls.hidden = isAgenda;
-    dom.densityGroup.hidden = !isTimeline;
-    dom.densityActive.classList.toggle('is-active', state.prefs.timelineDensity !== 'full');
-    dom.densityFull.classList.toggle('is-active', state.prefs.timelineDensity === 'full');
 
     dom.sortOrder.value = state.prefs.sortOrder;
     dom.dayTimeSort.value = state.prefs.timeSortOrder;
@@ -4731,165 +4577,85 @@
     );
 
     if (state.prefs.viewMode === 'timeline') {
-      if (state.prefs.timelineDensity === 'full') {
-        var dayGroups = groupByFiveMinuteIncrements(filtered, {
-          sortOrder: state.prefs.sortOrder,
-          timeSortOrder: effectiveTimeSortOrder,
-          density: 'full'
+      var dynamicGroups = groupByDynamicTimeline(filtered, {
+        sortOrder: state.prefs.sortOrder,
+        timeSortOrder: effectiveTimeSortOrder
+      });
+
+      dynamicGroups.forEach(function (dayGroup) {
+        var daySection = document.createElement('section');
+        daySection.className = 'day-section';
+        daySection.setAttribute('data-day-key', dayGroup.dayKey);
+
+        daySection.appendChild(createDayHeader(dayGroup));
+
+        var slotsWrap = document.createElement('div');
+        slotsWrap.className = 'timeline-slots is-dynamic';
+
+        dayGroup.entries.forEach(function (entry) {
+          if (entry.showGapBefore) {
+            var gapRow = document.createElement('div');
+            gapRow.className = 'timeline-gap-row';
+
+            var gapRail = document.createElement('div');
+            gapRail.className = 'timeline-gap-rail';
+
+            var gapLabel = document.createElement('div');
+            gapLabel.className = 'timeline-gap-label';
+            gapLabel.textContent = '··· ' + entry.gapLabel + ' ···';
+
+            gapRow.appendChild(gapRail);
+            gapRow.appendChild(gapLabel);
+            slotsWrap.appendChild(gapRow);
+          }
+
+          var slotRow = document.createElement('div');
+          slotRow.className = 'slot-row is-dynamic-entry';
+
+          var rail = document.createElement('div');
+          rail.className = 'slot-rail';
+
+          var sourceMod =
+            entry.timestampSource === 'updated'
+              ? ' is-updated'
+              : entry.timestampSource === 'manual'
+                ? ' is-manual'
+                : '';
+
+          var node = document.createElement('span');
+          node.className = 'slot-node' + sourceMod;
+          rail.appendChild(node);
+
+          var timeBadge = document.createElement('span');
+          timeBadge.className = 'slot-time-badge' + sourceMod;
+          timeBadge.textContent = formatTime(entry.timestampMs, true);
+          timeBadge.title = buildSnippetTimestampTooltip(
+            entry.snippet,
+            entry.timestampMs,
+            entry.timestampSource
+          );
+          rail.appendChild(timeBadge);
+
+          if (entry.timestampSource === 'updated' || entry.timestampSource === 'manual') {
+            var sourceLabel = document.createElement('span');
+            sourceLabel.className = 'slot-time-source';
+            sourceLabel.textContent = entry.timestampSource;
+            rail.appendChild(sourceLabel);
+          }
+
+          slotRow.appendChild(rail);
+
+          var cardsWrap = document.createElement('div');
+          cardsWrap.className = 'slot-cards';
+          cardsWrap.appendChild(createSnippetCard(entry.snippet, { hideTimestamp: true }));
+          slotRow.appendChild(cardsWrap);
+
+          slotsWrap.appendChild(slotRow);
         });
 
-        dayGroups.forEach(function (dayGroup) {
-          var daySection = document.createElement('section');
-          daySection.className = 'day-section';
-          daySection.setAttribute('data-day-key', dayGroup.dayKey);
-
-          daySection.appendChild(createDayHeader(dayGroup));
-
-          var slotsWrap = document.createElement('div');
-          slotsWrap.className = 'timeline-slots';
-
-          dayGroup.slots.forEach(function (slot) {
-            if (slot.gapMinutesBefore > 0) {
-              var gapRow = document.createElement('div');
-              gapRow.className = 'timeline-gap-row';
-
-              var gapRail = document.createElement('div');
-              gapRail.className = 'timeline-gap-rail';
-
-              var gapLabel = document.createElement('div');
-              gapLabel.className = 'timeline-gap-label';
-              gapLabel.textContent = '··· ' + slot.gapMinutesBefore + ' min gap ···';
-
-              gapRow.appendChild(gapRail);
-              gapRow.appendChild(gapLabel);
-              slotsWrap.appendChild(gapRow);
-            }
-
-            var isEmptySlot = slot.snippets.length === 0;
-            var slotRow = document.createElement('div');
-            slotRow.className = 'slot-row' + (isEmptySlot ? ' is-empty-slot' : '');
-
-            var rail = document.createElement('div');
-            rail.className = 'slot-rail';
-
-            var node = document.createElement('span');
-            node.className = 'slot-node';
-            rail.appendChild(node);
-
-            var startLabel = document.createElement('span');
-            startLabel.className = 'slot-time-start';
-            startLabel.textContent = formatSlotBoundary(slot.bucketStartMs);
-            rail.appendChild(startLabel);
-
-            if (!isEmptySlot) {
-              var rangeLabel = document.createElement('span');
-              rangeLabel.className = 'slot-time-range';
-              rangeLabel.textContent = '– ' + formatSlotBoundary(slot.bucketEndMs);
-              rail.appendChild(rangeLabel);
-            }
-
-            slotRow.appendChild(rail);
-
-            if (isEmptySlot) {
-              var emptyLine = document.createElement('div');
-              emptyLine.className = 'slot-empty-line';
-              slotRow.appendChild(emptyLine);
-            } else {
-              var cardsWrap = document.createElement('div');
-              cardsWrap.className = 'slot-cards';
-              slot.snippets.forEach(function (snippet) {
-                cardsWrap.appendChild(createSnippetCard(snippet));
-              });
-              slotRow.appendChild(cardsWrap);
-            }
-
-            slotsWrap.appendChild(slotRow);
-          });
-
-          daySection.appendChild(slotsWrap);
-          dom.snippetsContainer.appendChild(daySection);
-        });
-      } else {
-        var dynamicGroups = groupByDynamicTimeline(filtered, {
-          sortOrder: state.prefs.sortOrder,
-          timeSortOrder: effectiveTimeSortOrder
-        });
-
-        dynamicGroups.forEach(function (dayGroup) {
-          var daySection = document.createElement('section');
-          daySection.className = 'day-section';
-          daySection.setAttribute('data-day-key', dayGroup.dayKey);
-
-          daySection.appendChild(createDayHeader(dayGroup));
-
-          var slotsWrap = document.createElement('div');
-          slotsWrap.className = 'timeline-slots is-dynamic';
-
-          dayGroup.entries.forEach(function (entry) {
-            if (entry.showGapBefore) {
-              var gapRow = document.createElement('div');
-              gapRow.className = 'timeline-gap-row';
-
-              var gapRail = document.createElement('div');
-              gapRail.className = 'timeline-gap-rail';
-
-              var gapLabel = document.createElement('div');
-              gapLabel.className = 'timeline-gap-label';
-              gapLabel.textContent = '··· ' + entry.gapLabel + ' ···';
-
-              gapRow.appendChild(gapRail);
-              gapRow.appendChild(gapLabel);
-              slotsWrap.appendChild(gapRow);
-            }
-
-            var slotRow = document.createElement('div');
-            slotRow.className = 'slot-row is-dynamic-entry';
-
-            var rail = document.createElement('div');
-            rail.className = 'slot-rail';
-
-            var sourceMod =
-              entry.timestampSource === 'updated'
-                ? ' is-updated'
-                : entry.timestampSource === 'manual'
-                  ? ' is-manual'
-                  : '';
-
-            var node = document.createElement('span');
-            node.className = 'slot-node' + sourceMod;
-            rail.appendChild(node);
-
-            var timeBadge = document.createElement('span');
-            timeBadge.className = 'slot-time-badge' + sourceMod;
-            timeBadge.textContent = formatTime(entry.timestampMs, true);
-            timeBadge.title = buildSnippetTimestampTooltip(
-              entry.snippet,
-              entry.timestampMs,
-              entry.timestampSource
-            );
-            rail.appendChild(timeBadge);
-
-            if (entry.timestampSource === 'updated' || entry.timestampSource === 'manual') {
-              var sourceLabel = document.createElement('span');
-              sourceLabel.className = 'slot-time-source';
-              sourceLabel.textContent = entry.timestampSource;
-              rail.appendChild(sourceLabel);
-            }
-
-            slotRow.appendChild(rail);
-
-            var cardsWrap = document.createElement('div');
-            cardsWrap.className = 'slot-cards';
-            cardsWrap.appendChild(createSnippetCard(entry.snippet, { hideTimestamp: true }));
-            slotRow.appendChild(cardsWrap);
-
-            slotsWrap.appendChild(slotRow);
-          });
-
-          daySection.appendChild(slotsWrap);
-          dom.snippetsContainer.appendChild(daySection);
-        });
-      }
+        daySection.appendChild(slotsWrap);
+        dom.snippetsContainer.appendChild(daySection);
+      });
     } else {
       // List View (still grouped cleanly by day)
       var listGroups = groupByDynamicTimeline(filtered, {
@@ -5700,24 +5466,6 @@
 
     dom.viewAgenda.addEventListener('click', function () {
       state.prefs.viewMode = 'agenda';
-      persistPrefs();
-      updateComposerClock();
-      renderToolbar();
-      renderSnippets();
-      syncComposerFloatingState();
-    });
-
-    dom.densityActive.addEventListener('click', function () {
-      state.prefs.timelineDensity = 'dynamic';
-      persistPrefs();
-      updateComposerClock();
-      renderToolbar();
-      renderSnippets();
-      syncComposerFloatingState();
-    });
-
-    dom.densityFull.addEventListener('click', function () {
-      state.prefs.timelineDensity = 'full';
       persistPrefs();
       updateComposerClock();
       renderToolbar();
