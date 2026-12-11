@@ -935,6 +935,31 @@ button {
   color: var(--text-primary);
 }
 
+.timeline-toolbar .day-arrow-nav-btn {
+  background: var(--bg-page);
+  border-radius: 8px;
+  min-width: 40px;
+}
+
+.timeline-toolbar .day-arrow-nav-btn:hover {
+  background: var(--bg-surface-hover);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.timeline-toolbar .day-arrow-nav-btn.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.timeline-toolbar .day-arrow-nav-btn.is-active:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
 .timeline-display-controls {
   display: flex;
   align-items: center;
@@ -958,6 +983,10 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+.toolbar-control[hidden] {
+  display: none;
 }
 
 .toolbar-control-label {

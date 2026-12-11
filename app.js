@@ -2253,6 +2253,7 @@
       sortOrder: 'desc',
       timeSortOrder: 'match',
       clockFormat: '12h',
+      dayArrowNav: true,
       theme: 'light',
       sidebarCollapsed: false
     };
@@ -2277,6 +2278,7 @@
             ? parsed.timeSortOrder
             : 'match',
         clockFormat: parsed.clockFormat === '24h' ? '24h' : '12h',
+        dayArrowNav: parsed.dayArrowNav === false ? false : true,
         theme: parsed.theme === 'dark' ? 'dark' : 'light',
         sidebarCollapsed: Boolean(parsed.sidebarCollapsed)
       };
@@ -2399,6 +2401,8 @@
     sortOrder: document.getElementById('sort-order'),
     dayTimeSort: document.getElementById('day-time-sort'),
     btnClockFormat: document.getElementById('btn-clock-format'),
+    dayArrowNavControl: document.getElementById('day-arrow-nav-control'),
+    btnDayArrowNav: document.getElementById('btn-day-arrow-nav'),
     reminderBanner: document.getElementById('reminder-banner'),
     composerStickyWrap: document.getElementById('composer-sticky-wrap'),
     composerCard: document.getElementById('composer-card'),
@@ -5029,6 +5033,14 @@
       dom.dayTimeSort.title = 'Order times inside each date independently of timeline date order';
     }
     dom.btnClockFormat.textContent = state.prefs.clockFormat;
+    dom.dayArrowNavControl.hidden = !isDay;
+    var arrowNavOn = Boolean(state.prefs.dayArrowNav);
+    dom.btnDayArrowNav.textContent = arrowNavOn ? 'On' : 'Off';
+    dom.btnDayArrowNav.classList.toggle('is-active', arrowNavOn);
+    dom.btnDayArrowNav.setAttribute('aria-pressed', arrowNavOn ? 'true' : 'false');
+    dom.btnDayArrowNav.title = arrowNavOn
+      ? 'Left/Right arrow keys switch days (click to turn off)'
+      : 'Left/Right arrow keys disabled (click to turn on)';
     updateToolbarMinifiedBar();
   }
 
@@ -6242,8 +6254,9 @@
         dayEmptyTitle.textContent = 'No snippets on ' + formatDayShortLabel(currentDayKey);
         var dayEmptyDesc = document.createElement('div');
         dayEmptyDesc.className = 'empty-state-desc';
-        dayEmptyDesc.textContent =
-          'Scroll up for the next day, scroll down for the previous day, or add a new snippet above.';
+        dayEmptyDesc.textContent = state.prefs.dayArrowNav
+          ? 'Scroll up or press → for the next day, scroll down or press ← for the previous day, or add a new snippet above.'
+          : 'Scroll up for the next day, scroll down for the previous day, or add a new snippet above.';
         dayEmpty.appendChild(dayEmptyTitle);
         dayEmpty.appendChild(dayEmptyDesc);
         emptyDaySection.appendChild(dayEmpty);
@@ -6263,7 +6276,9 @@
       dayFooter.appendChild(createDayFooterNavButton(nextDayKey, 'next'));
       var scrollHint = document.createElement('span');
       scrollHint.className = 'day-view-scroll-hint';
-      scrollHint.textContent = 'Scroll ↑ next day · Scroll ↓ previous day';
+      scrollHint.textContent = state.prefs.dayArrowNav
+        ? 'Scroll ↑ / → next day · Scroll ↓ / ← previous day'
+        : 'Scroll ↑ next day · Scroll ↓ previous day';
       dayFooter.appendChild(scrollHint);
       dayFooter.appendChild(createDayFooterNavButton(prevDayKey, 'prev'));
       dom.snippetsContainer.appendChild(dayFooter);
@@ -6363,7 +6378,7 @@
     return el;
   }
 
-  function showDayScrollIndicator(direction, text, isBoundary) {
+  function showDayScrollIndicator(direction, text, isBoundary, arrowSymbol) {
     var el = ensureDayScrollIndicator();
     if (state.dayScroll.hideTimerId) {
       clearTimeout(state.dayScroll.hideTimerId);
@@ -6374,7 +6389,7 @@
     var barEl = el.querySelector('.day-scroll-indicator-bar');
     var fillEl = el.querySelector('.day-scroll-indicator-fill');
 
-    arrowEl.textContent = direction === 'next' ? '↑' : '↓';
+    arrowEl.textContent = arrowSymbol || (direction === 'next' ? '↑' : '↓');
     textEl.textContent = text;
     el.className =
       'day-scroll-indicator is-' +
@@ -6548,6 +6563,70 @@
     }
 
     scheduleDayScrollSwitch(direction);
+  }
+
+  function isEditableKeyboardTarget(target) {
+    if (!target) return false;
+    var tag = target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+      return true;
+    }
+    if (target.isContentEditable) {
+      return true;
+    }
+    if (typeof target.closest === 'function' && target.closest('[contenteditable]')) {
+      return true;
+    }
+    return false;
+  }
+
+  function handleDayArrowKeydown(e) {
+    var availableDayKeys = getAvailableDayKeys(getFilteredSnippets());
+    if (availableDayKeys.length === 0) {
+      return false;
+    }
+    var hasOpenOverlay =
+      state.calendar.isOpen ||
+      state.statusMenu.isOpen ||
+      !dom.tagAutocomplete.hidden ||
+      !dom.bodyTagAutocomplete.hidden ||
+      Boolean(document.querySelector('.card-tag-autocomplete:not([hidden])'));
+    var action = resolveDayArrowNavigation({
+      key: e.key,
+      viewMode: state.prefs.viewMode,
+      enabled: state.prefs.dayArrowNav,
+      defaultPrevented: e.defaultPrevented,
+      hasModifier: e.ctrlKey || e.metaKey || e.altKey || e.shiftKey,
+      isEditableTarget: isEditableKeyboardTarget(e.target),
+      hasOpenOverlay: hasOpenOverlay,
+      availableDayKeys: availableDayKeys,
+      currentDayKey: state.activeDayKey
+    });
+    if (!action) {
+      return false;
+    }
+    e.preventDefault();
+    if (action.targetDayKey) {
+      switchDayViewTo(action.targetDayKey, { scrollToTop: true, highlight: true });
+      return true;
+    }
+    var now = Date.now();
+    if (now >= state.dayScroll.boundaryCooldownUntil) {
+      state.dayScroll.boundaryCooldownUntil = now + DAY_SCROLL_BOUNDARY_COOLDOWN_MS;
+      showDayScrollIndicator(
+        action.direction,
+        action.direction === 'next' ? 'Already on latest day' : 'Already on earliest day',
+        true,
+        action.direction === 'next' ? '→' : '←'
+      );
+      state.dayScroll.hideTimerId = setTimeout(function () {
+        state.dayScroll.hideTimerId = null;
+        if (state.dayScroll.indicatorEl && !state.dayScroll.timerId) {
+          state.dayScroll.indicatorEl.hidden = true;
+        }
+      }, DAY_SCROLL_BOUNDARY_COOLDOWN_MS);
+    }
+    return true;
   }
 
   function handleDayTouchStart(e) {
@@ -7185,7 +7264,10 @@
       nextBtn.textContent = '↑';
       nextBtn.setAttribute('aria-label', 'Next day');
       if (opts.nextDayKey) {
-        nextBtn.title = 'Next day: ' + formatDayShortLabel(opts.nextDayKey) + ' (or scroll up)';
+        nextBtn.title =
+          'Next day: ' +
+          formatDayShortLabel(opts.nextDayKey) +
+          (state.prefs.dayArrowNav ? ' (scroll up or →)' : ' (or scroll up)');
         nextBtn.addEventListener('click', function () {
           switchDayViewTo(opts.nextDayKey, { scrollToTop: true, highlight: true });
         });
@@ -7201,7 +7283,9 @@
       prevBtn.setAttribute('aria-label', 'Previous day');
       if (opts.prevDayKey) {
         prevBtn.title =
-          'Previous day: ' + formatDayShortLabel(opts.prevDayKey) + ' (or scroll down)';
+          'Previous day: ' +
+          formatDayShortLabel(opts.prevDayKey) +
+          (state.prefs.dayArrowNav ? ' (scroll down or ←)' : ' (or scroll down)');
         prevBtn.addEventListener('click', function () {
           switchDayViewTo(opts.prevDayKey, { scrollToTop: true, highlight: true });
         });
@@ -7374,6 +7458,9 @@
       ) {
         collapseFloatingToolbar();
       }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        handleDayArrowKeydown(e);
+      }
     });
 
     dom.themeToggle.addEventListener('click', function () {
@@ -7455,6 +7542,15 @@
       updateComposerClock();
       renderToolbar();
       renderSnippets();
+    });
+
+    dom.btnDayArrowNav.addEventListener('click', function () {
+      state.prefs.dayArrowNav = !state.prefs.dayArrowNav;
+      persistPrefs();
+      renderToolbar();
+      if (state.prefs.viewMode === 'day') {
+        renderSnippets();
+      }
     });
 
     dom.composerMinifiedBar.addEventListener('click', expandFloatingComposer);
