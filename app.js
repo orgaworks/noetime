@@ -1269,14 +1269,17 @@
   }
 
   /**
-   * Resolves a Left/Right arrow key press in Day view to a navigation action.
-   * Returns null when disabled, blocked by modifiers/UI state, or key is not ArrowLeft/ArrowRight.
+   * Resolves a Left/Right arrow key press in day-grouped views ('day', 'timeline', 'list')
+   * to a navigation action. Returns null when disabled, blocked by modifiers/UI state,
+   * or key is not ArrowLeft/ArrowRight.
    * Otherwise returns { direction: 'next' | 'prev', targetDayKey: string | null }.
    */
   function resolveDayArrowNavigation(params) {
     var opts = params || {};
+    var supportedView =
+      opts.viewMode === 'day' || opts.viewMode === 'timeline' || opts.viewMode === 'list';
     if (
-      opts.viewMode !== 'day' ||
+      !supportedView ||
       !opts.enabled ||
       opts.defaultPrevented ||
       opts.hasModifier ||
@@ -1294,6 +1297,29 @@
       direction: direction,
       targetDayKey: getAdjacentDayKey(opts.availableDayKeys, opts.currentDayKey, direction)
     };
+  }
+
+  /**
+   * Resolves the active dayKey from an ordered list of { dayKey, top, bottom }
+   * viewport measurements relative to anchorY (below sticky headers).
+   */
+  function resolveVisibleDayKey(sections, anchorY) {
+    var list = Array.isArray(sections) ? sections : [];
+    if (list.length === 0) {
+      return null;
+    }
+    var y = Number.isFinite(anchorY) ? anchorY : 0;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].top <= y && list[i].bottom > y) {
+        return list[i].dayKey;
+      }
+    }
+    for (var j = 0; j < list.length; j++) {
+      if (list[j].bottom > y) {
+        return list[j].dayKey;
+      }
+    }
+    return list[list.length - 1].dayKey;
   }
 
   /** Formats a signed UTC offset in minutes as "UTC", "UTC-6", or "UTC+5:30". */
@@ -2038,6 +2064,7 @@
     getAdjacentDayKey: getAdjacentDayKey,
     filterSnippetsByDayKey: filterSnippetsByDayKey,
     resolveDayArrowNavigation: resolveDayArrowNavigation,
+    resolveVisibleDayKey: resolveVisibleDayKey,
     formatUtcOffset: formatUtcOffset,
     formatTimezoneParts: formatTimezoneParts,
     getLocalTimezoneInfo: getLocalTimezoneInfo,

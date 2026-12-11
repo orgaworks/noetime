@@ -449,12 +449,22 @@
     eq(
       C.resolveDayArrowNavigation({
         key: 'ArrowLeft',
-        viewMode: 'day',
+        viewMode: 'timeline',
         enabled: true,
         availableDayKeys: keys,
         currentDayKey: '2026-12-10'
       }),
       { direction: 'prev', targetDayKey: '2026-12-08' }
+    );
+    eq(
+      C.resolveDayArrowNavigation({
+        key: 'ArrowRight',
+        viewMode: 'list',
+        enabled: true,
+        availableDayKeys: keys,
+        currentDayKey: '2026-12-10'
+      }),
+      { direction: 'next', targetDayKey: '2026-12-12' }
     );
     eq(
       C.resolveDayArrowNavigation({
@@ -478,7 +488,7 @@
     );
   });
 
-  test('day-view: resolveDayArrowNavigation ignores disabled, non-day view, modifiers, editable targets, and overlays', function () {
+  test('day-view: resolveDayArrowNavigation ignores disabled, unsupported views, modifiers, editable targets, and overlays', function () {
     var base = {
       key: 'ArrowRight',
       viewMode: 'day',
@@ -487,12 +497,47 @@
       currentDayKey: '2026-12-08'
     };
     eq(C.resolveDayArrowNavigation(Object.assign({}, base, { enabled: false })), null);
-    eq(C.resolveDayArrowNavigation(Object.assign({}, base, { viewMode: 'timeline' })), null);
+    eq(C.resolveDayArrowNavigation(Object.assign({}, base, { viewMode: 'agenda' })), null);
     eq(C.resolveDayArrowNavigation(Object.assign({}, base, { hasModifier: true })), null);
     eq(C.resolveDayArrowNavigation(Object.assign({}, base, { isEditableTarget: true })), null);
     eq(C.resolveDayArrowNavigation(Object.assign({}, base, { hasOpenOverlay: true })), null);
     eq(C.resolveDayArrowNavigation(Object.assign({}, base, { defaultPrevented: true })), null);
     eq(C.resolveDayArrowNavigation(Object.assign({}, base, { key: 'ArrowUp' })), null);
+  });
+
+  test('day-view: resolveVisibleDayKey picks straddling, first visible below anchor, or last section', function () {
+    eq(C.resolveVisibleDayKey([], 100), null);
+    eq(
+      C.resolveVisibleDayKey(
+        [
+          { dayKey: '2026-12-12', top: 300, bottom: 600 },
+          { dayKey: '2026-12-11', top: 624, bottom: 900 }
+        ],
+        110
+      ),
+      '2026-12-12'
+    );
+    eq(
+      C.resolveVisibleDayKey(
+        [
+          { dayKey: '2026-12-12', top: -200, bottom: 90 },
+          { dayKey: '2026-12-11', top: 104, bottom: 450 },
+          { dayKey: '2026-12-10', top: 474, bottom: 800 }
+        ],
+        120
+      ),
+      '2026-12-11'
+    );
+    eq(
+      C.resolveVisibleDayKey(
+        [
+          { dayKey: '2026-12-12', top: -500, bottom: -200 },
+          { dayKey: '2026-12-11', top: -180, bottom: 50 }
+        ],
+        120
+      ),
+      '2026-12-11'
+    );
   });
 
   print((failed ? 'FAILED' : 'PASSED') + ': ' + passed + ' passed, ' + failed + ' failed' +
