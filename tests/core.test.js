@@ -567,7 +567,7 @@
       currentDayKey: '2026-12-08'
     };
     eq(C.resolveDayArrowNavigation(Object.assign({}, base, { enabled: false })), null);
-    eq(C.resolveDayArrowNavigation(Object.assign({}, base, { viewMode: 'agenda' })), null);
+    eq(C.resolveDayArrowNavigation(Object.assign({}, base, { viewMode: 'unknown' })), null);
     eq(C.resolveDayArrowNavigation(Object.assign({}, base, { hasModifier: true })), null);
     eq(C.resolveDayArrowNavigation(Object.assign({}, base, { isEditableTarget: true })), null);
     eq(C.resolveDayArrowNavigation(Object.assign({}, base, { hasOpenOverlay: true })), null);

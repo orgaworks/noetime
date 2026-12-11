@@ -2975,31 +2975,6 @@ button.task-badge.is-active-filter {
   color: var(--text-muted);
 }
 
-/* Agenda (By Due Date) View */
-.agenda-section {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.agenda-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 6px 4px 8px;
-  border-bottom: 1px solid var(--border);
-}
-
-.agenda-title {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--text-primary);
-}
-
-.agenda-header.is-overdue .agenda-title {
-  color: var(--danger);
-}
-
 /* Inline Task Editor inside Card */
 .snippet-edit-task-panel {
   border: 1px solid var(--border);

@@ -1620,7 +1620,7 @@
   }
 
   // =========================================================================
-  // Task Management Pure Logic (Dates, Reminders, Recurrence, Agenda)
+  // Task Management Pure Logic (Dates, Reminders, Recurrence, Due Timeline)
   // =========================================================================
 
   function parseLocalDateKey(dateStr) {
@@ -2140,90 +2140,6 @@
   }
 
   var TASK_PRIORITY_RANK = { high: 0, medium: 1, normal: 2, low: 3 };
-
-  function groupTasksByDueAgenda(snippets, nowMs) {
-    var now = Number.isFinite(nowMs) ? nowMs : Date.now();
-    var list = Array.isArray(snippets) ? snippets : [];
-    var buckets = {
-      overdue: [],
-      today: [],
-      tomorrow: [],
-      upcoming: [],
-      unscheduled: [],
-      completed: [],
-      cancelled: [],
-      wont_do: []
-    };
-
-    for (var i = 0; i < list.length; i++) {
-      var item = list[i];
-      if (!item || !item.isTask || !item.task) continue;
-      var key = getTaskDueBucket(item.task, now);
-      buckets[key].push(item);
-    }
-
-    function sortOpen(a, b) {
-      var ta = a.task;
-      var tb = b.task;
-      var dueA = getTaskDueTimestamp(ta.dueDate, ta.dueTime, 'eod');
-      var dueB = getTaskDueTimestamp(tb.dueDate, tb.dueTime, 'eod');
-      if (dueA !== null && dueB !== null && dueA !== dueB) {
-        return dueA - dueB;
-      }
-      if (dueA !== null && dueB === null) return -1;
-      if (dueA === null && dueB !== null) return 1;
-      var rankA = TASK_PRIORITY_RANK[ta.priority] !== undefined ? TASK_PRIORITY_RANK[ta.priority] : 2;
-      var rankB = TASK_PRIORITY_RANK[tb.priority] !== undefined ? TASK_PRIORITY_RANK[tb.priority] : 2;
-      if (rankA !== rankB) return rankA - rankB;
-      return getSnippetTimestamp(b) - getSnippetTimestamp(a);
-    }
-
-    ['overdue', 'today', 'tomorrow', 'upcoming', 'unscheduled'].forEach(function (k) {
-      buckets[k].sort(sortOpen);
-    });
-
-    function sortClosed(a, b) {
-      var updatedA = normalizeManualTimestamp(a.updated);
-      var updatedB = normalizeManualTimestamp(b.updated);
-      var ca =
-        (a.task && (a.task.closedAt || a.task.completedAt)) ||
-        (updatedA !== null ? updatedA : a.updatedAt) ||
-        getSnippetTimestamp(a);
-      var cb =
-        (b.task && (b.task.closedAt || b.task.completedAt)) ||
-        (updatedB !== null ? updatedB : b.updatedAt) ||
-        getSnippetTimestamp(b);
-      return cb - ca;
-    }
-
-    buckets.completed.sort(sortClosed);
-    buckets.cancelled.sort(sortClosed);
-    buckets.wont_do.sort(sortClosed);
-
-    var defs = [
-      { key: 'overdue', label: 'Overdue' },
-      { key: 'today', label: 'Today' },
-      { key: 'tomorrow', label: 'Tomorrow' },
-      { key: 'upcoming', label: 'Upcoming' },
-      { key: 'unscheduled', label: 'No Due Date' },
-      { key: 'completed', label: 'Completed' },
-      { key: 'cancelled', label: 'Cancelled' },
-      { key: 'wont_do', label: "Won't Do" }
-    ];
-
-    var sections = [];
-    for (var d = 0; d < defs.length; d++) {
-      var def = defs[d];
-      if (buckets[def.key].length > 0) {
-        sections.push({
-          key: def.key,
-          label: def.label,
-          snippets: buckets[def.key]
-        });
-      }
-    }
-    return sections;
-  }
 
   /**
    * Groups tasks by their local dueDate (YYYY-MM-DD) for dynamic timeline / list / day rendering.
@@ -3401,7 +3317,6 @@
     completeTaskState: completeTaskState,
     getTaskDueBucket: getTaskDueBucket,
     formatRecurrenceSummary: formatRecurrenceSummary,
-    groupTasksByDueAgenda: groupTasksByDueAgenda,
     groupTasksByDueTimeline: groupTasksByDueTimeline,
     COLOR_PALETTES: COLOR_PALETTES,
     resolveColorPalette: resolveColorPalette,
@@ -3625,13 +3540,11 @@
       var parsed = JSON.parse(raw);
       return {
         viewMode:
-          parsed.viewMode === 'agenda'
-            ? 'agenda'
-            : parsed.viewMode === 'list'
-              ? 'list'
-              : parsed.viewMode === 'day'
-                ? 'day'
-                : 'timeline',
+          parsed.viewMode === 'list'
+            ? 'list'
+            : parsed.viewMode === 'day'
+              ? 'day'
+              : 'timeline',
         sortOrder: parsed.sortOrder === 'asc' ? 'asc' : 'desc',
         upcomingSortOrder: parsed.upcomingSortOrder === 'desc' ? 'desc' : 'asc',
         timeSortOrder:
@@ -3767,13 +3680,10 @@
     priorityFilter: document.getElementById('priority-filter'),
     viewTimeline: document.getElementById('view-timeline'),
     viewList: document.getElementById('view-list'),
-    viewAgenda: document.getElementById('view-agenda'),
     viewDay: document.getElementById('view-day'),
-    sortControls: document.getElementById('sort-controls'),
     sortOrder: document.getElementById('sort-order'),
     dayTimeSort: document.getElementById('day-time-sort'),
     btnClockFormat: document.getElementById('btn-clock-format'),
-    dayArrowNavControl: document.getElementById('day-arrow-nav-control'),
     btnDayArrowNav: document.getElementById('btn-day-arrow-nav'),
     reminderBanner: document.getElementById('reminder-banner'),
     composerStickyWrap: document.getElementById('composer-sticky-wrap'),
@@ -6488,7 +6398,7 @@
   var TOOLBAR_FLOAT_TOP = 52;
   var TOOLBAR_FLOAT_BOTTOM = TOOLBAR_FLOAT_TOP + 6 + 40;
 
-  var VIEW_MODE_LABELS = { timeline: 'Timeline', list: 'List', agenda: 'By Due Date', day: 'Day' };
+  var VIEW_MODE_LABELS = { timeline: 'Timeline', list: 'List', day: 'Day' };
   var DAY_SCROLL_DELAY_MS = 320;
   var DAY_SCROLL_COOLDOWN_MS = 550;
   var DAY_SCROLL_SETTLE_MS = 140;
@@ -6566,17 +6476,15 @@
     }
     var mode = state.prefs.viewMode;
     appendToolbarChip(VIEW_MODE_LABELS[mode] || 'Timeline', false, 'View mode');
-    if (mode !== 'agenda') {
-      var activeSort = getActiveSortOrder();
-      var sortLabel = isUpcomingDueTimelineFilter()
-        ? activeSort === 'asc'
-          ? 'Soonest first'
-          : 'Furthest first'
-        : activeSort === 'asc'
-          ? 'Oldest first'
-          : 'Newest first';
-      appendToolbarChip(sortLabel, false, 'Order');
-    }
+    var activeSort = getActiveSortOrder();
+    var sortLabel = isUpcomingDueTimelineFilter()
+      ? activeSort === 'asc'
+        ? 'Soonest first'
+        : 'Furthest first'
+      : activeSort === 'asc'
+        ? 'Oldest first'
+        : 'Newest first';
+    appendToolbarChip(sortLabel, false, 'Order');
   }
 
   function applyToolbarFloatingClasses() {
@@ -8633,14 +8541,10 @@
 
     var isTimeline = state.prefs.viewMode === 'timeline';
     var isList = state.prefs.viewMode === 'list';
-    var isAgenda = state.prefs.viewMode === 'agenda';
     var isDay = state.prefs.viewMode === 'day';
     dom.viewTimeline.classList.toggle('is-active', isTimeline);
     dom.viewList.classList.toggle('is-active', isList);
-    dom.viewAgenda.classList.toggle('is-active', isAgenda);
     dom.viewDay.classList.toggle('is-active', isDay);
-
-    dom.sortControls.hidden = isAgenda;
 
     var isUpcomingDue = isUpcomingDueTimelineFilter();
     var activeSortOrder = getActiveSortOrder();
@@ -8669,7 +8573,6 @@
       dom.dayTimeSort.title = 'Order times inside each date independently of timeline date order';
     }
     dom.btnClockFormat.textContent = state.prefs.clockFormat;
-    dom.dayArrowNavControl.hidden = isAgenda;
     var arrowNavOn = Boolean(state.prefs.dayArrowNav);
     dom.btnDayArrowNav.textContent = arrowNavOn ? 'On' : 'Off';
     dom.btnDayArrowNav.classList.toggle('is-active', arrowNavOn);
@@ -9714,55 +9617,6 @@
       }
 
       dom.snippetsContainer.appendChild(empty);
-      return;
-    }
-
-    if (state.prefs.viewMode === 'agenda') {
-      var agendaSections = groupTasksByDueAgenda(filtered, Date.now());
-      if (agendaSections.length === 0) {
-        var noTasks = document.createElement('div');
-        noTasks.className = 'empty-state';
-        var ntTitle = document.createElement('div');
-        ntTitle.className = 'empty-state-title';
-        ntTitle.textContent = 'No tasks in this view';
-        var ntDesc = document.createElement('div');
-        ntDesc.className = 'empty-state-desc';
-        ntDesc.textContent =
-          'Click Task in the composer (or Make Task on any snippet) to track due dates, reminders, and recurring schedules.';
-        noTasks.appendChild(ntTitle);
-        noTasks.appendChild(ntDesc);
-        dom.snippetsContainer.appendChild(noTasks);
-        return;
-      }
-
-      agendaSections.forEach(function (sec) {
-        var section = document.createElement('section');
-        section.className = 'agenda-section';
-
-        var header = document.createElement('div');
-        header.className = 'agenda-header' + (sec.key === 'overdue' ? ' is-overdue' : '');
-
-        var titleEl = document.createElement('div');
-        titleEl.className = 'agenda-title';
-        titleEl.textContent = sec.label;
-
-        var countEl = document.createElement('div');
-        countEl.className = 'day-count';
-        countEl.textContent =
-          sec.snippets.length + (sec.snippets.length === 1 ? ' task' : ' tasks');
-
-        header.appendChild(titleEl);
-        header.appendChild(countEl);
-        section.appendChild(header);
-
-        var cards = document.createElement('div');
-        cards.className = 'list-cards';
-        sec.snippets.forEach(function (snippet) {
-          cards.appendChild(createSnippetCard(snippet));
-        });
-        section.appendChild(cards);
-        dom.snippetsContainer.appendChild(section);
-      });
       return;
     }
 
@@ -11399,10 +11253,6 @@
       setViewMode('list');
     });
 
-    dom.viewAgenda.addEventListener('click', function () {
-      setViewMode('agenda');
-    });
-
     dom.viewDay.addEventListener('click', function () {
       setViewMode('day');
     });
@@ -11441,9 +11291,7 @@
       state.prefs.dayArrowNav = !state.prefs.dayArrowNav;
       persistPrefs();
       renderToolbar();
-      if (state.prefs.viewMode !== 'agenda') {
-        renderSnippets();
-      }
+      renderSnippets();
     });
 
     dom.composerMinifiedBar.addEventListener('click', expandFloatingComposer);

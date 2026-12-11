@@ -6,10 +6,10 @@ A zero-dependency, local-first timestamped snippet and task note-taking web app.
 
 - **Instant Timestamped Composer**: Auto-focused snippet composer with a live clock, `⌘/Ctrl + Enter` save shortcut, optional header pinning for rapid-fire notes, and a sticky minified bar on scroll.
 - **Nested `#` Tags**: Supports nested tags with spaces in segments (e.g. `#work/project 1/etc`) in both the optional header and inline within the note body, with autocomplete, a collapsible sidebar tag tree, and automatic tag inheritance when filtering.
-- **Timeline, List & Agenda Views**:
+- **Timeline, List & Day Views**:
   - **Timeline**: Dynamic timeline using exact per-snippet timestamps with elapsed gap indicators, **12h/24h** clock toggle, independent timeline date and intra-day time ordering, and clickable day-header calendar popovers.
   - **List**: Flat chronological snippet list.
-  - **By Due Date**: Agenda view grouping tasks by due status.
+  - **Day**: Focused single-day view with day navigation and scroll/keyboard switching.
 - **Task Management**: Optional task mode with due date/time, quick date pills (`Today`, `Tomorrow`, `+7d`), priority (`Low`, `Normal`, `Medium`, `High`), reminders, recurring schedules (`Daily`, `Weekly`, `Monthly`, `Yearly` based on due or completion date), and statuses (`Open`, `Completed`, `Cancelled`, `Won't Do`).
 - **Local Persistence & Portability**: Stored in `localStorage` (`noetime.snippets.v1`, `noetime.prefs.v1`), with JSON export/import and light/dark theme toggle.
 
