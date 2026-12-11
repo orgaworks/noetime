@@ -605,7 +605,7 @@
     };
   }
 
-  function collectDaySnippetCounts(snippets) {
+  function collectTimestampBucketCounts(snippets, getKeyFn) {
     var counts = Object.create(null);
     var list = Array.isArray(snippets) ? snippets : [];
     for (var i = 0; i < list.length; i++) {
@@ -613,10 +613,47 @@
       if (!Number.isFinite(ts)) {
         continue;
       }
-      var dayKey = getLocalDayKey(ts);
-      counts[dayKey] = (counts[dayKey] || 0) + 1;
+      var key = getKeyFn(ts);
+      counts[key] = (counts[key] || 0) + 1;
     }
     return counts;
+  }
+
+  function collectDaySnippetCounts(snippets) {
+    return collectTimestampBucketCounts(snippets, getLocalDayKey);
+  }
+
+  function collectMonthSnippetCounts(snippets) {
+    return collectTimestampBucketCounts(snippets, function (ts) {
+      var d = new Date(ts);
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+    });
+  }
+
+  function collectYearSnippetCounts(snippets) {
+    return collectTimestampBucketCounts(snippets, function (ts) {
+      return String(new Date(ts).getFullYear());
+    });
+  }
+
+  function buildCalendarYearRange(year) {
+    var normYear = Number.isFinite(year) ? Math.trunc(year) : new Date().getFullYear();
+    var startYear = Math.floor(normYear / 10) * 10;
+    var endYear = startYear + 9;
+    var years = [];
+
+    for (var y = startYear - 1; y <= endYear + 1; y++) {
+      years.push({
+        year: y,
+        inCurrentDecade: y >= startYear && y <= endYear
+      });
+    }
+
+    return {
+      startYear: startYear,
+      endYear: endYear,
+      years: years
+    };
   }
 
   function buildCalendarMonthGrid(year, monthIndex) {
@@ -2018,7 +2055,10 @@
     resolveManualTimestampEdit: resolveManualTimestampEdit,
     applySnippetTimestampEdit: applySnippetTimestampEdit,
     collectDaySnippetCounts: collectDaySnippetCounts,
+    collectMonthSnippetCounts: collectMonthSnippetCounts,
+    collectYearSnippetCounts: collectYearSnippetCounts,
     buildCalendarMonthGrid: buildCalendarMonthGrid,
+    buildCalendarYearRange: buildCalendarYearRange,
     resolveTimeSortOrder: resolveTimeSortOrder,
     groupByFiveMinuteIncrements: groupByFiveMinuteIncrements,
     formatElapsedGap: formatElapsedGap,

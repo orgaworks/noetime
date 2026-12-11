@@ -147,6 +147,43 @@
   });
 
   // ---------------------------------------------------------------------------
+  // Calendar counts and grids
+  // ---------------------------------------------------------------------------
+  test('calendar: collectDay/Month/YearSnippetCounts aggregates by local calendar buckets', function () {
+    var sn = [
+      { id: '1', createdAt: new Date(2026, 11, 11, 9, 0).getTime() },
+      { id: '2', createdAt: new Date(2026, 11, 11, 14, 0).getTime() },
+      { id: '3', createdAt: new Date(2026, 0, 5, 10, 0).getTime() },
+      { id: '4', createdAt: new Date(2024, 2, 18, 12, 0).getTime() }
+    ];
+    eq(C.collectDaySnippetCounts(sn), {
+      '2026-12-11': 2,
+      '2026-01-05': 1,
+      '2024-03-18': 1
+    });
+    eq(C.collectMonthSnippetCounts(sn), {
+      '2026-12': 2,
+      '2026-01': 1,
+      '2024-03': 1
+    });
+    eq(C.collectYearSnippetCounts(sn), {
+      '2026': 3,
+      '2024': 1
+    });
+  });
+
+  test('calendar: buildCalendarYearRange returns 12-year decade grid with outer years', function () {
+    var r = C.buildCalendarYearRange(2026);
+    eq(r.startYear, 2020);
+    eq(r.endYear, 2029);
+    eq(r.years.length, 12);
+    eq(r.years[0], { year: 2019, inCurrentDecade: false });
+    eq(r.years[1], { year: 2020, inCurrentDecade: true });
+    eq(r.years[10], { year: 2029, inCurrentDecade: true });
+    eq(r.years[11], { year: 2030, inCurrentDecade: false });
+  });
+
+  // ---------------------------------------------------------------------------
   // Tasks
   // ---------------------------------------------------------------------------
   test('tasks: normalizeTaskStatus falls back to open', function () {
