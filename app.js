@@ -1690,7 +1690,10 @@
     toolbarFloating: false,
     toolbarExpandedWhileScrolled: false,
     toolbarDockedHeight: 0,
-    priorityFilter: 'all',
+    priorityFilter: [],
+    priorityMenu: {
+      isOpen: false
+    },
     searchQuery: '',
     expandedTags: Object.create(null),
     editingId: null,
@@ -1758,7 +1761,10 @@
     btnImport: document.getElementById('btn-import'),
     importFile: document.getElementById('import-file'),
     searchInput: document.getElementById('search-input'),
+    priorityFilterWrap: document.getElementById('priority-filter-wrap'),
     priorityFilter: document.getElementById('priority-filter'),
+    priorityFilterLabel: document.getElementById('priority-filter-label'),
+    priorityFilterPopover: document.getElementById('priority-filter-popover'),
     viewTimeline: document.getElementById('view-timeline'),
     viewList: document.getElementById('view-list'),
     viewAgenda: document.getElementById('view-agenda'),
@@ -2121,12 +2127,32 @@
     closeMobileDrawer();
   }
 
-  function setPriorityFilter(priority) {
-    var valid = ['all', 'low', 'normal', 'medium', 'high'];
-    state.priorityFilter = valid.indexOf(priority) !== -1 ? priority : 'all';
+  function setPriorityFilter(priorities) {
+    state.priorityFilter = normalizePriorityFilter(priorities);
     renderToolbar();
     renderSnippets();
     syncComposerFloatingState();
+  }
+
+  function togglePriorityFilter(priority) {
+    var target = String(priority || '')
+      .trim()
+      .toLowerCase();
+    if (!target || target === 'all') {
+      setPriorityFilter([]);
+      return;
+    }
+    if (PRIORITY_FILTER_VALUES.indexOf(target) === -1) {
+      return;
+    }
+    var next = state.priorityFilter.slice();
+    var idx = next.indexOf(target);
+    if (idx === -1) {
+      next.push(target);
+    } else {
+      next.splice(idx, 1);
+    }
+    setPriorityFilter(next);
   }
 
   // =========================================================================
@@ -2196,7 +2222,51 @@
   var TOOLBAR_FLOAT_BOTTOM = TOOLBAR_FLOAT_TOP + 6 + 40;
 
   var VIEW_MODE_LABELS = { timeline: 'Timeline', list: 'List', agenda: 'By Due Date' };
-  var PRIORITY_LABELS = { low: 'Low', normal: 'Normal', medium: 'Medium', high: 'High' };
+  var PRIORITY_LABELS = { none: 'No', low: 'Low', normal: 'Normal', medium: 'Medium', high: 'High' };
+  var PRIORITY_FULL_LABELS = {
+    none: 'No Priority',
+    low: 'Low Priority',
+    normal: 'Normal Priority',
+    medium: 'Medium Priority',
+    high: 'High Priority'
+  };
+  var PRIORITY_FILTER_OPTIONS = [
+    { value: 'none', label: 'No Priority', dotClass: 'is-priority-none' },
+    { value: 'low', label: 'Low Priority', dotClass: 'is-priority-low' },
+    { value: 'normal', label: 'Normal Priority', dotClass: 'is-priority-normal' },
+    { value: 'medium', label: 'Medium Priority', dotClass: 'is-priority-medium' },
+    { value: 'high', label: 'High Priority', dotClass: 'is-priority-high' }
+  ];
+
+  function formatPriorityFilterSummary(selected) {
+    if (!Array.isArray(selected) || selected.length === 0) {
+      return { text: 'All Priorities', title: 'Filter timeline by priority' };
+    }
+    var fullList = selected.map(function (p) {
+      return PRIORITY_FULL_LABELS[p] || p;
+    });
+    if (selected.length === 1) {
+      return {
+        text: fullList[0],
+        title: 'Filtering by ' + fullList[0]
+      };
+    }
+    if (selected.length === 2) {
+      var shortPair = selected
+        .map(function (p) {
+          return p === 'none' ? 'No Priority' : PRIORITY_LABELS[p] || p;
+        })
+        .join(', ');
+      return {
+        text: shortPair,
+        title: 'Filtering by ' + fullList.join(', ')
+      };
+    }
+    return {
+      text: selected.length + ' Priorities',
+      title: 'Filtering by ' + fullList.join(', ')
+    };
+  }
 
   function appendToolbarChip(label, isActive, title) {
     var chip = document.createElement('span');
@@ -2220,12 +2290,15 @@
     while (dom.toolbarMinifiedChips.firstChild) {
       dom.toolbarMinifiedChips.removeChild(dom.toolbarMinifiedChips.firstChild);
     }
-    if (state.priorityFilter && state.priorityFilter !== 'all') {
-      appendToolbarChip(
-        (PRIORITY_LABELS[state.priorityFilter] || state.priorityFilter) + ' priority',
-        true,
-        'Priority filter'
-      );
+    if (state.priorityFilter.length > 0) {
+      var summary = formatPriorityFilterSummary(state.priorityFilter);
+      var chipText =
+        state.priorityFilter.length === 1
+          ? state.priorityFilter[0] === 'none'
+            ? 'No priority'
+            : (PRIORITY_LABELS[state.priorityFilter[0]] || state.priorityFilter[0]) + ' priority'
+          : summary.text;
+      appendToolbarChip(chipText, true, summary.title);
     }
     var mode = state.prefs.viewMode;
     appendToolbarChip(VIEW_MODE_LABELS[mode] || 'Timeline', false, 'View mode');
@@ -2250,6 +2323,9 @@
     dom.toolbarMinifiedBar.setAttribute('aria-expanded', isMinified ? 'false' : 'true');
     dom.toolbarFull.hidden = isMinified;
     dom.toolbarMinimizeBtn.hidden = !isExpandedFloating;
+    if (isMinified && state.priorityMenu.isOpen) {
+      closePriorityPopover();
+    }
 
     updateToolbarMinifiedBar();
     updateStickyOffsets();
@@ -3833,9 +3909,131 @@
     });
   }
 
+  function closePriorityPopover() {
+    state.priorityMenu.isOpen = false;
+    dom.priorityFilter.setAttribute('aria-expanded', 'false');
+    dom.priorityFilterPopover.hidden = true;
+    dom.priorityFilterPopover.textContent = '';
+  }
+
+  function syncPriorityPopoverSelection() {
+    if (!state.priorityMenu.isOpen) return;
+    var buttons = dom.priorityFilterPopover.querySelectorAll('.priority-filter-option');
+    var hasAnySelected = state.priorityFilter.length > 0;
+    for (var i = 0; i < buttons.length; i++) {
+      var btn = buttons[i];
+      var val = btn.getAttribute('data-priority');
+      var isSelected =
+        val === 'all' ? !hasAnySelected : state.priorityFilter.indexOf(val) !== -1;
+      btn.classList.toggle('is-selected', isSelected);
+      btn.setAttribute('aria-checked', isSelected ? 'true' : 'false');
+    }
+  }
+
+  function renderPriorityPopover() {
+    dom.priorityFilterPopover.textContent = '';
+    var optionBtns = [];
+
+    function createPriorityOptionBtn(value, label, dotClass) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'priority-filter-option';
+      btn.setAttribute('role', 'menuitemcheckbox');
+      btn.setAttribute('data-priority', value);
+
+      var checkBox = document.createElement('span');
+      checkBox.className = 'priority-filter-check';
+      checkBox.setAttribute('aria-hidden', 'true');
+      checkBox.textContent = '✓';
+      btn.appendChild(checkBox);
+
+      if (dotClass) {
+        var dot = document.createElement('span');
+        dot.className = 'priority-filter-dot ' + dotClass;
+        dot.setAttribute('aria-hidden', 'true');
+        btn.appendChild(dot);
+      }
+
+      var labelSpan = document.createElement('span');
+      labelSpan.className = 'priority-filter-option-label';
+      labelSpan.textContent = label;
+      btn.appendChild(labelSpan);
+
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        togglePriorityFilter(value);
+      });
+
+      var idx = optionBtns.length;
+      btn.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          optionBtns[(idx + 1) % optionBtns.length].focus();
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          optionBtns[(idx - 1 + optionBtns.length) % optionBtns.length].focus();
+        } else if (e.key === 'Home') {
+          e.preventDefault();
+          optionBtns[0].focus();
+        } else if (e.key === 'End') {
+          e.preventDefault();
+          optionBtns[optionBtns.length - 1].focus();
+        }
+      });
+
+      optionBtns.push(btn);
+      dom.priorityFilterPopover.appendChild(btn);
+      return btn;
+    }
+
+    createPriorityOptionBtn('all', 'All Priorities', null);
+
+    var divider = document.createElement('div');
+    divider.className = 'priority-filter-divider';
+    divider.setAttribute('role', 'separator');
+    dom.priorityFilterPopover.appendChild(divider);
+
+    PRIORITY_FILTER_OPTIONS.forEach(function (opt) {
+      createPriorityOptionBtn(opt.value, opt.label, opt.dotClass);
+    });
+
+    dom.priorityFilterPopover.hidden = false;
+    syncPriorityPopoverSelection();
+
+    var focusIdx = 0;
+    if (state.priorityFilter.length > 0) {
+      for (var i = 1; i < optionBtns.length; i++) {
+        if (optionBtns[i].getAttribute('data-priority') === state.priorityFilter[0]) {
+          focusIdx = i;
+          break;
+        }
+      }
+    }
+    if (optionBtns[focusIdx]) {
+      optionBtns[focusIdx].focus();
+    }
+  }
+
+  function openPriorityPopover() {
+    closeStatusPopover();
+    closeCalendarPopover();
+    if (state.priorityMenu.isOpen) {
+      closePriorityPopover();
+      return;
+    }
+    state.priorityMenu.isOpen = true;
+    dom.priorityFilter.setAttribute('aria-expanded', 'true');
+    renderPriorityPopover();
+  }
+
   function renderToolbar() {
-    dom.priorityFilter.value = state.priorityFilter;
-    dom.priorityFilter.classList.toggle('is-active', state.priorityFilter !== 'all');
+    var summary = formatPriorityFilterSummary(state.priorityFilter);
+    dom.priorityFilterLabel.textContent = summary.text;
+    dom.priorityFilter.title = summary.title;
+    dom.priorityFilter.classList.toggle('is-active', state.priorityFilter.length > 0);
+    if (state.priorityMenu.isOpen) {
+      syncPriorityPopoverSelection();
+    }
 
     var isTimeline = state.prefs.viewMode === 'timeline';
     var isList = state.prefs.viewMode === 'list';
@@ -4371,18 +4569,18 @@
     var prioBadge = null;
     if (isTask && snippet.task.priority) {
       var taskPrio = snippet.task.priority;
-      var isPrioActive = state.priorityFilter === taskPrio;
+      var isPrioActive = state.priorityFilter.indexOf(taskPrio) !== -1;
       prioBadge = document.createElement('button');
       prioBadge.type = 'button';
       prioBadge.className =
         'task-badge is-priority-' + taskPrio + (isPrioActive ? ' is-active-filter' : '');
       prioBadge.title = isPrioActive
-        ? 'Clear priority filter'
-        : 'Filter by ' + taskPrio + ' priority';
+        ? 'Remove ' + taskPrio + ' priority from filter'
+        : 'Add ' + taskPrio + ' priority to filter';
       prioBadge.textContent = taskPrio.charAt(0).toUpperCase() + taskPrio.slice(1) + ' priority';
       (function (prio) {
         prioBadge.addEventListener('click', function () {
-          setPriorityFilter(state.priorityFilter === prio ? 'all' : prio);
+          togglePriorityFilter(prio);
         });
       })(taskPrio);
     }
@@ -4528,7 +4726,7 @@
       empty.appendChild(title);
       empty.appendChild(desc);
 
-      if (state.filter.type !== 'all' || state.priorityFilter !== 'all' || state.searchQuery.trim()) {
+      if (state.filter.type !== 'all' || state.priorityFilter.length > 0 || state.searchQuery.trim()) {
         var resetBtn = document.createElement('button');
         resetBtn.type = 'button';
         resetBtn.className = 'btn btn-subtle btn-sm';
@@ -4536,7 +4734,7 @@
         resetBtn.addEventListener('click', function () {
           state.searchQuery = '';
           dom.searchInput.value = '';
-          state.priorityFilter = 'all';
+          state.priorityFilter = [];
           setFilterAll();
         });
         empty.appendChild(resetBtn);
@@ -4792,7 +4990,7 @@
         onAction: function () {
           state.searchQuery = '';
           dom.searchInput.value = '';
-          state.priorityFilter = 'all';
+          state.priorityFilter = [];
           state.filter = { type: 'all', tagKey: null, tagDisplay: null };
           renderAll();
           jumpToDay(dayKey);
@@ -5385,6 +5583,12 @@
       ) {
         closeStatusPopover();
       }
+      if (
+        state.priorityMenu.isOpen &&
+        !dom.priorityFilterWrap.contains(e.target)
+      ) {
+        closePriorityPopover();
+      }
       if (!state.calendar.isOpen) {
         return;
       }
@@ -5398,6 +5602,13 @@
     });
 
     document.addEventListener('keydown', function (e) {
+      if (state.priorityMenu.isOpen && e.key === 'Escape') {
+        closePriorityPopover();
+        if (dom.priorityFilter && document.body.contains(dom.priorityFilter)) {
+          dom.priorityFilter.focus();
+        }
+        return;
+      }
       if (state.statusMenu.isOpen && e.key === 'Escape') {
         var statusAnchor = state.statusMenu.anchorEl;
         closeStatusPopover();
@@ -5466,8 +5677,13 @@
       syncComposerFloatingState();
     });
 
-    dom.priorityFilter.addEventListener('change', function () {
-      setPriorityFilter(dom.priorityFilter.value);
+    dom.priorityFilter.addEventListener('click', function (e) {
+      e.stopPropagation();
+      openPriorityPopover();
+    });
+
+    dom.priorityFilterPopover.addEventListener('click', function (e) {
+      e.stopPropagation();
     });
 
     dom.viewTimeline.addEventListener('click', function () {

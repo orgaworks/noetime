@@ -361,14 +361,6 @@
               <input type="search" id="search-input" class="search-input" placeholder="Search snippets or #tags..." aria-label="Search snippets or tags">
             </div>
 
-            <select id="priority-filter" class="toolbar-select priority-filter-select" aria-label="Filter by priority" title="Filter timeline by task priority">
-              <option value="all" selected>All Priorities</option>
-              <option value="low">Low Priority</option>
-              <option value="normal">Normal Priority</option>
-              <option value="medium">Medium Priority</option>
-              <option value="high">High Priority</option>
-            </select>
-
             <div class="segmented" role="group" aria-label="View mode">
               <button type="button" id="view-timeline" class="segmented-btn is-active">Timeline</button>
               <button type="button" id="view-list" class="segmented-btn">List</button>
@@ -391,6 +383,25 @@
 
           <div id="timeline-order-row" class="timeline-toolbar-row timeline-order-row">
             <button type="button" id="btn-clock-format" class="btn btn-subtle btn-sm clock-format-btn" title="Toggle 12-hour or 24-hour timestamps">12h</button>
+
+            <div id="priority-filter-wrap" class="priority-filter-wrap">
+              <button
+                type="button"
+                id="priority-filter"
+                class="toolbar-select priority-filter-btn"
+                aria-haspopup="menu"
+                aria-expanded="false"
+                aria-controls="priority-filter-popover"
+                aria-label="Filter by priority"
+                title="Filter timeline by priority"
+              >
+                <span id="priority-filter-label" class="priority-filter-label">All Priorities</span>
+                <svg class="priority-filter-caret" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </button>
+              <div id="priority-filter-popover" class="priority-filter-popover" role="menu" aria-label="Filter by priority" hidden></div>
+            </div>
 
             <div id="sort-controls" class="timeline-sort-controls">
               <label class="toolbar-control" for="sort-order">
