@@ -434,6 +434,67 @@
     eq(res11.map(function (s) { return s.id; }), ['2', '3']);
   });
 
+  test('day-view: resolveDayArrowNavigation maps ArrowRight to next and ArrowLeft to prev when enabled', function () {
+    var keys = ['2026-12-08', '2026-12-10', '2026-12-12'];
+    eq(
+      C.resolveDayArrowNavigation({
+        key: 'ArrowRight',
+        viewMode: 'day',
+        enabled: true,
+        availableDayKeys: keys,
+        currentDayKey: '2026-12-10'
+      }),
+      { direction: 'next', targetDayKey: '2026-12-12' }
+    );
+    eq(
+      C.resolveDayArrowNavigation({
+        key: 'ArrowLeft',
+        viewMode: 'day',
+        enabled: true,
+        availableDayKeys: keys,
+        currentDayKey: '2026-12-10'
+      }),
+      { direction: 'prev', targetDayKey: '2026-12-08' }
+    );
+    eq(
+      C.resolveDayArrowNavigation({
+        key: 'ArrowRight',
+        viewMode: 'day',
+        enabled: true,
+        availableDayKeys: keys,
+        currentDayKey: '2026-12-12'
+      }),
+      { direction: 'next', targetDayKey: null }
+    );
+    eq(
+      C.resolveDayArrowNavigation({
+        key: 'ArrowLeft',
+        viewMode: 'day',
+        enabled: true,
+        availableDayKeys: keys,
+        currentDayKey: '2026-12-08'
+      }),
+      { direction: 'prev', targetDayKey: null }
+    );
+  });
+
+  test('day-view: resolveDayArrowNavigation ignores disabled, non-day view, modifiers, editable targets, and overlays', function () {
+    var base = {
+      key: 'ArrowRight',
+      viewMode: 'day',
+      enabled: true,
+      availableDayKeys: ['2026-12-08', '2026-12-10'],
+      currentDayKey: '2026-12-08'
+    };
+    eq(C.resolveDayArrowNavigation(Object.assign({}, base, { enabled: false })), null);
+    eq(C.resolveDayArrowNavigation(Object.assign({}, base, { viewMode: 'timeline' })), null);
+    eq(C.resolveDayArrowNavigation(Object.assign({}, base, { hasModifier: true })), null);
+    eq(C.resolveDayArrowNavigation(Object.assign({}, base, { isEditableTarget: true })), null);
+    eq(C.resolveDayArrowNavigation(Object.assign({}, base, { hasOpenOverlay: true })), null);
+    eq(C.resolveDayArrowNavigation(Object.assign({}, base, { defaultPrevented: true })), null);
+    eq(C.resolveDayArrowNavigation(Object.assign({}, base, { key: 'ArrowUp' })), null);
+  });
+
   print((failed ? 'FAILED' : 'PASSED') + ': ' + passed + ' passed, ' + failed + ' failed' +
     (skipped ? ', ' + skipped + ' skipped' : ''));
   if (failed) throw new Error(failed + ' test(s) failed');

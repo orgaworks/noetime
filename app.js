@@ -1268,6 +1268,34 @@
     });
   }
 
+  /**
+   * Resolves a Left/Right arrow key press in Day view to a navigation action.
+   * Returns null when disabled, blocked by modifiers/UI state, or key is not ArrowLeft/ArrowRight.
+   * Otherwise returns { direction: 'next' | 'prev', targetDayKey: string | null }.
+   */
+  function resolveDayArrowNavigation(params) {
+    var opts = params || {};
+    if (
+      opts.viewMode !== 'day' ||
+      !opts.enabled ||
+      opts.defaultPrevented ||
+      opts.hasModifier ||
+      opts.isEditableTarget ||
+      opts.hasOpenOverlay
+    ) {
+      return null;
+    }
+    var direction =
+      opts.key === 'ArrowRight' ? 'next' : opts.key === 'ArrowLeft' ? 'prev' : null;
+    if (!direction) {
+      return null;
+    }
+    return {
+      direction: direction,
+      targetDayKey: getAdjacentDayKey(opts.availableDayKeys, opts.currentDayKey, direction)
+    };
+  }
+
   /** Formats a signed UTC offset in minutes as "UTC", "UTC-6", or "UTC+5:30". */
   function formatUtcOffset(offsetMinutes) {
     if (!Number.isFinite(offsetMinutes)) {
@@ -2009,6 +2037,7 @@
     resolveDefaultDayKey: resolveDefaultDayKey,
     getAdjacentDayKey: getAdjacentDayKey,
     filterSnippetsByDayKey: filterSnippetsByDayKey,
+    resolveDayArrowNavigation: resolveDayArrowNavigation,
     formatUtcOffset: formatUtcOffset,
     formatTimezoneParts: formatTimezoneParts,
     getLocalTimezoneInfo: getLocalTimezoneInfo,

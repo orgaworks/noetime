@@ -10,8 +10,8 @@ Use these line numbers with bounded reads (StartLine/EndLine) instead of opening
 | index-demo.html | 444 | Separate demo page loading demo-data.js in isolated storage |
 | demo-data.js | — | Generated demo bundle (NOETIME_DEMO_BUNDLE) |
 | styles.css | 3114 | All styling |
-| app.js | 7517 | IIFE: pure core (NoetimeCore) then DOM app |
-| tests/core.test.js | 440 | jsc unit tests for NoetimeCore |
+| app.js | 7546 | IIFE: pure core (NoetimeCore) then DOM app |
+| tests/core.test.js | 501 | jsc unit tests for NoetimeCore |
 | scripts/test.sh | — | Run unit tests: `scripts/test.sh [-q] [filter]` |
 | scripts/check-dom-ids.sh | — | Verify getElementById ids exist in index.html and index-demo.html |
 | scripts/gen-demo-data.sh | — | Delete and randomly regenerate demo-data.js |
@@ -21,13 +21,13 @@ Use these line numbers with bounded reads (StartLine/EndLine) instead of opening
 ## app.js
 
 Sections are delimited by `// ====` banners. Code before the `typeof document === 'undefined'` guard
-(line 2043) is pure and runs under jsc.
+(line 2072) is pure and runs under jsc.
 
 ### Constants & Setup (L1–L24)
 
 _(no top-level functions)_
 
-### Core Pure Logic (exposed on globalThis.NoetimeCore for unit testing) (L25–L1369)
+### Core Pure Logic (exposed on globalThis.NoetimeCore for unit testing) (L25–L1397)
 
 - `generateId` L29
 - `normalizeSegment` L45
@@ -76,199 +76,200 @@ _(no top-level functions)_
 - `resolveDefaultDayKey` L1214
 - `getAdjacentDayKey` L1235
 - `filterSnippetsByDayKey` L1260
-- `formatUtcOffset` L1272
-- `formatTimezoneParts` L1289
-- `extractIntlTimezonePart` L1326
-- `getLocalTimezoneInfo` L1347
+- `resolveDayArrowNavigation` L1276
+- `formatUtcOffset` L1300
+- `formatTimezoneParts` L1317
+- `extractIntlTimezonePart` L1354
+- `getLocalTimezoneInfo` L1375
 
-### Task Management Pure Logic (Dates, Reminders, Recurrence, Agenda) (L1370–L2055)
+### Task Management Pure Logic (Dates, Reminders, Recurrence, Agenda) (L1398–L2084)
 
-- `parseLocalDateKey` L1374
-- `formatLocalDateKey` L1392
-- `parseLocalTime` L1400
-- `parseLocalDateTime` L1410
-- `formatLocalDateTimeInput` L1432
-- `addCalendarInterval` L1446
-- `getTaskDueTimestamp` L1469
-- `computeReminderTimestamp` L1483
-- `normalizeTaskStatus` L1501
-- `isTaskClosedStatus` L1512
-- `normalizeTask` L1516
-- `normalizePriorityFilter` L1605
-- `snippetMatchesPriority` L1633
-- `computeNextRecurrence` L1646
-- `setTaskStatusState` L1745
-- `completeTaskState` L1808
-- `getTaskDueBucket` L1821
-- `formatRecurrenceSummary` L1868
-- `groupTasksByDueAgenda` L1890
+- `parseLocalDateKey` L1402
+- `formatLocalDateKey` L1420
+- `parseLocalTime` L1428
+- `parseLocalDateTime` L1438
+- `formatLocalDateTimeInput` L1460
+- `addCalendarInterval` L1474
+- `getTaskDueTimestamp` L1497
+- `computeReminderTimestamp` L1511
+- `normalizeTaskStatus` L1529
+- `isTaskClosedStatus` L1540
+- `normalizeTask` L1544
+- `normalizePriorityFilter` L1633
+- `snippetMatchesPriority` L1661
+- `computeNextRecurrence` L1674
+- `setTaskStatusState` L1773
+- `completeTaskState` L1836
+- `getTaskDueBucket` L1849
+- `formatRecurrenceSummary` L1896
+- `groupTasksByDueAgenda` L1918
 
-### Browser Storage & Preferences (L2056–L2258)
+### Browser Storage & Preferences (L2085–L2287)
 
-- `safeStorageGet` L2060
-- `safeStorageSet` L2068
-- `safeStorageRemove` L2077
-- `resetStorageOnce` L2086
-- `migrateLegacyStorageKeys` L2094
-- `normalizeSnippetRecord` L2109
-- `loadSnippets` L2179
-- `loadPrefs` L2221
+- `safeStorageGet` L2089
+- `safeStorageSet` L2097
+- `safeStorageRemove` L2106
+- `resetStorageOnce` L2115
+- `migrateLegacyStorageKeys` L2123
+- `normalizeSnippetRecord` L2138
+- `loadSnippets` L2208
+- `loadPrefs` L2250
 
-### Application State (L2259–L2332)
+### Application State (L2288–L2361)
 
-- `persistSnippets` L2325
-- `persistPrefs` L2329
+- `persistSnippets` L2354
+- `persistPrefs` L2358
 
-### DOM References (L2333–L2422)
+### DOM References (L2362–L2451)
 
 _(no top-level functions)_
 
-### Formatting Helpers (L2423–L2590)
+### Formatting Helpers (L2452–L2619)
 
-- `formatTime` L2427
-- `formatSlotBoundary` L2441
-- `getDayStartMsFromKey` L2451
-- `formatDayShortLabel` L2459
-- `formatDayHeading` L2479
-- `formatShortDueDate` L2497
-- `formatReminderLabel` L2547
-- `formatHeaderFromSnippet` L2566
+- `formatTime` L2456
+- `formatSlotBoundary` L2470
+- `getDayStartMsFromKey` L2480
+- `formatDayShortLabel` L2488
+- `formatDayHeading` L2508
+- `formatShortDueDate` L2526
+- `formatReminderLabel` L2576
+- `formatHeaderFromSnippet` L2595
 
-### Theme & Mobile Drawer (L2591–L2668)
+### Theme & Mobile Drawer (L2620–L2697)
 
-- `applyTheme` L2595
-- `isMobileViewport` L2603
-- `applySidebarState` L2607
-- `closeMobileDrawer` L2624
-- `toggleSidebar` L2635
-- `closeSidebar` L2655
+- `applyTheme` L2624
+- `isMobileViewport` L2632
+- `applySidebarState` L2636
+- `closeMobileDrawer` L2653
+- `toggleSidebar` L2664
+- `closeSidebar` L2684
 
-### Filtering (L2669–L2790)
+### Filtering (L2698–L2819)
 
-- `getFilteredSnippets` L2673
-- `setFilterMode` L2729
-- `setFilterAll` L2738
-- `setFilterUntagged` L2742
-- `setFilterTag` L2746
-- `setPriorityFilter` L2763
-- `togglePriorityFilter` L2770
+- `getFilteredSnippets` L2702
+- `setFilterMode` L2758
+- `setFilterAll` L2767
+- `setFilterUntagged` L2771
+- `setFilterTag` L2775
+- `setPriorityFilter` L2792
+- `togglePriorityFilter` L2799
 
-### Composer Live Clock, Preview & Tag Autocomplete (L2791–L3328)
+### Composer Live Clock, Preview & Tag Autocomplete (L2820–L3357)
 
-- `updateComposerClock` L2795
-- `updateComposerMinifiedBar` L2810
-- `updateStickyOffsets` L2841
-- `formatPriorityFilterSummary` L2878
-- `appendToolbarChip` L2908
-- `updateToolbarMinifiedBar` L2916
-- `applyToolbarFloatingClasses` L2951
-- `expandFloatingToolbar` L2968
-- `collapseFloatingToolbar` L2978
-- `syncToolbarFloatingState` L2983
-- `applyComposerFloatingClasses` L3010
-- `expandFloatingComposer` L3028
-- `collapseFloatingComposer` L3043
-- `syncComposerFloatingState` L3049
-- `autoResizeTextarea` L3077
-- `getKnownTagPaths` L3083
-- `getActiveInheritedTag` L3087
-- `renderComposerPreview` L3093
-- `getActiveTagToken` L3152
-- `hideAutocomplete` L3177
-- `updateAutocomplete` L3192
-- `renderAutocomplete` L3231
-- `acceptAutocomplete` L3269
-- `handleAutocompleteKeydown` L3291
+- `updateComposerClock` L2824
+- `updateComposerMinifiedBar` L2839
+- `updateStickyOffsets` L2870
+- `formatPriorityFilterSummary` L2907
+- `appendToolbarChip` L2937
+- `updateToolbarMinifiedBar` L2945
+- `applyToolbarFloatingClasses` L2980
+- `expandFloatingToolbar` L2997
+- `collapseFloatingToolbar` L3007
+- `syncToolbarFloatingState` L3012
+- `applyComposerFloatingClasses` L3039
+- `expandFloatingComposer` L3057
+- `collapseFloatingComposer` L3072
+- `syncComposerFloatingState` L3078
+- `autoResizeTextarea` L3106
+- `getKnownTagPaths` L3112
+- `getActiveInheritedTag` L3116
+- `renderComposerPreview` L3122
+- `getActiveTagToken` L3181
+- `hideAutocomplete` L3206
+- `updateAutocomplete` L3221
+- `renderAutocomplete` L3260
+- `acceptAutocomplete` L3298
+- `handleAutocompleteKeydown` L3320
 
-### Task Controls & CRUD Helpers (L3329–L3762)
+### Task Controls & CRUD Helpers (L3358–L3791)
 
-- `syncTaskControlsVisibility` L3340
-- `applyTaskValuesToControls` L3352
-- `wireTaskFormControls` L3379
-- `readTaskFromControls` L3427
-- `getComposerTaskControlEls` L3504
-- `setComposerTaskActive` L3523
-- `buildInlineTaskEditor` L3532
+- `syncTaskControlsVisibility` L3369
+- `applyTaskValuesToControls` L3381
+- `wireTaskFormControls` L3408
+- `readTaskFromControls` L3456
+- `getComposerTaskControlEls` L3533
+- `setComposerTaskActive` L3552
+- `buildInlineTaskEditor` L3561
 
-### Snippet CRUD (L3763–L4424)
+### Snippet CRUD (L3792–L4453)
 
-- `handleSaveSnippet` L3767
-- `setTaskStatus` L3854
-- `toggleTaskCompletion` L3910
-- `convertSnippetTaskMode` L3923
-- `deleteSnippet` L3972
-- `createSmallSvgIcon` L4009
-- `expandTagParents` L4060
-- `renameGlobalTag` L4069
-- `deleteGlobalTag` L4145
-- `applyCardSnippetMutation` L4192
-- `restoreSnippetSnapshot` L4230
-- `addCardTags` L4241
-- `removeCardTag` L4261
-- `renameCardTag` L4278
-- `saveEditedSnippet` L4308
-- `copySnippet` L4379
-- `fallbackCopy` L4409
+- `handleSaveSnippet` L3796
+- `setTaskStatus` L3883
+- `toggleTaskCompletion` L3939
+- `convertSnippetTaskMode` L3952
+- `deleteSnippet` L4001
+- `createSmallSvgIcon` L4038
+- `expandTagParents` L4089
+- `renameGlobalTag` L4098
+- `deleteGlobalTag` L4174
+- `applyCardSnippetMutation` L4221
+- `restoreSnippetSnapshot` L4259
+- `addCardTags` L4270
+- `removeCardTag` L4290
+- `renameCardTag` L4307
+- `saveEditedSnippet` L4337
+- `copySnippet` L4408
+- `fallbackCopy` L4438
 
-### Export / Import (L4425–L4507)
+### Export / Import (L4454–L4536)
 
-- `exportSnippets` L4429
-- `importSnippetsFromFile` L4452
+- `exportSnippets` L4458
+- `importSnippetsFromFile` L4481
 
-### Toast Notifications (L4508–L4551)
+### Toast Notifications (L4537–L4580)
 
-- `showToast` L4514
+- `showToast` L4543
 
-### Rendering (L4552–L7219)
+### Rendering (L4581–L7248)
 
-- `createTagPillElement` L4556
-- `renderSidebar` L4597
-- `renderBodyWithInlineTags` L4840
-- `renderReminders` L4864
-- `renderToolbar` L4968
-- `createTaskStatusIconSvg` L5006
-- `closeStatusPopover` L5048
-- `positionStatusPopover` L5061
-- `renderStatusPopover` L5081
-- `openStatusPopover` L5158
-- `formatTooltipDateTime` L5178
-- `buildSnippetTimestampTooltip` L5182
-- `buildCardTagEditor` L5206
-- `createSnippetCard` L5500
-- `renderSnippets` L5980
-- `highlightDayHeader` L6279
-- `ensureDayScrollIndicator` L6301
-- `showDayScrollIndicator` L6337
-- `cancelPendingDayScroll` L6363
-- `switchDayViewTo` L6381
-- `getDayScrollBounds` L6398
-- `shouldIgnoreDayScrollTarget` L6412
-- `scheduleDayScrollSwitch` L6438
-- `handleDayWheel` L6496
-- `handleDayTouchStart` L6524
-- `handleDayTouchMove` L6539
-- `closeCalendarPopover` L6557
-- `positionCalendarPopover` L6574
-- `jumpToDay` L6594
-- `createCalendarChevronSvg` L6644
-- `appendCalendarDot` L6663
-- `createCalendarHeaderButton` L6670
-- `renderCalendarDaysGrid` L6688
-- `renderCalendarMonthsGrid` L6747
-- `renderCalendarYearsGrid` L6799
-- `renderCalendarPopover` L6845
-- `openCalendarPopover` L7036
-- `createDayHeader` L7061
-- `setViewMode` L7195
-- `renderAll` L7208
+- `createTagPillElement` L4585
+- `renderSidebar` L4626
+- `renderBodyWithInlineTags` L4869
+- `renderReminders` L4893
+- `renderToolbar` L4997
+- `createTaskStatusIconSvg` L5035
+- `closeStatusPopover` L5077
+- `positionStatusPopover` L5090
+- `renderStatusPopover` L5110
+- `openStatusPopover` L5187
+- `formatTooltipDateTime` L5207
+- `buildSnippetTimestampTooltip` L5211
+- `buildCardTagEditor` L5235
+- `createSnippetCard` L5529
+- `renderSnippets` L6009
+- `highlightDayHeader` L6308
+- `ensureDayScrollIndicator` L6330
+- `showDayScrollIndicator` L6366
+- `cancelPendingDayScroll` L6392
+- `switchDayViewTo` L6410
+- `getDayScrollBounds` L6427
+- `shouldIgnoreDayScrollTarget` L6441
+- `scheduleDayScrollSwitch` L6467
+- `handleDayWheel` L6525
+- `handleDayTouchStart` L6553
+- `handleDayTouchMove` L6568
+- `closeCalendarPopover` L6586
+- `positionCalendarPopover` L6603
+- `jumpToDay` L6623
+- `createCalendarChevronSvg` L6673
+- `appendCalendarDot` L6692
+- `createCalendarHeaderButton` L6699
+- `renderCalendarDaysGrid` L6717
+- `renderCalendarMonthsGrid` L6776
+- `renderCalendarYearsGrid` L6828
+- `renderCalendarPopover` L6874
+- `openCalendarPopover` L7065
+- `createDayHeader` L7090
+- `setViewMode` L7224
+- `renderAll` L7237
 
-### Event Binding & Boot (L7220–L7517)
+### Event Binding & Boot (L7249–L7546)
 
-- `bindEvents` L7224
+- `bindEvents` L7253
 
 ### NoetimeCore exports
 
-`generateId` `parseHeader` `parseInlineTags` `extractSnippetMeta` `snippetMatchesTag` `applyInheritedTag` `buildTagTree` `collectAllTagPaths` `normalizeTagPath` `parseTagInputList` `addTagsToSnippet` `removeTagFromSnippet` `renameTagInSnippet` `renameTagInSnippets` `deleteTagFromSnippets` `getLocalDayStart` `getLocalDayKey` `normalizeManualTimestamp` `getSnippetTimestampSource` `getSnippetTimestamp` `hasManualTimestamp` `hasUpdatedTimestamp` `resolveManualTimestampEdit` `applySnippetTimestampEdit` `collectDaySnippetCounts` `collectMonthSnippetCounts` `collectYearSnippetCounts` `buildCalendarMonthGrid` `buildCalendarYearRange` `resolveTimeSortOrder` `formatElapsedGap` `groupByDynamicTimeline` `getAvailableDayKeys` `resolveDefaultDayKey` `getAdjacentDayKey` `filterSnippetsByDayKey` `formatUtcOffset` `formatTimezoneParts` `getLocalTimezoneInfo` `parseLocalDateKey` `formatLocalDateKey` `parseLocalTime` `parseLocalDateTime` `formatLocalDateTimeInput` `addCalendarInterval` `getTaskDueTimestamp` `computeReminderTimestamp` `normalizeTaskStatus` `isTaskClosedStatus` `normalizeTask` `normalizePriorityFilter` `snippetMatchesPriority` `computeNextRecurrence` `setTaskStatusState` `completeTaskState` `getTaskDueBucket` `formatRecurrenceSummary` `groupTasksByDueAgenda` 
+`generateId` `parseHeader` `parseInlineTags` `extractSnippetMeta` `snippetMatchesTag` `applyInheritedTag` `buildTagTree` `collectAllTagPaths` `normalizeTagPath` `parseTagInputList` `addTagsToSnippet` `removeTagFromSnippet` `renameTagInSnippet` `renameTagInSnippets` `deleteTagFromSnippets` `getLocalDayStart` `getLocalDayKey` `normalizeManualTimestamp` `getSnippetTimestampSource` `getSnippetTimestamp` `hasManualTimestamp` `hasUpdatedTimestamp` `resolveManualTimestampEdit` `applySnippetTimestampEdit` `collectDaySnippetCounts` `collectMonthSnippetCounts` `collectYearSnippetCounts` `buildCalendarMonthGrid` `buildCalendarYearRange` `resolveTimeSortOrder` `formatElapsedGap` `groupByDynamicTimeline` `getAvailableDayKeys` `resolveDefaultDayKey` `getAdjacentDayKey` `filterSnippetsByDayKey` `resolveDayArrowNavigation` `formatUtcOffset` `formatTimezoneParts` `getLocalTimezoneInfo` `parseLocalDateKey` `formatLocalDateKey` `parseLocalTime` `parseLocalDateTime` `formatLocalDateTimeInput` `addCalendarInterval` `getTaskDueTimestamp` `computeReminderTimestamp` `normalizeTaskStatus` `isTaskClosedStatus` `normalizeTask` `normalizePriorityFilter` `snippetMatchesPriority` `computeNextRecurrence` `setTaskStatusState` `completeTaskState` `getTaskDueBucket` `formatRecurrenceSummary` `groupTasksByDueAgenda` 
 
 ## styles.css
 
