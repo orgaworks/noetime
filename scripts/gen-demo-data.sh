@@ -1,6 +1,6 @@
 #!/bin/sh
 # Delete existing demo data and randomly generate demo-data.js covering:
-# - 15 days prior through 15 days ahead (31 days total)
+# - 15 days prior through today (16 days total) for all snippet timestamps; tasks may still be due up to 15 days ahead
 # - All snippet/timestamp statuses (created, manual, updated, manual+updated combinations)
 # - All tag styles (untagged, header, inline, nested with spaces)
 # - Rich Markdown blocks and inline formatting (headings, lists, checklists, quotes, code, links, hr)
@@ -188,10 +188,17 @@ def date_key(offset_days: int) -> str:
 
 
 def random_time_on_day(offset_days: int) -> tuple[int, int, int]:
-    if offset_days == 0 and now_dt.hour >= 2:
-        hour = random.randint(0, now_dt.hour - 1)
-    else:
-        hour = random.randint(7, 21)
+    if offset_days == 0:
+        if now_dt.hour >= 1:
+            hour = random.randint(0, now_dt.hour - 1)
+            minute = random.randint(0, 59)
+            second = random.randint(0, 59)
+        else:
+            hour = 0
+            minute = random.randint(0, now_dt.minute)
+            second = random.randint(0, now_dt.second if minute == now_dt.minute else 59)
+        return hour, minute, second
+    hour = random.randint(7, 21)
     minute = random.randint(0, 59)
     second = random.randint(0, 59)
     return hour, minute, second
@@ -419,22 +426,22 @@ required_specs = [
     ({"status": "wont_do", "priority": "high", "due_offset": 12, "due_time": "13:00", "reminder_preset": "1h"}, "updated", "both"),
 ]
 
-# Also ensure every day from -15 to +15 has at least 2 snippets, mixing required specs into random days
-day_offsets = list(range(-15, 16))
+# Also ensure every day from -15 to 0 (today) has at least 2 snippets; no note/snippet timestamp goes beyond today
+day_offsets = list(range(-15, 1))
 random.shuffle(day_offsets)
 
 snippets = []
-used_days = set()
+day_counts: dict[int, int] = {}
 
 for idx, (task_spec, ts_mode, tag_mode) in enumerate(required_specs):
     day_off = day_offsets[idx % len(day_offsets)]
-    used_days.add(day_off)
+    day_counts[day_off] = day_counts.get(day_off, 0) + 1
     snippets.append(make_snippet(day_off, ts_mode, tag_mode, task_spec))
 
 # Guarantee every Markdown note and task example appears (including on today's feed)
 for md_idx, md_body in enumerate(MARKDOWN_NOTE_BODIES):
     day_off = 0 if md_idx < 2 else day_offsets[(len(required_specs) + md_idx) % len(day_offsets)]
-    used_days.add(day_off)
+    day_counts[day_off] = day_counts.get(day_off, 0) + 1
     snippets.append(
         make_snippet(
             day_off,
@@ -447,7 +454,7 @@ for md_idx, md_body in enumerate(MARKDOWN_NOTE_BODIES):
 
 for md_idx, md_task_body in enumerate(MARKDOWN_TASK_DETAILS):
     day_off = 0 if md_idx == 0 else day_offsets[(len(required_specs) + len(MARKDOWN_NOTE_BODIES) + md_idx) % len(day_offsets)]
-    used_days.add(day_off)
+    day_counts[day_off] = day_counts.get(day_off, 0) + 1
     snippets.append(
         make_snippet(
             day_off,
@@ -472,9 +479,9 @@ all_reminders = ["none", "at_due", "15m", "1h", "1d", "custom"]
 all_freqs = ["daily", "weekly", "monthly", "yearly"]
 all_rec_modes = ["due_date", "completed_date"]
 
-for day_off in range(-15, 16):
-    # Ensure minimum 2 snippets on every day in [-15, 15], up to 4 randomly
-    existing_on_day = 1 if day_off in used_days else 0
+for day_off in range(-15, 1):
+    # Ensure minimum 2 snippets on every day in [-15, 0], up to 4 randomly
+    existing_on_day = day_counts.get(day_off, 0)
     target_count = random.randint(2, 4)
     for _ in range(max(0, target_count - existing_on_day)):
         ts_mode = random.choice(all_ts_modes)
@@ -510,7 +517,7 @@ random.shuffle(snippets)
 bundle = {
     "version": f"{now_ms}-{uuid.uuid4().hex[:8]}",
     "generatedAt": now_ms,
-    "rangeDays": {"prior": 15, "ahead": 15},
+    "rangeDays": {"prior": 15, "ahead": 0},
     "snippets": snippets,
 }
 
@@ -572,6 +579,8 @@ if [ -x "$JSC" ]; then
       var ts = C.getSnippetTimestamp(s);
       if (!Number.isFinite(ts)) throw new Error('invalid snippet timestamp: ' + s.id);
       var offset = Math.round((C.getLocalDayStart(ts) - todayStart) / DAY);
+      if (offset > 0) throw new Error('snippet timestamp goes beyond today: offset=' + offset + ' id=' + s.id);
+      if (ts > now) throw new Error('snippet timestamp exceeds generatedAt: ' + s.id);
       days[offset] = true;
       tsSources[C.getSnippetTimestampSource(s)] = true;
       collectMdBlocks(C.parseMarkdownBlocks(s.body));
@@ -593,7 +602,7 @@ if [ -x "$JSC" ]; then
     ['strong', 'em', 'del', 'code', 'link'].forEach(function (k) {
       if (!mdInlines[k]) throw new Error('missing markdown inline type: ' + k);
     });
-    for (var d = -15; d <= 15; d++) {
+    for (var d = -15; d <= 0; d++) {
       if (!days[d]) throw new Error('missing day offset: ' + d);
     }
     ['created', 'manual', 'updated'].forEach(function (k) {
