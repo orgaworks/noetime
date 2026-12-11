@@ -3,6 +3,7 @@
 # - 15 days prior through 15 days ahead (31 days total)
 # - All snippet/timestamp statuses (created, manual, updated, manual+updated combinations)
 # - All tag styles (untagged, header, inline, nested with spaces)
+# - Rich Markdown blocks and inline formatting (headings, lists, checklists, quotes, code, links, hr)
 # - All task statuses, priorities, due buckets, reminder presets, and recurrences
 # Usage: scripts/gen-demo-data.sh
 set -e
@@ -69,6 +70,56 @@ NOTE_BODIES = [
     "Jotted down follow-up ideas for grouping overdue items by priority.",
 ]
 
+MARKDOWN_NOTE_BODIES = [
+    (
+        "## Live Markdown & Tag Parsing\n\n"
+        "Supports **bold**, *italic*, ***both***, ~~deprecated~~, and `inlineCode()` right inside the editor.\n\n"
+        "> Inline #tags stay live outside code blocks, while `#ignored` inside code stays literal."
+    ),
+    (
+        "### Storage Migration Check\n\n"
+        "1. Snapshot `localStorage` payload before schema bump\n"
+        "2. Normalize legacy `updatedAt` timestamps\n"
+        "3. Verify [JSON export spec](https://example.com/noetime-schema)\n\n"
+        "---\n\n"
+        "All checks passed on both `file://` and local HTTP."
+    ),
+    (
+        "### Timeline Grouping Helper\n\n"
+        "```js\n"
+        "const groups = groupByDynamicTimeline(snippets, {\n"
+        "  sortOrder: 'desc',\n"
+        "  timeSortOrder: 'match'\n"
+        "});\n"
+        "```\n\n"
+        "- Elapsed gap badges use *human-readable* intervals\n"
+        "  - Minutes, hours, and multi-day spans\n"
+        "- Zero external runtime dependencies"
+    ),
+    (
+        "## Sprint Sync Takeaways\n\n"
+        "- [x] Audit palette contrast ratios across all 7 themes\n"
+        "- [x] Keep `NoetimeCore` pure for `jsc` tests\n"
+        "- [ ] Document keyboard shortcuts (`⌘/Ctrl + B`, `⌘/Ctrl + I`, `⌘/Ctrl + E`)\n\n"
+        "> Keep the composer **fast** so capturing a thought takes under two seconds."
+    ),
+    (
+        "### Rust Ownership Reminder\n\n"
+        "```rust\n"
+        "fn summarize(items: &[Snippet]) -> usize {\n"
+        "    items.iter().filter(|s| !s.body.is_empty()).count()\n"
+        "}\n"
+        "```\n\n"
+        "Refer back to [The Rust Book](https://doc.rust-lang.org/book/) when revising lifetimes."
+    ),
+    (
+        "## Weekly Reading Highlights\n\n"
+        "- **Local-first software**: keep user data readable as plain Markdown + JSON\n"
+        "- *Typography*: subtle `line-height` and spacing improve scan speed\n"
+        "- ~~Old split preview pane~~ replaced with **in-place** formatting"
+    ),
+]
+
 TASK_VERBS = [
     "Audit", "Finalize", "Ship", "Refactor", "Schedule", "Test",
     "Review", "Prepare", "Verify", "Clean up", "Update", "Draft",
@@ -96,6 +147,30 @@ TASK_DETAILS = [
     "Coordinate timing with upcoming milestone window.",
     "Ensure empty states and filters update counts immediately.",
     "Validate timestamps in both 12-hour and 24-hour clock modes.",
+]
+
+MARKDOWN_TASK_DETAILS = [
+    (
+        "- [x] Reproduce issue in Safari and Chrome\n"
+        "- [ ] Add unit test in `tests/core.test.js`\n"
+        "- [ ] Run `scripts/verify.sh` before committing"
+    ),
+    (
+        "Steps to complete:\n\n"
+        "1. Verify **keyboard navigation** (`⌘/Ctrl + Enter`)\n"
+        "2. Check `contenteditable` paste & undo behavior\n"
+        "3. Confirm *zero* console errors"
+    ),
+    (
+        "> Remember to test both **12h** and **24h** clock modes.\n\n"
+        "- [ ] Validate overdue badge styling\n"
+        "- [ ] Check mobile drawer layout"
+    ),
+    (
+        "Review [release checklist](https://example.com/release) and clean up ~~stale flags~~:\n\n"
+        "- Verify `demo-data.js` bundle version bump\n"
+        "- Confirm export/import round-trip"
+    ),
 ]
 
 
@@ -155,13 +230,14 @@ def make_tags_and_text(tag_mode: str, base_title: str, base_body: str) -> tuple[
         header_tags = " ".join("#" + t for t in chosen)
         prefix = (base_title + " ") if random.random() < 0.7 else ""
         return (prefix + header_tags).strip(), base_body
+    sep = "\n\n" if "\n" in base_body else " "
     if tag_mode == "inline":
         inline_part = " ".join("#" + t for t in chosen)
-        return base_title, f"{base_body} {inline_part}"
+        return base_title, f"{base_body}{sep}{inline_part}"
     # both
     t1 = chosen[0]
     t2 = chosen[1] if len(chosen) > 1 else random.choice([t for t in NESTED_TAGS if t != t1])
-    return f"{base_title} #{t1}".strip(), f"{base_body} #{t2}"
+    return f"{base_title} #{t1}".strip(), f"{base_body}{sep}#{t2}"
 
 
 def apply_timestamp_mode(target_ms: int, ts_mode: str) -> dict:
@@ -273,18 +349,34 @@ def build_task_obj(spec: dict, snippet_ts: int) -> dict:
     }
 
 
-def make_snippet(offset_days: int, ts_mode: str, tag_mode: str, task_spec: dict | None) -> dict:
+def make_snippet(
+    offset_days: int,
+    ts_mode: str,
+    tag_mode: str,
+    task_spec: dict | None,
+    markdown_body: str | None = None,
+) -> dict:
     h, m, s = random_time_on_day(offset_days)
     target_ms = to_ms(day_dt(offset_days, h, m, s))
     ts_fields = apply_timestamp_mode(target_ms, ts_mode)
 
     if task_spec is not None:
         base_title = f"{random.choice(TASK_VERBS)} {random.choice(TASK_OBJECTS)}"
-        base_body = random.choice(TASK_DETAILS)
+        if markdown_body is not None:
+            base_body = markdown_body
+        elif random.random() < 0.35:
+            base_body = random.choice(MARKDOWN_TASK_DETAILS)
+        else:
+            base_body = random.choice(TASK_DETAILS)
         task_obj = build_task_obj(task_spec, target_ms)
     else:
         base_title = random.choice(NOTE_HEADERS)
-        base_body = random.choice(NOTE_BODIES)
+        if markdown_body is not None:
+            base_body = markdown_body
+        elif random.random() < 0.45:
+            base_body = random.choice(MARKDOWN_NOTE_BODIES)
+        else:
+            base_body = random.choice(NOTE_BODIES)
         task_obj = None
 
     header_raw, body = make_tags_and_text(tag_mode, base_title, base_body)
@@ -338,6 +430,39 @@ for idx, (task_spec, ts_mode, tag_mode) in enumerate(required_specs):
     day_off = day_offsets[idx % len(day_offsets)]
     used_days.add(day_off)
     snippets.append(make_snippet(day_off, ts_mode, tag_mode, task_spec))
+
+# Guarantee every Markdown note and task example appears (including on today's feed)
+for md_idx, md_body in enumerate(MARKDOWN_NOTE_BODIES):
+    day_off = 0 if md_idx < 2 else day_offsets[(len(required_specs) + md_idx) % len(day_offsets)]
+    used_days.add(day_off)
+    snippets.append(
+        make_snippet(
+            day_off,
+            "created" if md_idx == 0 else random.choice(["created", "updated", "manual"]),
+            "inline" if md_idx == 0 else random.choice(["header", "inline", "both"]),
+            None,
+            markdown_body=md_body,
+        )
+    )
+
+for md_idx, md_task_body in enumerate(MARKDOWN_TASK_DETAILS):
+    day_off = 0 if md_idx == 0 else day_offsets[(len(required_specs) + len(MARKDOWN_NOTE_BODIES) + md_idx) % len(day_offsets)]
+    used_days.add(day_off)
+    snippets.append(
+        make_snippet(
+            day_off,
+            "created",
+            random.choice(["header", "inline", "both"]),
+            {
+                "status": "open",
+                "priority": random.choice(["medium", "high"]),
+                "due_offset": 0 if md_idx == 0 else random.randint(1, 5),
+                "due_time": "16:00" if md_idx == 0 else None,
+                "reminder_preset": "none",
+            },
+            markdown_body=md_task_body,
+        )
+    )
 
 all_ts_modes = ["created", "created", "created", "manual", "updated", "manual_over_updated", "updated_over_manual"]
 all_tag_modes = ["untagged", "header", "inline", "both"]
@@ -418,12 +543,38 @@ if [ -x "$JSC" ]; then
     var reminders = Object.create(null);
     var freqs = Object.create(null);
     var recModes = Object.create(null);
+    var mdBlocks = Object.create(null);
+    var mdInlines = Object.create(null);
+    function collectMdInlines(tokens) {
+      tokens.forEach(function (t) {
+        mdInlines[t.type] = true;
+        if (t.children) collectMdInlines(t.children);
+      });
+    }
+    function collectMdBlocks(blocks) {
+      blocks.forEach(function (b) {
+        mdBlocks[b.type] = true;
+        if (b.type === 'list') {
+          mdBlocks[b.ordered ? 'ol' : 'ul'] = true;
+          b.items.forEach(function (it) {
+            if (it.checked !== null) mdBlocks.task_list = true;
+            if (it.text) collectMdInlines(C.parseMarkdownInline(it.text, [], { parseTags: true }));
+            if (it.children) collectMdBlocks(it.children);
+          });
+        } else if (b.type === 'blockquote') {
+          collectMdBlocks(b.blocks);
+        } else if (b.text) {
+          collectMdInlines(C.parseMarkdownInline(b.text, [], { parseTags: true }));
+        }
+      });
+    }
     b.snippets.forEach(function (s) {
       var ts = C.getSnippetTimestamp(s);
       if (!Number.isFinite(ts)) throw new Error('invalid snippet timestamp: ' + s.id);
       var offset = Math.round((C.getLocalDayStart(ts) - todayStart) / DAY);
       days[offset] = true;
       tsSources[C.getSnippetTimestampSource(s)] = true;
+      collectMdBlocks(C.parseMarkdownBlocks(s.body));
       if (s.isTask && s.task) {
         var nt = C.normalizeTask(s.task);
         taskStatuses[nt.status] = true;
@@ -435,6 +586,12 @@ if [ -x "$JSC" ]; then
           recModes[nt.recurrence.mode] = true;
         }
       }
+    });
+    ['heading', 'paragraph', 'code_block', 'blockquote', 'hr', 'ul', 'ol', 'task_list'].forEach(function (k) {
+      if (!mdBlocks[k]) throw new Error('missing markdown block type: ' + k);
+    });
+    ['strong', 'em', 'del', 'code', 'link'].forEach(function (k) {
+      if (!mdInlines[k]) throw new Error('missing markdown inline type: ' + k);
     });
     for (var d = -15; d <= 15; d++) {
       if (!days[d]) throw new Error('missing day offset: ' + d);
