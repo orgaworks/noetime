@@ -2165,6 +2165,21 @@
     return COLOR_PALETTES[0];
   }
 
+  function normalizeThemePref(value) {
+    if (value === 'dark' || value === 'light') {
+      return value;
+    }
+    return 'system';
+  }
+
+  function resolveEffectiveTheme(themePref, systemPrefersDark) {
+    var pref = normalizeThemePref(themePref);
+    if (pref === 'dark' || pref === 'light') {
+      return pref;
+    }
+    return systemPrefersDark ? 'dark' : 'light';
+  }
+
   function buildPaletteCssVariables(paletteId, themeMode) {
     var palette = resolveColorPalette(paletteId);
     var isDark = themeMode === 'dark';
@@ -2344,6 +2359,8 @@
     groupTasksByDueAgenda: groupTasksByDueAgenda,
     COLOR_PALETTES: COLOR_PALETTES,
     resolveColorPalette: resolveColorPalette,
+    normalizeThemePref: normalizeThemePref,
+    resolveEffectiveTheme: resolveEffectiveTheme,
     buildPaletteCssVariables: buildPaletteCssVariables,
     getContrastRatio: getContrastRatio
   };
@@ -2540,7 +2557,7 @@
       timeSortOrder: 'match',
       clockFormat: '12h',
       dayArrowNav: true,
-      theme: 'light',
+      theme: 'system',
       palette: 'original',
       sidebarCollapsed: false
     };
@@ -2566,7 +2583,7 @@
             : 'match',
         clockFormat: parsed.clockFormat === '24h' ? '24h' : '12h',
         dayArrowNav: parsed.dayArrowNav === false ? false : true,
-        theme: parsed.theme === 'dark' ? 'dark' : 'light',
+        theme: normalizeThemePref(parsed.theme),
         palette: resolveColorPalette(parsed.palette).id,
         sidebarCollapsed: Boolean(parsed.sidebarCollapsed)
       };
@@ -2924,23 +2941,43 @@
   // Theme & Mobile Drawer
   // =========================================================================
 
+  function getSystemPrefersDark() {
+    return Boolean(
+      typeof window !== 'undefined' &&
+        window.matchMedia &&
+        window.matchMedia('(prefers-color-scheme: dark)').matches
+    );
+  }
+
   function applyTheme() {
-    var mode = state.prefs.theme === 'dark' ? 'dark' : 'light';
+    var themePref = normalizeThemePref(state.prefs.theme);
+    state.prefs.theme = themePref;
+    var mode = resolveEffectiveTheme(themePref, getSystemPrefersDark());
     var palette = resolveColorPalette(state.prefs.palette);
     state.prefs.palette = palette.id;
 
     var root = document.documentElement;
-    if (mode === 'dark') {
-      root.setAttribute('data-theme', 'dark');
-    } else {
-      root.removeAttribute('data-theme');
-    }
+    root.setAttribute('data-theme', mode);
+    root.setAttribute('data-theme-pref', themePref);
     root.setAttribute('data-palette', palette.id);
 
     var vars = buildPaletteCssVariables(palette.id, mode);
     var keys = Object.keys(vars);
     for (var i = 0; i < keys.length; i++) {
       root.style.setProperty(keys[i], vars[keys[i]]);
+    }
+
+    if (dom.themeToggle) {
+      var nextModeLabel = mode === 'dark' ? 'Light' : 'Dark';
+      var themeLabel =
+        themePref === 'system'
+          ? 'Theme: System (' +
+            (mode === 'dark' ? 'Dark' : 'Light') +
+            ') — click to switch to ' +
+            nextModeLabel
+          : 'Switch to ' + nextModeLabel + ' theme';
+      dom.themeToggle.title = themeLabel;
+      dom.themeToggle.setAttribute('aria-label', themeLabel);
     }
 
     if (dom.paletteToggle) {
@@ -2982,20 +3019,52 @@
     dom.palettePopover.style.top = Math.round(top) + 'px';
   }
 
-  function renderPalettePopover(focusPaletteId, skipFocus) {
+  function renderPalettePopover(focusTargetId, skipFocus) {
     dom.palettePopover.textContent = '';
-    var mode = state.prefs.theme === 'dark' ? 'dark' : 'light';
+    var themePref = normalizeThemePref(state.prefs.theme);
+    var mode = resolveEffectiveTheme(themePref, getSystemPrefersDark());
     var currentPalette = resolveColorPalette(state.prefs.palette);
 
     var header = document.createElement('div');
     header.className = 'palette-popover-header';
     var titleSpan = document.createElement('span');
-    titleSpan.textContent = 'Color Palette';
-    var modeSpan = document.createElement('span');
-    modeSpan.className = 'palette-popover-mode';
-    modeSpan.textContent = mode === 'dark' ? 'Dark' : 'Light';
+    titleSpan.textContent = 'Palette';
+
+    var modeSwitch = document.createElement('div');
+    modeSwitch.className = 'palette-mode-switch';
+    modeSwitch.setAttribute('role', 'group');
+    modeSwitch.setAttribute('aria-label', 'Color mode');
+
+    var modeBtns = Object.create(null);
+    [
+      { value: 'system', label: 'Auto' },
+      { value: 'light', label: 'Light' },
+      { value: 'dark', label: 'Dark' }
+    ].forEach(function (opt) {
+      var isModeActive = themePref === opt.value;
+      var mBtn = document.createElement('button');
+      mBtn.type = 'button';
+      mBtn.className = 'palette-mode-btn' + (isModeActive ? ' is-active' : '');
+      mBtn.setAttribute('aria-pressed', isModeActive ? 'true' : 'false');
+      mBtn.textContent = opt.label;
+      if (opt.value === 'system') {
+        mBtn.title = 'Follow system theme (' + (mode === 'dark' ? 'Dark' : 'Light') + ')';
+      } else {
+        mBtn.title = opt.label + ' mode';
+      }
+      mBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        state.prefs.theme = opt.value;
+        persistPrefs();
+        applyTheme();
+        renderPalettePopover('mode:' + opt.value);
+      });
+      modeBtns[opt.value] = mBtn;
+      modeSwitch.appendChild(mBtn);
+    });
+
     header.appendChild(titleSpan);
-    header.appendChild(modeSpan);
+    header.appendChild(modeSwitch);
     dom.palettePopover.appendChild(header);
 
     var optionBtns = [];
@@ -3088,7 +3157,14 @@
     positionPalettePopover();
 
     if (!skipFocus) {
-      var targetId = focusPaletteId || currentPalette.id;
+      if (focusTargetId && focusTargetId.indexOf('mode:') === 0) {
+        var modeTarget = modeBtns[focusTargetId.slice(5)];
+        if (modeTarget) {
+          modeTarget.focus();
+          return;
+        }
+      }
+      var targetId = focusTargetId || currentPalette.id;
       var targetIdx = COLOR_PALETTES.findIndex(function (p) {
         return p.id === targetId;
       });
@@ -8088,13 +8164,34 @@
     });
 
     dom.themeToggle.addEventListener('click', function () {
-      state.prefs.theme = state.prefs.theme === 'dark' ? 'light' : 'dark';
+      var currentMode = resolveEffectiveTheme(state.prefs.theme, getSystemPrefersDark());
+      state.prefs.theme = currentMode === 'dark' ? 'light' : 'dark';
       persistPrefs();
       applyTheme();
       if (state.paletteMenu.isOpen) {
         renderPalettePopover(state.prefs.palette, true);
       }
     });
+
+    var colorSchemeQuery =
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-color-scheme: dark)');
+    if (colorSchemeQuery) {
+      var handleSystemThemeChange = function () {
+        if (state.prefs.theme === 'system') {
+          applyTheme();
+          if (state.paletteMenu.isOpen) {
+            renderPalettePopover(state.prefs.palette, true);
+          }
+        }
+      };
+      if (typeof colorSchemeQuery.addEventListener === 'function') {
+        colorSchemeQuery.addEventListener('change', handleSystemThemeChange);
+      } else if (typeof colorSchemeQuery.addListener === 'function') {
+        colorSchemeQuery.addListener(handleSystemThemeChange);
+      }
+    }
 
     dom.navAll.addEventListener('click', setFilterAll);
     dom.navUntagged.addEventListener('click', setFilterUntagged);

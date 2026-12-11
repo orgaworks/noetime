@@ -592,6 +592,20 @@
     });
   });
 
+  test('palettes: normalizeThemePref and resolveEffectiveTheme follow system by default', function () {
+    eq(C.normalizeThemePref(undefined), 'system');
+    eq(C.normalizeThemePref('system'), 'system');
+    eq(C.normalizeThemePref('dark'), 'dark');
+    eq(C.normalizeThemePref('light'), 'light');
+    eq(C.normalizeThemePref('bogus'), 'system');
+
+    eq(C.resolveEffectiveTheme('system', true), 'dark');
+    eq(C.resolveEffectiveTheme('system', false), 'light');
+    eq(C.resolveEffectiveTheme(undefined, true), 'dark');
+    eq(C.resolveEffectiveTheme('light', true), 'light');
+    eq(C.resolveEffectiveTheme('dark', false), 'dark');
+  });
+
   print((failed ? 'FAILED' : 'PASSED') + ': ' + passed + ' passed, ' + failed + ' failed' +
     (skipped ? ', ' + skipped + ' skipped' : ''));
   if (failed) throw new Error(failed + ' test(s) failed');

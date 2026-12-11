@@ -65,6 +65,39 @@
   --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.5);
 }
 
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg-page: #141413;
+    --bg-sidebar: #191917;
+    --bg-surface: #1d1d1b;
+    --bg-surface-hover: #242421;
+    --bg-surface-alpha: rgba(29, 29, 27, 0.92);
+    --bg-muted: #262522;
+    --border: #2d2c29;
+    --border-strong: #3e3c38;
+    --text-primary: #f2f0ec;
+    --text-secondary: #c2beb6;
+    --text-muted: #938e86;
+    --text-faint: #67625b;
+    --accent: #748ffc;
+    --accent-hover: #91a7ff;
+    --accent-soft: rgba(116, 143, 252, 0.14);
+    --accent-tint: rgba(116, 143, 252, 0.12);
+    --accent-border: rgba(116, 143, 252, 0.4);
+    --accent-badge-bg: rgba(116, 143, 252, 0.16);
+    --accent-text: #a5b4fc;
+    --accent-fg: #141413;
+    --danger: #ff6b6b;
+    --danger-soft: rgba(255, 107, 107, 0.14);
+    --success: #51cf66;
+    --wont-do: #78716c;
+    --wont-do-soft: rgba(168, 162, 158, 0.16);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+    --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.35), 0 1px 3px rgba(0, 0, 0, 0.2);
+    --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.5);
+  }
+}
+
 *,
 *::before,
 *::after {
@@ -192,6 +225,16 @@ button {
 
 [data-theme="dark"] .icon-moon {
   display: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .icon-sun {
+    display: block;
+  }
+
+  :root:not([data-theme="light"]) .icon-moon {
+    display: none;
+  }
 }
 
 .sidebar-nav {
@@ -3176,7 +3219,8 @@ button.task-badge.is-active-filter {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 4px 8px 6px;
+  gap: 8px;
+  padding: 4px 6px 7px;
   margin-bottom: 2px;
   border-bottom: 1px solid var(--border);
   font-size: 11px;
@@ -3186,11 +3230,38 @@ button.task-badge.is-active-filter {
   color: var(--text-muted);
 }
 
-.palette-popover-mode {
-  font-weight: 500;
+.palette-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  background: var(--bg-muted);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  gap: 1px;
+}
+
+.palette-mode-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 600;
   text-transform: none;
   letter-spacing: 0;
-  color: var(--text-faint);
+  border-radius: 5px;
+  line-height: 1.3;
+  transition: background 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.palette-mode-btn:hover {
+  color: var(--text-primary);
+}
+
+.palette-mode-btn.is-active {
+  background: var(--bg-surface);
+  color: var(--accent-text);
+  box-shadow: var(--shadow-sm);
 }
 
 .palette-option {
