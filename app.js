@@ -2273,6 +2273,13 @@
     return systemPrefersDark ? 'dark' : 'light';
   }
 
+  function getNextThemePref(themePref) {
+    var pref = normalizeThemePref(themePref);
+    if (pref === 'system') return 'light';
+    if (pref === 'light') return 'dark';
+    return 'system';
+  }
+
   function buildPaletteCssVariables(paletteId, themeMode) {
     var palette = resolveColorPalette(paletteId);
     var isDark = themeMode === 'dark';
@@ -3246,6 +3253,7 @@
     resolveColorPalette: resolveColorPalette,
     normalizeThemePref: normalizeThemePref,
     resolveEffectiveTheme: resolveEffectiveTheme,
+    getNextThemePref: getNextThemePref,
     buildPaletteCssVariables: buildPaletteCssVariables,
     getContrastRatio: getContrastRatio,
     sanitizeMarkdownUrl: sanitizeMarkdownUrl,
@@ -3845,7 +3853,8 @@
   function applyTheme() {
     var themePref = normalizeThemePref(state.prefs.theme);
     state.prefs.theme = themePref;
-    var mode = resolveEffectiveTheme(themePref, getSystemPrefersDark());
+    var systemPrefersDark = getSystemPrefersDark();
+    var mode = resolveEffectiveTheme(themePref, systemPrefersDark);
     var palette = resolveColorPalette(state.prefs.palette);
     state.prefs.palette = palette.id;
 
@@ -3861,14 +3870,13 @@
     }
 
     if (dom.themeToggle) {
-      var nextModeLabel = mode === 'dark' ? 'Light' : 'Dark';
+      var systemLabel = systemPrefersDark ? 'Dark' : 'Light';
       var themeLabel =
         themePref === 'system'
-          ? 'Theme: System (' +
-            (mode === 'dark' ? 'Dark' : 'Light') +
-            ') — click to switch to ' +
-            nextModeLabel
-          : 'Switch to ' + nextModeLabel + ' theme';
+          ? 'Theme: Auto (' + systemLabel + ') — click to switch to Light'
+          : themePref === 'light'
+            ? 'Theme: Light — click to switch to Dark'
+            : 'Theme: Dark — click to switch to Auto (' + systemLabel + ')';
       dom.themeToggle.title = themeLabel;
       dom.themeToggle.setAttribute('aria-label', themeLabel);
     }
@@ -11028,8 +11036,7 @@
     });
 
     dom.themeToggle.addEventListener('click', function () {
-      var currentMode = resolveEffectiveTheme(state.prefs.theme, getSystemPrefersDark());
-      state.prefs.theme = currentMode === 'dark' ? 'light' : 'dark';
+      state.prefs.theme = getNextThemePref(state.prefs.theme);
       persistPrefs();
       applyTheme();
       if (state.paletteMenu.isOpen) {
@@ -11043,11 +11050,11 @@
       window.matchMedia('(prefers-color-scheme: dark)');
     if (colorSchemeQuery) {
       var handleSystemThemeChange = function () {
-        if (state.prefs.theme === 'system') {
+        if (state.prefs.theme === 'system' || state.prefs.theme === 'dark') {
           applyTheme();
-          if (state.paletteMenu.isOpen) {
-            renderPalettePopover(state.prefs.palette, true);
-          }
+        }
+        if (state.paletteMenu.isOpen) {
+          renderPalettePopover(state.prefs.palette, true);
         }
       };
       if (typeof colorSchemeQuery.addEventListener === 'function') {

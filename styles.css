@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light;
   --bg-page: #faf9f6;
   --bg-sidebar: #f4f2ed;
   --bg-surface: #ffffff;
@@ -35,6 +36,7 @@
 }
 
 [data-theme="dark"] {
+  color-scheme: dark;
   --bg-page: #141413;
   --bg-sidebar: #191917;
   --bg-surface: #1d1d1b;
@@ -67,6 +69,7 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
+    color-scheme: dark;
     --bg-page: #141413;
     --bg-sidebar: #191917;
     --bg-surface: #1d1d1b;
@@ -215,26 +218,26 @@ button {
   box-shadow: 0 0 0 1.5px var(--bg-sidebar);
 }
 
-.icon-sun {
+.icon-sun,
+.icon-moon {
   display: none;
 }
 
-[data-theme="dark"] .icon-sun {
+.icon-system {
   display: block;
 }
 
-[data-theme="dark"] .icon-moon {
+[data-theme-pref="light"] .icon-system,
+[data-theme-pref="dark"] .icon-system {
   display: none;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .icon-sun {
-    display: block;
-  }
+[data-theme-pref="light"] .icon-sun {
+  display: block;
+}
 
-  :root:not([data-theme="light"]) .icon-moon {
-    display: none;
-  }
+[data-theme-pref="dark"] .icon-moon {
+  display: block;
 }
 
 .sidebar-nav {

@@ -604,6 +604,12 @@
     eq(C.resolveEffectiveTheme(undefined, true), 'dark');
     eq(C.resolveEffectiveTheme('light', true), 'light');
     eq(C.resolveEffectiveTheme('dark', false), 'dark');
+
+    eq(C.getNextThemePref('system'), 'light');
+    eq(C.getNextThemePref('light'), 'dark');
+    eq(C.getNextThemePref('dark'), 'system');
+    eq(C.getNextThemePref(undefined), 'light');
+    eq(C.getNextThemePref('bogus'), 'light');
   });
 
   // ---------------------------------------------------------------------------
