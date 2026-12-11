@@ -99,6 +99,123 @@
   });
 
   // ---------------------------------------------------------------------------
+  // Tag editing (add / remove / rename / delete)
+  // ---------------------------------------------------------------------------
+  test('tag-edit: normalizeTagPath and parseTagInputList handle spaces, hashes, and lists', function () {
+    eq(C.normalizeTagPath('  #work / project 1 / etc# '), 'work/project 1/etc');
+    eq(C.normalizeTagPath('work, home'), '');
+    eq(C.normalizeTagPath('###'), '');
+    eq(C.parseTagInputList('work/project 1'), ['work/project 1']);
+    eq(C.parseTagInputList('#work/project 1# #urgent'), ['work/project 1', 'urgent']);
+    eq(C.parseTagInputList('work, #personal/ideas; Work'), ['work', 'personal/ideas']);
+  });
+
+  test('tag-edit: addTagsToSnippet adds to header while preserving title and deduplicating', function () {
+    var s = {
+      id: 's1',
+      headerRaw: 'Weekly sync #work',
+      title: 'Weekly sync',
+      headerTags: ['work'],
+      inlineTags: ['urgent'],
+      tags: ['work', 'urgent'],
+      body: 'Follow up #urgent'
+    };
+    var res = C.addTagsToSnippet(s, '#Work, #team/alpha', ['work', 'urgent']);
+    eq(res.changed, true);
+    eq(res.addedTags, ['team/alpha']);
+    eq(res.snippet.headerRaw, 'Weekly sync #work #team/alpha');
+    eq(res.snippet.title, 'Weekly sync');
+    eq(res.snippet.tags, ['work', 'team/alpha', 'urgent']);
+
+    var dup = C.addTagsToSnippet(s, '#urgent', ['work', 'urgent']);
+    eq(dup.changed, false);
+  });
+
+  test('tag-edit: removeTagFromSnippet removes header and inline tags cleanly', function () {
+    var s = {
+      id: 's2',
+      headerRaw: 'Note #work #alpha',
+      title: 'Note',
+      headerTags: ['work', 'alpha'],
+      inlineTags: ['beta'],
+      tags: ['work', 'alpha', 'beta'],
+      body: 'Check #beta today'
+    };
+    var r1 = C.removeTagFromSnippet(s, 'work', ['work', 'alpha', 'beta']);
+    eq(r1.changed, true);
+    eq(r1.snippet.headerRaw, 'Note #alpha');
+    eq(r1.snippet.title, 'Note');
+    eq(r1.snippet.tags, ['alpha', 'beta']);
+
+    var r2 = C.removeTagFromSnippet(r1.snippet, 'beta', ['alpha', 'beta']);
+    eq(r2.changed, true);
+    eq(r2.snippet.body, 'Check today');
+    eq(r2.snippet.tags, ['alpha']);
+
+    var onlyTagBody = { id: 's3', headerRaw: '', tags: ['solo'], body: '#solo' };
+    var r3 = C.removeTagFromSnippet(onlyTagBody, 'solo', ['solo']);
+    eq(r3.changed, true);
+    eq(r3.snippet.body, 'solo');
+    eq(r3.snippet.tags, []);
+  });
+
+  test('tag-edit: renameTagInSnippets renames nested subtrees in headers and inline bodies', function () {
+    var list = [
+      {
+        id: '1',
+        createdAt: 1000,
+        headerRaw: 'Plan #work #work/project 1',
+        title: 'Plan',
+        headerTags: ['work', 'work/project 1'],
+        inlineTags: [],
+        tags: ['work', 'work/project 1'],
+        body: 'Details in #work/project 1/notes'
+      },
+      {
+        id: '2',
+        createdAt: 2000,
+        headerRaw: '#personal',
+        title: '',
+        headerTags: ['personal'],
+        inlineTags: ['work/client alpha'],
+        tags: ['personal', 'work/client alpha'],
+        body: 'Call #work/client alpha tomorrow'
+      }
+    ];
+    var known = ['work', 'work/project 1', 'work/project 1/notes', 'work/client alpha', 'personal'];
+    var res = C.renameTagInSnippets(list, 'work', 'company/core', known);
+    eq(res.changedCount, 2);
+    eq(res.snippets[0].headerRaw, 'Plan #company/core #company/core/project 1');
+    eq(res.snippets[0].body, 'Details in #company/core/project 1/notes');
+    eq(res.snippets[0].createdAt, 1000);
+    eq(res.snippets[1].tags, ['personal', 'company/core/client alpha']);
+    eq(res.snippets[1].body, 'Call #company/core/client alpha# tomorrow');
+  });
+
+  test('tag-edit: deleteTagFromSnippets deletes tag and descendants across snippets', function () {
+    var list = [
+      {
+        id: '1',
+        headerRaw: 'Kickoff #work/project 1 #keep',
+        tags: ['work/project 1', 'keep'],
+        body: 'Agenda #work/alpha.'
+      },
+      {
+        id: '2',
+        headerRaw: '#personal',
+        tags: ['personal'],
+        body: 'Unchanged'
+      }
+    ];
+    var res = C.deleteTagFromSnippets(list, 'work', ['work/project 1', 'work/alpha', 'keep', 'personal']);
+    eq(res.changedCount, 1);
+    eq(res.snippets[0].headerRaw, 'Kickoff #keep');
+    eq(res.snippets[0].body, 'Agenda.');
+    eq(res.snippets[0].tags, ['keep']);
+    eq(res.snippets[1].tags, ['personal']);
+  });
+
+  // ---------------------------------------------------------------------------
   // Dynamic timeline grouping
   // ---------------------------------------------------------------------------
   var base = new Date(2026, 0, 1, 10, 0).getTime();

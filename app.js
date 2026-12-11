@@ -409,6 +409,400 @@
     return paths;
   }
 
+  function normalizeTagPath(rawTag) {
+    if (typeof rawTag !== 'string') {
+      return '';
+    }
+    var cleaned = rawTag.trim().replace(/^#+/, '').replace(/#+$/, '').trim();
+    if (!cleaned || /[#;\n\r,]/.test(cleaned)) {
+      return '';
+    }
+    var segments = cleaned
+      .split('/')
+      .map(normalizeSegment)
+      .filter(Boolean);
+    return segments.join('/');
+  }
+
+  function parseTagInputList(rawInput) {
+    if (typeof rawInput !== 'string') {
+      return [];
+    }
+    var trimmed = rawInput.trim();
+    if (!trimmed) {
+      return [];
+    }
+    var tags = [];
+    var seen = Object.create(null);
+
+    function pushTag(raw) {
+      var normalized = normalizeTagPath(raw);
+      if (!normalized) return;
+      var key = normalized.toLowerCase();
+      if (!seen[key]) {
+        seen[key] = true;
+        tags.push(normalized);
+      }
+    }
+
+    var chunks = trimmed.split(/[,;]+/);
+    for (var i = 0; i < chunks.length; i++) {
+      var chunk = chunks[i].trim();
+      if (!chunk) continue;
+      if (chunk.indexOf('#') === -1) {
+        pushTag(chunk);
+        continue;
+      }
+      var firstHash = chunk.indexOf('#');
+      if (firstHash > 0) {
+        pushTag(chunk.slice(0, firstHash));
+      }
+      var regex = /#([^#]+)/g;
+      var match;
+      while ((match = regex.exec(chunk.slice(firstHash))) !== null) {
+        pushTag(match[1]);
+      }
+    }
+
+    return tags;
+  }
+
+  function tagMatchesTarget(tagPath, targetKey, includeDescendants) {
+    var lower = String(tagPath || '').toLowerCase();
+    if (!lower || !targetKey) return false;
+    if (lower === targetKey) return true;
+    return Boolean(includeDescendants) && lower.indexOf(targetKey + '/') === 0;
+  }
+
+  function mapRenamedTagPath(tagPath, oldPath, newPath, includeDescendants) {
+    var oldKey = oldPath.toLowerCase();
+    var lower = String(tagPath || '').toLowerCase();
+    if (lower === oldKey) {
+      return newPath;
+    }
+    if (includeDescendants && lower.indexOf(oldKey + '/') === 0) {
+      return newPath + String(tagPath).slice(oldPath.length);
+    }
+    return tagPath;
+  }
+
+  function formatInlineTagToken(tagPath, originalRaw) {
+    var isSimpleInline =
+      /^([A-Za-z][A-Za-z0-9_-]*(?:[ ]+\d+)?(?:\/[A-Za-z0-9_-]+(?:[ ]+\d+)?)*)$/.test(
+        tagPath
+      );
+    var hadClosingHash =
+      typeof originalRaw === 'string' &&
+      originalRaw.length > 1 &&
+      originalRaw.charAt(originalRaw.length - 1) === '#';
+    if (hadClosingHash || !isSimpleInline) {
+      return '#' + tagPath + '#';
+    }
+    return '#' + tagPath;
+  }
+
+  function getSnippetHeaderParts(snippet, knownTagPaths) {
+    var body = typeof (snippet && snippet.body) === 'string' ? snippet.body : '';
+    var headerRaw =
+      typeof (snippet && snippet.headerRaw) === 'string' ? snippet.headerRaw : '';
+    if (headerRaw.trim().length > 0) {
+      var parsed = parseHeader(headerRaw);
+      return {
+        title: parsed.title,
+        headerTags: parsed.tags.slice()
+      };
+    }
+    var title = typeof (snippet && snippet.title) === 'string' ? snippet.title.trim() : '';
+    var inlineCheck = parseInlineTags(body, knownTagPaths);
+    var headerTags = Array.isArray(snippet && snippet.headerTags)
+      ? snippet.headerTags.map(String)
+      : inlineCheck.matches.length === 0 && Array.isArray(snippet && snippet.tags)
+        ? snippet.tags.map(String)
+        : [];
+    return {
+      title: title,
+      headerTags: headerTags
+    };
+  }
+
+  function buildHeaderRawFromParts(title, headerTags) {
+    var parts = [];
+    if (typeof title === 'string' && title.trim()) {
+      parts.push(title.trim());
+    }
+    if (Array.isArray(headerTags)) {
+      var seen = Object.create(null);
+      for (var i = 0; i < headerTags.length; i++) {
+        var norm = normalizeTagPath(String(headerTags[i]));
+        if (!norm) continue;
+        var key = norm.toLowerCase();
+        if (!seen[key]) {
+          seen[key] = true;
+          parts.push('#' + norm);
+        }
+      }
+    }
+    return parts.join(' ');
+  }
+
+  function removeInlineTagMatchesFromBody(body, matchesToRemove) {
+    if (!matchesToRemove || matchesToRemove.length === 0) {
+      return body;
+    }
+    var text = body;
+    for (var i = matchesToRemove.length - 1; i >= 0; i--) {
+      var m = matchesToRemove[i];
+      var before = text.slice(0, m.start);
+      var after = text.slice(m.end);
+      var hasSpaceBefore = /[ \t]$/.test(before);
+      var hasSpaceAfter = /^[ \t]/.test(after);
+      var hasNewlineBefore = before.length === 0 || /\n$/.test(before);
+      var hasNewlineAfter = after.length === 0 || /^\n/.test(after);
+
+      if (hasSpaceBefore && hasSpaceAfter) {
+        before = before.replace(/[ \t]+$/, '');
+      } else if (hasSpaceBefore && (hasNewlineAfter || /^[.,;:!?)\]}]/.test(after))) {
+        before = before.replace(/[ \t]+$/, '');
+      } else if (hasNewlineBefore && hasSpaceAfter) {
+        after = after.replace(/^[ \t]+/, '');
+      } else if (before.length === 0 && /^\n/.test(after)) {
+        after = after.slice(1);
+      } else if (/\n$/.test(before) && /^\n/.test(after)) {
+        after = after.slice(1);
+      } else if (/\n$/.test(before) && after.length === 0) {
+        before = before.replace(/\n$/, '');
+      }
+      text = before + after;
+    }
+    if (!text.trim()) {
+      var fallback = body;
+      for (var j = matchesToRemove.length - 1; j >= 0; j--) {
+        var fm = matchesToRemove[j];
+        var rawText = fallback.slice(fm.start, fm.end);
+        var unhashed = rawText.replace(/^#+/, '').replace(/#+$/, '');
+        fallback = fallback.slice(0, fm.start) + unhashed + fallback.slice(fm.end);
+      }
+      return fallback;
+    }
+    return text;
+  }
+
+  function cloneSnippetWithMeta(snippet, nextHeaderRaw, nextBody, knownTagPaths) {
+    var meta = extractSnippetMeta(nextHeaderRaw, nextBody, knownTagPaths);
+    var cloned = {};
+    var keys = Object.keys(snippet || {});
+    for (var i = 0; i < keys.length; i++) {
+      cloned[keys[i]] = snippet[keys[i]];
+    }
+    cloned.headerRaw = nextHeaderRaw;
+    cloned.title = meta.title;
+    cloned.headerTags = meta.headerTags;
+    cloned.inlineTags = meta.inlineTags;
+    cloned.tags = meta.tags;
+    cloned.body = nextBody;
+    return cloned;
+  }
+
+  function addTagsToSnippet(snippet, tagInputs, knownTagPaths) {
+    if (!snippet || typeof snippet !== 'object') {
+      return { changed: false, addedTags: [], snippet: snippet };
+    }
+    var candidates = Array.isArray(tagInputs)
+      ? tagInputs
+          .map(function (t) {
+            return normalizeTagPath(String(t));
+          })
+          .filter(Boolean)
+      : parseTagInputList(tagInputs);
+    if (candidates.length === 0) {
+      return { changed: false, addedTags: [], snippet: snippet };
+    }
+
+    var body = typeof snippet.body === 'string' ? snippet.body : '';
+    var parts = getSnippetHeaderParts(snippet, knownTagPaths);
+    var existingMeta = extractSnippetMeta(
+      buildHeaderRawFromParts(parts.title, parts.headerTags),
+      body,
+      knownTagPaths
+    );
+    var seen = Object.create(null);
+    var existingTags = Array.isArray(snippet.tags) ? snippet.tags : existingMeta.tags;
+    for (var i = 0; i < existingTags.length; i++) {
+      seen[String(existingTags[i]).toLowerCase()] = true;
+    }
+    for (var h = 0; h < parts.headerTags.length; h++) {
+      seen[String(parts.headerTags[h]).toLowerCase()] = true;
+    }
+
+    var nextHeaderTags = parts.headerTags.slice();
+    var addedTags = [];
+    for (var c = 0; c < candidates.length; c++) {
+      var tag = candidates[c];
+      var key = tag.toLowerCase();
+      if (!seen[key]) {
+        seen[key] = true;
+        nextHeaderTags.push(tag);
+        addedTags.push(tag);
+      }
+    }
+
+    if (addedTags.length === 0) {
+      return { changed: false, addedTags: [], snippet: snippet };
+    }
+
+    var nextHeaderRaw = buildHeaderRawFromParts(parts.title, nextHeaderTags);
+    var nextKnown = Array.isArray(knownTagPaths) ? knownTagPaths.concat(addedTags) : addedTags;
+    var updated = cloneSnippetWithMeta(snippet, nextHeaderRaw, body, nextKnown);
+    return { changed: true, addedTags: addedTags, snippet: updated };
+  }
+
+  function removeTagFromSnippet(snippet, targetTagPath, knownTagPaths, options) {
+    if (!snippet || typeof snippet !== 'object') {
+      return { changed: false, snippet: snippet };
+    }
+    var targetNorm = normalizeTagPath(targetTagPath);
+    if (!targetNorm) {
+      return { changed: false, snippet: snippet };
+    }
+    var targetKey = targetNorm.toLowerCase();
+    var includeDescendants = Boolean(options && options.includeDescendants);
+
+    var body = typeof snippet.body === 'string' ? snippet.body : '';
+    var parts = getSnippetHeaderParts(snippet, knownTagPaths);
+    var nextHeaderTags = parts.headerTags.filter(function (t) {
+      return !tagMatchesTarget(t, targetKey, includeDescendants);
+    });
+    var nextHeaderRaw = buildHeaderRawFromParts(parts.title, nextHeaderTags);
+
+    var inlineParsed = parseInlineTags(body, knownTagPaths);
+    var matchesToRemove = inlineParsed.matches.filter(function (m) {
+      return tagMatchesTarget(m.tag, targetKey, includeDescendants);
+    });
+    var nextBody = removeInlineTagMatchesFromBody(body, matchesToRemove);
+
+    var prevHeaderRaw = typeof snippet.headerRaw === 'string' ? snippet.headerRaw : '';
+    var updated = cloneSnippetWithMeta(snippet, nextHeaderRaw, nextBody, knownTagPaths);
+    var changed =
+      nextHeaderRaw !== prevHeaderRaw ||
+      nextBody !== body ||
+      JSON.stringify(updated.tags) !== JSON.stringify(snippet.tags || []);
+
+    return {
+      changed: changed,
+      snippet: changed ? updated : snippet
+    };
+  }
+
+  function renameTagInSnippet(snippet, oldTagPath, newTagPath, knownTagPaths, options) {
+    if (!snippet || typeof snippet !== 'object') {
+      return { changed: false, snippet: snippet };
+    }
+    var oldNorm = normalizeTagPath(oldTagPath);
+    var newNorm = normalizeTagPath(newTagPath);
+    if (!oldNorm || !newNorm || oldNorm === newNorm) {
+      return { changed: false, snippet: snippet };
+    }
+    var oldKey = oldNorm.toLowerCase();
+    var includeDescendants = options && options.includeDescendants !== undefined
+      ? Boolean(options.includeDescendants)
+      : true;
+
+    var body = typeof snippet.body === 'string' ? snippet.body : '';
+    var parts = getSnippetHeaderParts(snippet, knownTagPaths);
+    var nextHeaderTags = parts.headerTags.map(function (t) {
+      return mapRenamedTagPath(t, oldNorm, newNorm, includeDescendants);
+    });
+    var nextHeaderRaw = buildHeaderRawFromParts(parts.title, nextHeaderTags);
+
+    var inlineParsed = parseInlineTags(body, knownTagPaths);
+    var nextBody = body;
+    var bodyReplacements = [];
+    for (var i = 0; i < inlineParsed.matches.length; i++) {
+      var m = inlineParsed.matches[i];
+      if (tagMatchesTarget(m.tag, oldKey, includeDescendants)) {
+        var mappedTag = mapRenamedTagPath(m.tag, oldNorm, newNorm, includeDescendants);
+        bodyReplacements.push({
+          start: m.start,
+          end: m.end,
+          text: formatInlineTagToken(mappedTag, m.raw)
+        });
+      }
+    }
+    if (bodyReplacements.length > 0) {
+      for (var r = bodyReplacements.length - 1; r >= 0; r--) {
+        var rep = bodyReplacements[r];
+        nextBody = nextBody.slice(0, rep.start) + rep.text + nextBody.slice(rep.end);
+      }
+    }
+
+    var nextKnown = Array.isArray(knownTagPaths)
+      ? knownTagPaths.map(function (k) {
+          return mapRenamedTagPath(k, oldNorm, newNorm, includeDescendants);
+        })
+      : [];
+    nextKnown.push(newNorm);
+
+    var prevHeaderRaw = typeof snippet.headerRaw === 'string' ? snippet.headerRaw : '';
+    var updated = cloneSnippetWithMeta(snippet, nextHeaderRaw, nextBody, nextKnown);
+    var changed =
+      nextHeaderRaw !== prevHeaderRaw ||
+      nextBody !== body ||
+      JSON.stringify(updated.tags) !== JSON.stringify(snippet.tags || []);
+
+    return {
+      changed: changed,
+      snippet: changed ? updated : snippet
+    };
+  }
+
+  function renameTagInSnippets(snippets, oldTagPath, newTagPath, knownTagPaths) {
+    var list = Array.isArray(snippets) ? snippets : [];
+    var oldNorm = normalizeTagPath(oldTagPath);
+    var newNorm = normalizeTagPath(newTagPath);
+    if (!oldNorm || !newNorm || oldNorm === newNorm) {
+      return { changedCount: 0, snippets: list.slice(), oldPath: oldNorm, newPath: newNorm };
+    }
+    var changedCount = 0;
+    var nextList = list.map(function (s) {
+      var res = renameTagInSnippet(s, oldNorm, newNorm, knownTagPaths, {
+        includeDescendants: true
+      });
+      if (res.changed) {
+        changedCount++;
+      }
+      return res.snippet;
+    });
+    return {
+      changedCount: changedCount,
+      snippets: nextList,
+      oldPath: oldNorm,
+      newPath: newNorm
+    };
+  }
+
+  function deleteTagFromSnippets(snippets, targetTagPath, knownTagPaths) {
+    var list = Array.isArray(snippets) ? snippets : [];
+    var targetNorm = normalizeTagPath(targetTagPath);
+    if (!targetNorm) {
+      return { changedCount: 0, snippets: list.slice(), deletedPath: '' };
+    }
+    var changedCount = 0;
+    var nextList = list.map(function (s) {
+      var res = removeTagFromSnippet(s, targetNorm, knownTagPaths, {
+        includeDescendants: true
+      });
+      if (res.changed) {
+        changedCount++;
+      }
+      return res.snippet;
+    });
+    return {
+      changedCount: changedCount,
+      snippets: nextList,
+      deletedPath: targetNorm
+    };
+  }
+
   function getLocalDayStart(timestampMs) {
     var d = new Date(timestampMs);
     d.setHours(0, 0, 0, 0);
@@ -1412,6 +1806,13 @@
     applyInheritedTag: applyInheritedTag,
     buildTagTree: buildTagTree,
     collectAllTagPaths: collectAllTagPaths,
+    normalizeTagPath: normalizeTagPath,
+    parseTagInputList: parseTagInputList,
+    addTagsToSnippet: addTagsToSnippet,
+    removeTagFromSnippet: removeTagFromSnippet,
+    renameTagInSnippet: renameTagInSnippet,
+    renameTagInSnippets: renameTagInSnippets,
+    deleteTagFromSnippets: deleteTagFromSnippets,
     getLocalDayStart: getLocalDayStart,
     getLocalDayKey: getLocalDayKey,
     normalizeManualTimestamp: normalizeManualTimestamp,
