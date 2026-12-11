@@ -387,6 +387,53 @@
     assert(typeof info.tooltip === 'string' && info.tooltip.length > 0, 'tooltip should be non-empty');
   });
 
+  // ---------------------------------------------------------------------------
+  // Day view navigation helpers
+  // ---------------------------------------------------------------------------
+  test('day-view: getAvailableDayKeys returns sorted unique YYYY-MM-DD keys', function () {
+    var ts10 = new Date(2026, 11, 10, 9, 30).getTime();
+    var ts10b = new Date(2026, 11, 10, 18, 0).getTime();
+    var ts08 = new Date(2026, 11, 8, 12, 0).getTime();
+    var ts12 = new Date(2026, 11, 12, 8, 0).getTime();
+    var snippets = [
+      { id: '1', createdAt: ts10 },
+      { id: '2', createdAt: ts08 },
+      { id: '3', createdAt: ts10b },
+      { id: '4', createdAt: ts12 }
+    ];
+    eq(C.getAvailableDayKeys(snippets), ['2026-12-08', '2026-12-10', '2026-12-12']);
+  });
+
+  test('day-view: resolveDefaultDayKey prefers today, else latest past day, else earliest future day', function () {
+    var keys = ['2026-12-05', '2026-12-09', '2026-12-14'];
+    eq(C.resolveDefaultDayKey(keys, '2026-12-09'), '2026-12-09');
+    eq(C.resolveDefaultDayKey(keys, '2026-12-11'), '2026-12-09');
+    eq(C.resolveDefaultDayKey(keys, '2026-12-01'), '2026-12-05');
+    eq(C.resolveDefaultDayKey([], '2026-12-11'), '2026-12-11');
+  });
+
+  test('day-view: getAdjacentDayKey navigates next (up) and prev (down) including from empty day', function () {
+    var keys = ['2026-12-05', '2026-12-08', '2026-12-10', '2026-12-12'];
+    eq(C.getAdjacentDayKey(keys, '2026-12-10', 'next'), '2026-12-12');
+    eq(C.getAdjacentDayKey(keys, '2026-12-10', 'prev'), '2026-12-08');
+    eq(C.getAdjacentDayKey(keys, '2026-12-12', 'next'), null);
+    eq(C.getAdjacentDayKey(keys, '2026-12-05', 'prev'), null);
+    eq(C.getAdjacentDayKey(keys, '2026-12-11', 'next'), '2026-12-12');
+    eq(C.getAdjacentDayKey(keys, '2026-12-11', 'prev'), '2026-12-10');
+  });
+
+  test('day-view: filterSnippetsByDayKey returns only snippets on that day', function () {
+    var ts10 = new Date(2026, 11, 10, 9, 30).getTime();
+    var ts11 = new Date(2026, 11, 11, 10, 0).getTime();
+    var s1 = { id: '1', createdAt: ts10 };
+    var s2 = { id: '2', createdAt: ts11 };
+    var s3 = { id: '3', createdAt: ts10, manual: ts11, timestampSource: 'manual' };
+    var res10 = C.filterSnippetsByDayKey([s1, s2, s3], '2026-12-10');
+    var res11 = C.filterSnippetsByDayKey([s1, s2, s3], '2026-12-11');
+    eq(res10.map(function (s) { return s.id; }), ['1']);
+    eq(res11.map(function (s) { return s.id; }), ['2', '3']);
+  });
+
   print((failed ? 'FAILED' : 'PASSED') + ': ' + passed + ' passed, ' + failed + ' failed' +
     (skipped ? ', ' + skipped + ' skipped' : ''));
   if (failed) throw new Error(failed + ' test(s) failed');

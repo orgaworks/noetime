@@ -1192,6 +1192,82 @@
     return result;
   }
 
+  /** Returns sorted ascending unique YYYY-MM-DD day keys for snippets with valid timestamps. */
+  function getAvailableDayKeys(snippets) {
+    var list = Array.isArray(snippets) ? snippets : [];
+    var seen = Object.create(null);
+    for (var i = 0; i < list.length; i++) {
+      var ts = getSnippetTimestamp(list[i]);
+      if (!Number.isFinite(ts)) {
+        continue;
+      }
+      var dayKey = getLocalDayKey(ts);
+      seen[dayKey] = true;
+    }
+    return Object.keys(seen).sort();
+  }
+
+  /**
+   * Resolves the initial/fallback day key from sorted ascending availableDayKeys:
+   * prefers todayKey if present, else latest day <= todayKey, else earliest future day, else todayKey.
+   */
+  function resolveDefaultDayKey(availableDayKeys, todayKey) {
+    var keys = Array.isArray(availableDayKeys) ? availableDayKeys.slice().sort() : [];
+    if (keys.length === 0) {
+      return todayKey || getLocalDayKey(Date.now());
+    }
+    var ref = todayKey || getLocalDayKey(Date.now());
+    if (keys.indexOf(ref) !== -1) {
+      return ref;
+    }
+    for (var i = keys.length - 1; i >= 0; i--) {
+      if (keys[i] <= ref) {
+        return keys[i];
+      }
+    }
+    return keys[0];
+  }
+
+  /**
+   * Returns the adjacent day key in sorted ascending availableDayKeys:
+   * direction 'next' returns smallest key > currentDayKey; 'prev' returns largest key < currentDayKey.
+   */
+  function getAdjacentDayKey(availableDayKeys, currentDayKey, direction) {
+    var keys = Array.isArray(availableDayKeys) ? availableDayKeys.slice().sort() : [];
+    if (!currentDayKey || keys.length === 0) {
+      return null;
+    }
+    if (direction === 'next') {
+      for (var i = 0; i < keys.length; i++) {
+        if (keys[i] > currentDayKey) {
+          return keys[i];
+        }
+      }
+      return null;
+    }
+    if (direction === 'prev') {
+      for (var j = keys.length - 1; j >= 0; j--) {
+        if (keys[j] < currentDayKey) {
+          return keys[j];
+        }
+      }
+      return null;
+    }
+    return null;
+  }
+
+  /** Filters snippets to those whose effective timestamp falls on the given YYYY-MM-DD dayKey. */
+  function filterSnippetsByDayKey(snippets, dayKey) {
+    if (!dayKey) {
+      return [];
+    }
+    var list = Array.isArray(snippets) ? snippets : [];
+    return list.filter(function (snippet) {
+      var ts = getSnippetTimestamp(snippet);
+      return Number.isFinite(ts) && getLocalDayKey(ts) === dayKey;
+    });
+  }
+
   /** Formats a signed UTC offset in minutes as "UTC", "UTC-6", or "UTC+5:30". */
   function formatUtcOffset(offsetMinutes) {
     if (!Number.isFinite(offsetMinutes)) {
@@ -1929,6 +2005,10 @@
     resolveTimeSortOrder: resolveTimeSortOrder,
     formatElapsedGap: formatElapsedGap,
     groupByDynamicTimeline: groupByDynamicTimeline,
+    getAvailableDayKeys: getAvailableDayKeys,
+    resolveDefaultDayKey: resolveDefaultDayKey,
+    getAdjacentDayKey: getAdjacentDayKey,
+    filterSnippetsByDayKey: filterSnippetsByDayKey,
     formatUtcOffset: formatUtcOffset,
     formatTimezoneParts: formatTimezoneParts,
     getLocalTimezoneInfo: getLocalTimezoneInfo,
