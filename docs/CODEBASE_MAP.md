@@ -7,8 +7,8 @@ Use these line numbers with bounded reads (StartLine/EndLine) instead of opening
 | File | Lines | Purpose |
 |---|---|---|
 | index.html | 440 | Markup; every element id referenced by app.js |
-| styles.css | 2619 | All styling |
-| app.js | 6075 | IIFE: pure core (NoetimeCore) then DOM app |
+| styles.css | 2620 | All styling |
+| app.js | 6079 | IIFE: pure core (NoetimeCore) then DOM app |
 | tests/core.test.js | 178 | jsc unit tests for NoetimeCore |
 | scripts/test.sh | — | Run unit tests: `scripts/test.sh [-q] [filter]` |
 | scripts/check-dom-ids.sh | — | Verify getElementById ids exist in index.html |
@@ -178,7 +178,7 @@ _(no top-level functions)_
 
 - `showToast` L4097
 
-### Rendering (L4135–L5772)
+### Rendering (L4135–L5776)
 
 - `createTagPillElement` L4139
 - `renderSidebar` L4180
@@ -192,18 +192,18 @@ _(no top-level functions)_
 - `openStatusPopover` L4639
 - `buildSnippetTimestampTooltip` L4659
 - `createSnippetCard` L4683
-- `renderSnippets` L5125
-- `closeCalendarPopover` L5411
-- `positionCalendarPopover` L5426
-- `jumpToDay` L5446
-- `renderCalendarPopover` L5504
-- `openCalendarPopover` L5651
-- `createDayHeader` L5673
-- `renderAll` L5761
+- `renderSnippets` L5129
+- `closeCalendarPopover` L5415
+- `positionCalendarPopover` L5430
+- `jumpToDay` L5450
+- `renderCalendarPopover` L5508
+- `openCalendarPopover` L5655
+- `createDayHeader` L5677
+- `renderAll` L5765
 
-### Event Binding & Boot (L5773–L6075)
+### Event Binding & Boot (L5777–L6079)
 
-- `bindEvents` L5777
+- `bindEvents` L5781
 
 ### NoetimeCore exports
 
@@ -224,19 +224,19 @@ _(no top-level functions)_
 - Dynamic Timeline — L1398
 - List View — L1473
 - Snippet Card — L1481
-- Inline Edit Form — L1687
-- Empty State — L1751
-- Toast — L1773
-- Tasks Sidebar & Alert Badge — L1809
-- Reminder Banner — L1826
-- Composer Task Controls — L1908
-- Task Card Elements — L2013
-- Agenda (By Due Date) View — L2220
-- Inline Task Editor inside Card — L2245
-- Responsive — L2266
-- Wider timeline workspace on desktop screens — L2276
-- Date Calendar Popover — L2384
-- Task Status Popover — L2528
+- Inline Edit Form — L1688
+- Empty State — L1752
+- Toast — L1774
+- Tasks Sidebar & Alert Badge — L1810
+- Reminder Banner — L1827
+- Composer Task Controls — L1909
+- Task Card Elements — L2014
+- Agenda (By Due Date) View — L2221
+- Inline Task Editor inside Card — L2246
+- Responsive — L2267
+- Wider timeline workspace on desktop screens — L2277
+- Date Calendar Popover — L2385
+- Task Status Popover — L2529
 
 ## index.html landmarks
 

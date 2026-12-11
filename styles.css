@@ -1593,6 +1593,7 @@ button {
 
 .snippet-tags {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 6px;
   margin-bottom: 8px;
@@ -2103,7 +2104,7 @@ button {
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
-  margin-bottom: 8px;
+  margin-top: 8px;
 }
 
 .task-badge {

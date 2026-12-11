@@ -4991,10 +4991,32 @@
           ? snippet.tags
           : [];
 
+    var prioBadge = null;
+    if (isTask && snippet.task.priority) {
+      var taskPrio = snippet.task.priority;
+      var isPrioActive = state.priorityFilter === taskPrio;
+      prioBadge = document.createElement('button');
+      prioBadge.type = 'button';
+      prioBadge.className =
+        'task-badge is-priority-' + taskPrio + (isPrioActive ? ' is-active-filter' : '');
+      prioBadge.title = isPrioActive
+        ? 'Clear priority filter'
+        : 'Filter by ' + taskPrio + ' priority';
+      prioBadge.textContent = taskPrio.charAt(0).toUpperCase() + taskPrio.slice(1) + ' priority';
+      (function (prio) {
+        prioBadge.addEventListener('click', function () {
+          setPriorityFilter(state.priorityFilter === prio ? 'all' : prio);
+        });
+      })(taskPrio);
+    }
+
     var tagsRow = null;
-    if (displayHeaderTags.length > 0) {
+    if (prioBadge || displayHeaderTags.length > 0) {
       tagsRow = document.createElement('div');
       tagsRow.className = 'snippet-tags';
+      if (prioBadge) {
+        tagsRow.appendChild(prioBadge);
+      }
       displayHeaderTags.forEach(function (t) {
         tagsRow.appendChild(createTagPillElement(t, true));
       });
@@ -5019,6 +5041,11 @@
       actions.classList.add('is-floating-actions');
     }
 
+    var bodyEl = document.createElement('div');
+    bodyEl.className = 'snippet-body';
+    renderBodyWithInlineTags(bodyEl, snippet.body, inlineParsed.matches);
+    card.appendChild(bodyEl);
+
     if (isTask) {
       var t = snippet.task;
       var nowMs = Date.now();
@@ -5039,24 +5066,6 @@
           (dueBucket === 'overdue' ? 'Overdue · ' : 'Due ') +
           formatShortDueDate(t.dueDate, t.dueTime, nowMs);
         taskMetaRow.appendChild(dueBadge);
-      }
-
-      if (t.priority) {
-        var isPrioActive = state.priorityFilter === t.priority;
-        var prioBadge = document.createElement('button');
-        prioBadge.type = 'button';
-        prioBadge.className =
-          'task-badge is-priority-' + t.priority + (isPrioActive ? ' is-active-filter' : '');
-        prioBadge.title = isPrioActive
-          ? 'Clear priority filter'
-          : 'Filter by ' + t.priority + ' priority';
-        prioBadge.textContent = t.priority.charAt(0).toUpperCase() + t.priority.slice(1) + ' priority';
-        (function (prio) {
-          prioBadge.addEventListener('click', function () {
-            setPriorityFilter(state.priorityFilter === prio ? 'all' : prio);
-          });
-        })(t.priority);
-        taskMetaRow.appendChild(prioBadge);
       }
 
       if (t.status === 'open' && t.reminderPreset !== 'none' && Number.isFinite(t.reminderAt)) {
@@ -5109,11 +5118,6 @@
         card.appendChild(taskMetaRow);
       }
     }
-
-    var bodyEl = document.createElement('div');
-    bodyEl.className = 'snippet-body';
-    renderBodyWithInlineTags(bodyEl, snippet.body, inlineParsed.matches);
-    card.appendChild(bodyEl);
 
     if (useFloatingActions) {
       card.appendChild(actions);
