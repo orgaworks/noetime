@@ -22,6 +22,51 @@
   // Reminders banner hidden pending integration redesign
   var SHOW_REMINDER_BANNER = false;
 
+  const COLOR_PALETTES = [
+    {
+      id: 'default',
+      name: 'Classic Slate',
+      description: 'Crisp slate & royal blue',
+      light: { bg: '#f8fafc', surface: '#ffffff', accent: '#2563eb', text: '#0f172a' },
+      dark: { bg: '#0f172a', surface: '#1e293b', accent: '#60a5fa', text: '#f1f5f9' }
+    },
+    {
+      id: 'paper',
+      name: 'Warm Paper',
+      description: 'Cream parchment & terracotta',
+      light: { bg: '#f6f3ec', surface: '#fcfbf7', accent: '#b3472a', text: '#1f1d1a' },
+      dark: { bg: '#161412', surface: '#1f1c19', accent: '#e88464', text: '#f2ece3' }
+    },
+    {
+      id: 'nord',
+      name: 'Nordic Frost',
+      description: 'Glacier & polar night',
+      light: { bg: '#eef2f6', surface: '#f9fbfd', accent: '#2e6f95', text: '#1e2936' },
+      dark: { bg: '#1b222c', surface: '#232c38', accent: '#7cc4e0', text: '#eceff4' }
+    },
+    {
+      id: 'solarized',
+      name: 'Solarized Teal',
+      description: 'Low-glare sandstone & ocean',
+      light: { bg: '#f4efe1', surface: '#fbf7ec', accent: '#0f7682', text: '#27373b' },
+      dark: { bg: '#07222a', surface: '#0d2e38', accent: '#38b2c2', text: '#e2eae9' }
+    },
+    {
+      id: 'pink',
+      name: 'Blossom Pink',
+      description: 'Soft blush & rose pink',
+      light: { bg: '#fdf4f7', surface: '#fffbfc', accent: '#c81e6a', text: '#26131c' },
+      dark: { bg: '#141214', surface: '#1c191b', accent: '#f082b8', text: '#f3eff1' }
+    },
+    {
+      id: 'crimson',
+      name: 'Ruby Claret',
+      description: 'Porcelain & deep claret',
+      light: { bg: '#fbf4f5', surface: '#fffcfc', accent: '#be123c', text: '#241216' },
+      dark: { bg: '#151213', surface: '#1d191a', accent: '#f27c8e', text: '#f4eff0' }
+    }
+  ];
+
   // =========================================================================
   // Core Pure Logic (exposed on globalThis.NoetimeCore for unit testing)
   // =========================================================================
@@ -2026,6 +2071,154 @@
     return sections;
   }
 
+  // =========================================================================
+  // Color Palettes & Theme Tokens
+  // =========================================================================
+
+  function parseHexColor(hex) {
+    var clean = String(hex || '').trim().replace(/^#/, '');
+    if (clean.length === 3) {
+      clean = clean[0] + clean[0] + clean[1] + clean[1] + clean[2] + clean[2];
+    }
+    if (!/^[0-9a-fA-F]{6}$/.test(clean)) {
+      return { r: 0, g: 0, b: 0 };
+    }
+    return {
+      r: parseInt(clean.slice(0, 2), 16),
+      g: parseInt(clean.slice(2, 4), 16),
+      b: parseInt(clean.slice(4, 6), 16)
+    };
+  }
+
+  function clampByte(n) {
+    return Math.max(0, Math.min(255, Math.round(n)));
+  }
+
+  function toHexByte(n) {
+    var s = clampByte(n).toString(16);
+    return s.length === 1 ? '0' + s : s;
+  }
+
+  function formatHexColor(r, g, b) {
+    return '#' + toHexByte(r) + toHexByte(g) + toHexByte(b);
+  }
+
+  function mixHexColors(hexA, hexB, weightB) {
+    var w = Math.max(0, Math.min(1, Number(weightB) || 0));
+    var a = parseHexColor(hexA);
+    var b = parseHexColor(hexB);
+    return formatHexColor(
+      a.r + (b.r - a.r) * w,
+      a.g + (b.g - a.g) * w,
+      a.b + (b.b - a.b) * w
+    );
+  }
+
+  function rgbaFromHex(hex, alpha) {
+    var c = parseHexColor(hex);
+    return 'rgba(' + c.r + ', ' + c.g + ', ' + c.b + ', ' + alpha + ')';
+  }
+
+  function srgbChannelToLinear(channel) {
+    var v = channel / 255;
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  }
+
+  function getRelativeLuminance(hex) {
+    var c = parseHexColor(hex);
+    return (
+      0.2126 * srgbChannelToLinear(c.r) +
+      0.7152 * srgbChannelToLinear(c.g) +
+      0.0722 * srgbChannelToLinear(c.b)
+    );
+  }
+
+  function getContrastRatio(hexA, hexB) {
+    var l1 = getRelativeLuminance(hexA);
+    var l2 = getRelativeLuminance(hexB);
+    var lighter = Math.max(l1, l2);
+    var darker = Math.min(l1, l2);
+    return (lighter + 0.05) / (darker + 0.05);
+  }
+
+  function pickContrastForeground(bgHex, darkHex, lightHex) {
+    var darkCandidate = darkHex || '#0f172a';
+    var lightCandidate = lightHex || '#ffffff';
+    return getContrastRatio(bgHex, lightCandidate) >= getContrastRatio(bgHex, darkCandidate)
+      ? lightCandidate
+      : darkCandidate;
+  }
+
+  function resolveColorPalette(paletteId) {
+    for (var i = 0; i < COLOR_PALETTES.length; i++) {
+      if (COLOR_PALETTES[i].id === paletteId) {
+        return COLOR_PALETTES[i];
+      }
+    }
+    return COLOR_PALETTES[0];
+  }
+
+  function buildPaletteCssVariables(paletteId, themeMode) {
+    var palette = resolveColorPalette(paletteId);
+    var isDark = themeMode === 'dark';
+    var t = isDark ? palette.dark : palette.light;
+
+    if (isDark) {
+      return {
+        '--bg-page': t.bg,
+        '--bg-sidebar': mixHexColors(t.bg, t.surface, 0.45),
+        '--bg-surface': t.surface,
+        '--bg-surface-hover': mixHexColors(t.surface, t.text, 0.05),
+        '--bg-surface-alpha': rgbaFromHex(t.surface, 0.92),
+        '--bg-muted': mixHexColors(t.surface, t.text, 0.08),
+        '--border': mixHexColors(t.surface, t.text, 0.12),
+        '--border-strong': mixHexColors(t.surface, t.text, 0.22),
+        '--text-primary': t.text,
+        '--text-secondary': mixHexColors(t.text, t.bg, 0.18),
+        '--text-muted': mixHexColors(t.text, t.bg, 0.32),
+        '--text-faint': mixHexColors(t.text, t.bg, 0.52),
+        '--accent': t.accent,
+        '--accent-hover': mixHexColors(t.accent, '#ffffff', 0.16),
+        '--accent-soft': rgbaFromHex(t.accent, 0.15),
+        '--accent-tint': rgbaFromHex(t.accent, 0.12),
+        '--accent-border': rgbaFromHex(t.accent, 0.42),
+        '--accent-badge-bg': rgbaFromHex(t.accent, 0.18),
+        '--accent-text': mixHexColors(t.accent, '#ffffff', 0.2),
+        '--accent-fg': pickContrastForeground(t.accent, t.bg, '#ffffff'),
+        '--shadow-sm': '0 1px 2px rgba(0, 0, 0, 0.28)',
+        '--shadow-md': '0 6px 20px rgba(0, 0, 0, 0.38), 0 1px 3px rgba(0, 0, 0, 0.22)',
+        '--shadow-lg': '0 12px 32px rgba(0, 0, 0, 0.52)'
+      };
+    }
+
+    return {
+      '--bg-page': t.bg,
+      '--bg-sidebar': mixHexColors(t.bg, t.text, 0.03),
+      '--bg-surface': t.surface,
+      '--bg-surface-hover': mixHexColors(t.surface, t.bg, 0.55),
+      '--bg-surface-alpha': rgbaFromHex(t.surface, 0.94),
+      '--bg-muted': mixHexColors(t.bg, t.text, 0.065),
+      '--border': mixHexColors(t.bg, t.text, 0.11),
+      '--border-strong': mixHexColors(t.bg, t.text, 0.2),
+      '--text-primary': t.text,
+      '--text-secondary': mixHexColors(t.text, t.bg, 0.18),
+      '--text-muted': mixHexColors(t.text, t.bg, 0.28),
+      '--text-faint': mixHexColors(t.text, t.bg, 0.5),
+      '--accent': t.accent,
+      '--accent-hover': mixHexColors(t.accent, t.text, 0.14),
+      '--accent-soft': rgbaFromHex(t.accent, 0.11),
+      '--accent-tint': rgbaFromHex(t.accent, 0.08),
+      '--accent-border': rgbaFromHex(t.accent, 0.35),
+      '--accent-badge-bg': rgbaFromHex(t.accent, 0.14),
+      '--accent-text': mixHexColors(t.accent, t.text, 0.12),
+      '--accent-fg': pickContrastForeground(t.accent, t.text, '#ffffff'),
+      '--shadow-sm': '0 1px 2px ' + rgbaFromHex(t.text, 0.05),
+      '--shadow-md':
+        '0 4px 16px ' + rgbaFromHex(t.text, 0.07) + ', 0 1px 3px ' + rgbaFromHex(t.text, 0.04),
+      '--shadow-lg': '0 10px 30px ' + rgbaFromHex(t.text, 0.12)
+    };
+  }
+
   var coreApi = {
     generateId: generateId,
     parseHeader: parseHeader,
@@ -2086,7 +2279,11 @@
     completeTaskState: completeTaskState,
     getTaskDueBucket: getTaskDueBucket,
     formatRecurrenceSummary: formatRecurrenceSummary,
-    groupTasksByDueAgenda: groupTasksByDueAgenda
+    groupTasksByDueAgenda: groupTasksByDueAgenda,
+    COLOR_PALETTES: COLOR_PALETTES,
+    resolveColorPalette: resolveColorPalette,
+    buildPaletteCssVariables: buildPaletteCssVariables,
+    getContrastRatio: getContrastRatio
   };
 
   if (typeof globalThis !== 'undefined') {

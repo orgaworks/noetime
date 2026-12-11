@@ -540,6 +540,56 @@
     );
   });
 
+  // ---------------------------------------------------------------------------
+  // Color palettes
+  // ---------------------------------------------------------------------------
+  test('palettes: COLOR_PALETTES defines all 6 expected themes with light and dark tokens', function () {
+    assert(Array.isArray(C.COLOR_PALETTES), 'COLOR_PALETTES should be an array');
+    eq(
+      C.COLOR_PALETTES.map(function (p) { return p.id; }),
+      ['default', 'paper', 'nord', 'solarized', 'pink', 'crimson']
+    );
+    C.COLOR_PALETTES.forEach(function (p) {
+      assert(typeof p.name === 'string' && p.name.length > 0, p.id + ' name');
+      assert(typeof p.description === 'string' && p.description.length > 0, p.id + ' description');
+      ['light', 'dark'].forEach(function (mode) {
+        assert(p[mode] && typeof p[mode] === 'object', p.id + '.' + mode);
+        ['bg', 'surface', 'accent', 'text'].forEach(function (k) {
+          assert(/^#[0-9a-fA-F]{6}$/.test(p[mode][k]), p.id + '.' + mode + '.' + k);
+        });
+      });
+    });
+  });
+
+  test('palettes: resolveColorPalette matches id and falls back to default', function () {
+    eq(C.resolveColorPalette('nord').id, 'nord');
+    eq(C.resolveColorPalette('crimson').name, 'Ruby Claret');
+    eq(C.resolveColorPalette('unknown').id, 'default');
+    eq(C.resolveColorPalette('').id, 'default');
+    eq(C.resolveColorPalette(null).id, 'default');
+  });
+
+  test('palettes: buildPaletteCssVariables derives tokens with accessible contrast across all palettes', function () {
+    C.COLOR_PALETTES.forEach(function (palette) {
+      ['light', 'dark'].forEach(function (mode) {
+        var vars = C.buildPaletteCssVariables(palette.id, mode);
+        var expected = palette[mode];
+        eq(vars['--bg-page'], expected.bg, palette.id + ' ' + mode + ' bg');
+        eq(vars['--bg-surface'], expected.surface, palette.id + ' ' + mode + ' surface');
+        eq(vars['--accent'], expected.accent, palette.id + ' ' + mode + ' accent');
+        eq(vars['--text-primary'], expected.text, palette.id + ' ' + mode + ' text');
+        assert(
+          C.getContrastRatio(vars['--accent'], vars['--accent-fg']) >= 4.5,
+          palette.id + ' ' + mode + ' accent-fg contrast'
+        );
+        assert(
+          C.getContrastRatio(vars['--bg-surface'], vars['--text-muted']) >= 4.5,
+          palette.id + ' ' + mode + ' text-muted contrast'
+        );
+      });
+    });
+  });
+
   print((failed ? 'FAILED' : 'PASSED') + ': ' + passed + ' passed, ' + failed + ' failed' +
     (skipped ? ', ' + skipped + ' skipped' : ''));
   if (failed) throw new Error(failed + ' test(s) failed');
