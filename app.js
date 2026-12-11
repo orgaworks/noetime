@@ -1563,6 +1563,15 @@
     return;
   }
 
+  var IS_DEMO_MODE =
+    Boolean(document.documentElement) &&
+    document.documentElement.getAttribute('data-noetime-mode') === 'demo';
+  var DEMO_BUNDLE_KEY = 'noetime.demo.bundleVersion';
+  if (IS_DEMO_MODE) {
+    STORAGE_KEY = 'noetime.demo.snippets.v1';
+    PREFS_KEY = 'noetime.demo.prefs.v1';
+  }
+
   // =========================================================================
   // Browser Storage & Preferences
   // =========================================================================
@@ -1611,8 +1620,10 @@
     });
   }
 
-  resetStorageOnce();
-  migrateLegacyStorageKeys();
+  if (!IS_DEMO_MODE) {
+    resetStorageOnce();
+    migrateLegacyStorageKeys();
+  }
 
   function normalizeSnippetRecord(s) {
     var headerRaw = typeof s.headerRaw === 'string' ? s.headerRaw : '';
@@ -1685,6 +1696,28 @@
   }
 
   function loadSnippets() {
+    if (IS_DEMO_MODE) {
+      var bundle =
+        typeof globalThis !== 'undefined' ? globalThis.NOETIME_DEMO_BUNDLE : null;
+      if (!bundle || !Array.isArray(bundle.snippets)) {
+        safeStorageRemove(STORAGE_KEY);
+        safeStorageRemove(DEMO_BUNDLE_KEY);
+        return [];
+      }
+      var bundleVersion = String(bundle.version || '');
+      var storedVersion = safeStorageGet(DEMO_BUNDLE_KEY);
+      var demoRaw = safeStorageGet(STORAGE_KEY);
+      if (demoRaw === null || storedVersion !== bundleVersion) {
+        var seeded = bundle.snippets
+          .filter(function (s) {
+            return s && typeof s.body === 'string' && Number.isFinite(Number(s.createdAt));
+          })
+          .map(normalizeSnippetRecord);
+        safeStorageSet(STORAGE_KEY, JSON.stringify(seeded));
+        safeStorageSet(DEMO_BUNDLE_KEY, bundleVersion);
+        return seeded;
+      }
+    }
     var raw = safeStorageGet(STORAGE_KEY);
     if (raw === null) {
       return [];
