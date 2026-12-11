@@ -382,8 +382,6 @@
           </div>
 
           <div id="timeline-order-row" class="timeline-toolbar-row timeline-order-row">
-            <button type="button" id="btn-clock-format" class="btn btn-subtle btn-sm clock-format-btn" title="Toggle 12-hour or 24-hour timestamps">12h</button>
-
             <div id="priority-filter" class="priority-filter-group" role="group" aria-label="Filter by priority">
               <button type="button" class="priority-filter-btn is-active" data-priority="all" aria-pressed="true" title="Show all priorities">All</button>
               <button type="button" class="priority-filter-btn" data-priority="high" aria-pressed="false" title="Filter by high priority"><span class="priority-filter-dot is-priority-high" aria-hidden="true"></span><span>High</span></button>
@@ -393,23 +391,30 @@
               <button type="button" class="priority-filter-btn" data-priority="none" aria-pressed="false" title="Filter by no priority"><span class="priority-filter-dot is-priority-none" aria-hidden="true"></span><span>No priority</span></button>
             </div>
 
-            <div id="sort-controls" class="timeline-sort-controls">
-              <label class="toolbar-control" for="sort-order">
-                <span class="toolbar-control-label">Order</span>
-                <select id="sort-order" class="toolbar-select" aria-label="Order whole timeline" title="Order dates across the whole timeline">
-                  <option value="desc" selected>Newest first</option>
-                  <option value="asc">Oldest first</option>
-                </select>
-              </label>
+            <div class="timeline-display-controls">
+              <div id="sort-controls" class="timeline-sort-controls">
+                <label class="toolbar-control" for="sort-order">
+                  <span class="toolbar-control-label">Order</span>
+                  <select id="sort-order" class="toolbar-select" aria-label="Order whole timeline" title="Order dates across the whole timeline">
+                    <option value="desc" selected>Newest first</option>
+                    <option value="asc">Oldest first</option>
+                  </select>
+                </label>
 
-              <label class="toolbar-control" for="day-time-sort">
-                <span class="toolbar-control-label">Day time</span>
-                <select id="day-time-sort" class="toolbar-select" aria-label="Order times inside each date">
-                  <option value="match" selected>Match timeline</option>
-                  <option value="asc">Earliest → Latest</option>
-                  <option value="desc">Latest → Earliest</option>
-                </select>
-              </label>
+                <label class="toolbar-control" for="day-time-sort">
+                  <span class="toolbar-control-label">Day time</span>
+                  <select id="day-time-sort" class="toolbar-select" aria-label="Order times inside each date">
+                    <option value="match" selected>Match timeline</option>
+                    <option value="asc">Earliest → Latest</option>
+                    <option value="desc">Latest → Earliest</option>
+                  </select>
+                </label>
+              </div>
+
+              <span class="toolbar-control">
+                <span id="clock-format-label" class="toolbar-control-label">Time format</span>
+                <button type="button" id="btn-clock-format" class="btn btn-subtle btn-sm clock-format-btn" aria-labelledby="clock-format-label btn-clock-format" title="Toggle 12-hour or 24-hour timestamps">12h</button>
+              </span>
             </div>
           </div>
           </div>

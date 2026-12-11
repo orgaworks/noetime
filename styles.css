@@ -860,12 +860,19 @@ button {
   color: var(--text-primary);
 }
 
-.timeline-sort-controls {
+.timeline-display-controls {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
   margin-left: auto;
+}
+
+.timeline-sort-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
 .timeline-sort-controls[hidden] {
@@ -2357,7 +2364,7 @@ button.task-badge.is-active-filter {
     flex: 1 1 100%;
   }
 
-  .timeline-sort-controls {
+  .timeline-display-controls {
     margin-left: 0;
   }
 
