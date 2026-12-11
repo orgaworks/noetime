@@ -606,6 +606,187 @@
     eq(C.resolveEffectiveTheme('dark', false), 'dark');
   });
 
+  // ---------------------------------------------------------------------------
+  // Markdown parsing, live triggers & tag integration
+  // ---------------------------------------------------------------------------
+  test('markdown: parseMarkdownBlocks parses headings, paragraphs, hr, code blocks, and quotes', function () {
+    var md = [
+      '# Title One',
+      '',
+      'Line 1',
+      'Line 2',
+      '',
+      '---',
+      '',
+      '> Quoted **text**',
+      '',
+      '```js',
+      'const x = 1;',
+      '```'
+    ].join('\n');
+    var blocks = C.parseMarkdownBlocks(md);
+    eq(blocks.length, 5);
+    eq(blocks[0], { type: 'heading', level: 1, text: 'Title One' });
+    eq(blocks[1], { type: 'paragraph', text: 'Line 1\nLine 2' });
+    eq(blocks[2], { type: 'hr' });
+    eq(blocks[3], {
+      type: 'blockquote',
+      blocks: [{ type: 'paragraph', text: 'Quoted **text**' }]
+    });
+    eq(blocks[4], { type: 'code_block', lang: 'js', code: 'const x = 1;' });
+  });
+
+  test('markdown: parseMarkdownBlocks parses nested lists, ordered lists, and task lists', function () {
+    var md = [
+      '- [ ] first task',
+      '  - nested bullet',
+      '- [x] done task',
+      '',
+      '3. third item',
+      '4. fourth item'
+    ].join('\n');
+    var blocks = C.parseMarkdownBlocks(md);
+    eq(blocks.length, 2);
+    eq(blocks[0].type, 'list');
+    eq(blocks[0].ordered, false);
+    eq(blocks[0].items.length, 2);
+    eq(blocks[0].items[0].checked, false);
+    eq(blocks[0].items[0].text, 'first task');
+    eq(blocks[0].items[0].children.length, 1);
+    eq(blocks[0].items[0].children[0].items[0].text, 'nested bullet');
+    eq(blocks[0].items[1].checked, true);
+    eq(blocks[1].ordered, true);
+    eq(blocks[1].start, 3);
+    eq(blocks[1].items.length, 2);
+  });
+
+  test('markdown: parseMarkdownInline handles formatting, links, escapes, and tags', function () {
+    var tokens = C.parseMarkdownInline(
+      '**bold** *it* ***both*** ~~del~~ `code #skip` [site](https://example.com) snake_case_ok #work/project 1/etc',
+      ['work/project 1/etc']
+    );
+    eq(tokens[0], { type: 'strong', children: [{ type: 'text', value: 'bold' }] });
+    eq(tokens[2], { type: 'em', children: [{ type: 'text', value: 'it' }] });
+    eq(tokens[4], {
+      type: 'strong',
+      children: [{ type: 'em', children: [{ type: 'text', value: 'both' }] }]
+    });
+    eq(tokens[6], { type: 'del', children: [{ type: 'text', value: 'del' }] });
+    eq(tokens[8], { type: 'code', value: 'code #skip' });
+    eq(tokens[10], {
+      type: 'link',
+      href: 'https://example.com',
+      text: 'site',
+      children: [{ type: 'text', value: 'site' }]
+    });
+    var tagTok = tokens.filter(function (t) { return t.type === 'tag'; });
+    eq(tagTok.length, 1);
+    eq(tagTok[0].tag, 'work/project 1/etc');
+    assert(
+      tokens.some(function (t) { return t.type === 'text' && t.value.indexOf('snake_case_ok') !== -1; }),
+      'underscore inside identifier should not become italic'
+    );
+  });
+
+  test('markdown: sanitizeMarkdownUrl rejects unsafe protocols and allows http/https/mailto/relative', function () {
+    eq(C.sanitizeMarkdownUrl('https://example.com/a?b=1'), 'https://example.com/a?b=1');
+    eq(C.sanitizeMarkdownUrl('mailto:test@example.com'), 'mailto:test@example.com');
+    eq(C.sanitizeMarkdownUrl('/docs/guide'), '/docs/guide');
+    eq(C.sanitizeMarkdownUrl('javascript:alert(1)'), null);
+    eq(C.sanitizeMarkdownUrl('JAVASCRIPT:alert(1)'), null);
+    eq(C.sanitizeMarkdownUrl('data:text/html,<script>'), null);
+  });
+
+  test('tags: parseInlineTags ignores hashes in code spans/blocks and keeps formatted tags', function () {
+    var body = [
+      'Real **#work** and `#fake1`',
+      '```',
+      '#fake2',
+      '```',
+      'And #personal'
+    ].join('\n');
+    eq(C.parseInlineTags(body, []).tags, ['work', 'personal']);
+  });
+
+  test('markdown: detectLiveBlockTrigger recognizes block prefixes without hijacking #tags', function () {
+    eq(C.detectLiveBlockTrigger('# ', ' '), { type: 'heading', level: 1, prefixLength: 2 });
+    eq(C.detectLiveBlockTrigger('### ', ' '), { type: 'heading', level: 3, prefixLength: 4 });
+    eq(C.detectLiveBlockTrigger('#work ', ' '), null);
+    eq(C.detectLiveBlockTrigger('- ', ' '), { type: 'ul', prefixLength: 2 });
+    eq(C.detectLiveBlockTrigger('2. ', ' '), { type: 'ol', start: 2, prefixLength: 3 });
+    eq(C.detectLiveBlockTrigger('- [ ] ', ' '), { type: 'task', checked: false, prefixLength: 6 });
+    eq(C.detectLiveBlockTrigger('[x] ', ' '), { type: 'task', checked: true, prefixLength: 4 });
+    eq(C.detectLiveBlockTrigger('> ', ' '), { type: 'blockquote', prefixLength: 2 });
+    eq(C.detectLiveBlockTrigger('```ts', 'Enter'), { type: 'code_block', lang: 'ts', prefixLength: 5 });
+    eq(C.detectLiveBlockTrigger('---', 'Enter'), { type: 'hr', prefixLength: 3 });
+  });
+
+  test('markdown: detectLiveInlineTrigger converts completed tokens without premature triggers', function () {
+    eq(C.detectLiveInlineTrigger('hello **world**'), {
+      type: 'strong',
+      start: 6,
+      end: 15,
+      text: 'world'
+    });
+    eq(C.detectLiveInlineTrigger('hello **world*'), null);
+    eq(C.detectLiveInlineTrigger('hello *world*'), {
+      type: 'em',
+      start: 6,
+      end: 13,
+      text: 'world'
+    });
+    eq(C.detectLiveInlineTrigger('2 * 3 *'), null);
+    eq(C.detectLiveInlineTrigger('***wow***'), {
+      type: 'strong_em',
+      start: 0,
+      end: 9,
+      text: 'wow'
+    });
+    eq(C.detectLiveInlineTrigger('use `fn()`'), {
+      type: 'code',
+      start: 4,
+      end: 10,
+      text: 'fn()'
+    });
+    eq(C.detectLiveInlineTrigger('~~old~~'), {
+      type: 'del',
+      start: 0,
+      end: 7,
+      text: 'old'
+    });
+    eq(C.detectLiveInlineTrigger('see [docs](https://noetime.dev)'), {
+      type: 'link',
+      start: 4,
+      end: 31,
+      text: 'docs',
+      href: 'https://noetime.dev'
+    });
+    eq(C.detectLiveInlineTrigger('bad [x](javascript:alert(1))'), null);
+    eq(C.detectLiveInlineTrigger('foo_bar_'), null);
+  });
+
+  test('markdown: toggleMarkdownTaskAtIndex toggles only the targeted checklist item', function () {
+    var md = [
+      '- [ ] task 0',
+      '```',
+      '- [ ] in code block',
+      '```',
+      '- [x] task 1'
+    ].join('\n');
+    var after0 = C.toggleMarkdownTaskAtIndex(md, 0);
+    assert(after0.indexOf('- [x] task 0') !== -1, after0);
+    assert(after0.indexOf('- [ ] in code block') !== -1, after0);
+    var after1 = C.toggleMarkdownTaskAtIndex(after0, 1);
+    assert(after1.indexOf('- [ ] task 1') !== -1, after1);
+  });
+
+  test('markdown: markdownToPlainText strips syntax cleanly', function () {
+    eq(
+      C.markdownToPlainText('## Heading\n\n- [ ] Check **this** [link](https://a.co) `ok`'),
+      'Heading [ ] Check this link ok'
+    );
+  });
+
   print((failed ? 'FAILED' : 'PASSED') + ': ' + passed + ' passed, ' + failed + ' failed' +
     (skipped ? ', ' + skipped + ' skipped' : ''));
   if (failed) throw new Error(failed + ' test(s) failed');

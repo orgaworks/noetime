@@ -162,6 +162,97 @@
     return /^(?=[0-9a-f]*\d)(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(str);
   }
 
+  function getMarkdownCodeRanges(text) {
+    if (typeof text !== 'string' || (text.indexOf('`') === -1 && text.indexOf('~') === -1)) {
+      return [];
+    }
+    var ranges = [];
+    var lines = text.split('\n');
+    var lineStarts = [];
+    var pos = 0;
+    for (var li = 0; li < lines.length; li++) {
+      lineStarts.push(pos);
+      pos += lines[li].length + 1;
+    }
+
+    var i = 0;
+    while (i < lines.length) {
+      var fenceMatch = /^\s{0,3}(`{3,}|~{3,})/.exec(lines[i]);
+      if (fenceMatch) {
+        var fenceChar = fenceMatch[1][0];
+        var fenceLen = fenceMatch[1].length;
+        var blockStart = lineStarts[i];
+        var blockEnd = text.length;
+        var j = i + 1;
+        while (j < lines.length) {
+          var closeMatch = /^\s{0,3}(`{3,}|~{3,})\s*$/.exec(lines[j]);
+          if (closeMatch && closeMatch[1][0] === fenceChar && closeMatch[1].length >= fenceLen) {
+            blockEnd = lineStarts[j] + lines[j].length;
+            j++;
+            break;
+          }
+          j++;
+        }
+        ranges.push({ start: blockStart, end: blockEnd });
+        i = j;
+        continue;
+      }
+
+      // Scan line for inline backtick code spans
+      var line = lines[i];
+      var base = lineStarts[i];
+      var c = 0;
+      while (c < line.length) {
+        if (line[c] === '`') {
+          var tickCount = 0;
+          while (c + tickCount < line.length && line[c + tickCount] === '`') {
+            tickCount++;
+          }
+          var openEnd = c + tickCount;
+          var closeIdx = -1;
+          var searchPos = openEnd;
+          while (searchPos < line.length) {
+            if (line[searchPos] === '`') {
+              var runLen = 0;
+              while (searchPos + runLen < line.length && line[searchPos + runLen] === '`') {
+                runLen++;
+              }
+              if (runLen === tickCount) {
+                closeIdx = searchPos + runLen;
+                break;
+              }
+              searchPos += runLen;
+            } else {
+              searchPos++;
+            }
+          }
+          if (closeIdx !== -1) {
+            ranges.push({ start: base + c, end: base + closeIdx });
+            c = closeIdx;
+            continue;
+          }
+          c = openEnd;
+        } else {
+          c++;
+        }
+      }
+      i++;
+    }
+    return ranges;
+  }
+
+  function isIndexInRanges(idx, ranges) {
+    for (var r = 0; r < ranges.length; r++) {
+      if (idx >= ranges[r].start && idx < ranges[r].end) {
+        return true;
+      }
+      if (ranges[r].start > idx) {
+        break;
+      }
+    }
+    return false;
+  }
+
   function parseInlineTags(body, knownTagPaths) {
     if (typeof body !== 'string' || body.indexOf('#') === -1) {
       return { tags: [], matches: [] };
@@ -178,20 +269,22 @@
           })
       : [];
 
+    var codeRanges = getMarkdownCodeRanges(body);
     var matches = [];
     var tags = [];
     var seen = Object.create(null);
 
     for (var i = 0; i < body.length; i++) {
       if (body[i] !== '#') continue;
-      if (i > 0 && !/[\s(\[{"']/.test(body[i - 1])) continue;
+      if (isIndexInRanges(i, codeRanges)) continue;
+      if (i > 0 && !/[\s(\[{"'*_~]/.test(body[i - 1])) continue;
 
       var rest = body.slice(i + 1);
       var matchedEnd = -1;
       var matchedTag = '';
 
       // 1. Explicitly closed multi-word inline tag: #work/client alpha/phase 2#
-      var closedMatch = /^([A-Za-z][^#,;!?()[\]{}\n]*?)#(?=$|[\s.,;:!?)\]}"'])/.exec(rest);
+      var closedMatch = /^([A-Za-z][^#,;!?()[\]{}\n]*?)#(?=$|[\s.,;:!?)\]}"'*~])/.exec(rest);
       if (closedMatch) {
         var closedSegs = closedMatch[1]
           .split('/')
@@ -213,7 +306,7 @@
             var nextCh = endIdx < body.length ? body[endIdx] : '';
             if (
               endIdx === body.length ||
-              (/[\s.,;:!?)\]}"']/.test(nextCh) && nextCh !== '/' && !/[A-Za-z0-9_-]/.test(nextCh))
+              (/[\s.,;:!?)\]}"'*~]/.test(nextCh) && nextCh !== '/' && !/[A-Za-z0-9_-]/.test(nextCh))
             ) {
               var knownSegs = rest
                 .slice(0, known.length)
@@ -2296,6 +2389,798 @@
     };
   }
 
+  // =========================================================================
+  // Markdown Pure Logic (Block & Inline Parser, Live Triggers, Task Toggle)
+  // =========================================================================
+
+  function sanitizeMarkdownUrl(rawUrl) {
+    if (typeof rawUrl !== 'string') return null;
+    var url = rawUrl.trim();
+    if (!url) return null;
+    if (url[0] === '<' && url[url.length - 1] === '>') {
+      url = url.slice(1, -1).trim();
+    }
+    if (!url || /[\u0000-\u001f\u007f]/.test(url)) {
+      return null;
+    }
+    var schemeMatch = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(url);
+    if (schemeMatch) {
+      var scheme = schemeMatch[1].toLowerCase();
+      if (scheme !== 'http' && scheme !== 'https' && scheme !== 'mailto') {
+        return null;
+      }
+    }
+    return url;
+  }
+
+  function pushMergedTextToken(tokens, value) {
+    if (!value) return;
+    if (tokens.length > 0 && tokens[tokens.length - 1].type === 'text') {
+      tokens[tokens.length - 1].value += value;
+    } else {
+      tokens.push({ type: 'text', value: value });
+    }
+  }
+
+  function tokenizePlainTextWithTags(text, knownTagPaths, parseTags) {
+    var out = [];
+    if (!text) return out;
+    if (!parseTags || text.indexOf('#') === -1) {
+      out.push({ type: 'text', value: text });
+      return out;
+    }
+    var parsed = parseInlineTags(text, knownTagPaths);
+    if (!parsed.matches.length) {
+      out.push({ type: 'text', value: text });
+      return out;
+    }
+    var cursor = 0;
+    for (var i = 0; i < parsed.matches.length; i++) {
+      var m = parsed.matches[i];
+      if (m.start > cursor) {
+        out.push({ type: 'text', value: text.slice(cursor, m.start) });
+      }
+      out.push({ type: 'tag', tag: m.tag, raw: m.raw });
+      cursor = m.end;
+    }
+    if (cursor < text.length) {
+      out.push({ type: 'text', value: text.slice(cursor) });
+    }
+    return out;
+  }
+
+  function findClosingDelimiter(str, fromIndex, delim, isUnderscore) {
+    var idx = fromIndex;
+    var dLen = delim.length;
+    while (idx <= str.length - dLen) {
+      if (str[idx] === '\\' && idx + 1 < str.length) {
+        idx += 2;
+        continue;
+      }
+      if (str.slice(idx, idx + dLen) === delim) {
+        var inner = str.slice(fromIndex, idx);
+        if (
+          inner.length > 0 &&
+          !/^\s/.test(inner) &&
+          !/\s$/.test(inner) &&
+          inner.indexOf('\n') === -1
+        ) {
+          var afterCh = idx + dLen < str.length ? str[idx + dLen] : '';
+          if (isUnderscore && afterCh && /[A-Za-z0-9]/.test(afterCh)) {
+            idx++;
+            continue;
+          }
+          // Avoid matching inside a longer run of the same delimiter
+          if (dLen === 1 && (str[idx + 1] === delim[0] || (idx > fromIndex && str[idx - 1] === delim[0]))) {
+            idx++;
+            continue;
+          }
+          return idx;
+        }
+      }
+      idx++;
+    }
+    return -1;
+  }
+
+  function parseMarkdownInline(text, knownTagPaths, options) {
+    var str = typeof text === 'string' ? text : '';
+    var parseTags = !options || options.parseTags !== false;
+    var rawTokens = [];
+    var i = 0;
+
+    while (i < str.length) {
+      var ch = str[i];
+
+      if (ch === '\n') {
+        rawTokens.push({ type: 'break' });
+        i++;
+        continue;
+      }
+
+      // Escaped ASCII punctuation
+      if (ch === '\\' && i + 1 < str.length && /[\\`*_{}[\]()#+\-.!~>]/.test(str[i + 1])) {
+        pushMergedTextToken(rawTokens, str[i + 1]);
+        i += 2;
+        continue;
+      }
+
+      // Inline code span
+      if (ch === '`') {
+        var tickCount = 0;
+        while (i + tickCount < str.length && str[i + tickCount] === '`') {
+          tickCount++;
+        }
+        var search = i + tickCount;
+        var closeStart = -1;
+        while (search < str.length) {
+          if (str[search] === '`') {
+            var runLen = 0;
+            while (search + runLen < str.length && str[search + runLen] === '`') {
+              runLen++;
+            }
+            if (runLen === tickCount) {
+              closeStart = search;
+              break;
+            }
+            search += runLen;
+          } else {
+            search++;
+          }
+        }
+        if (closeStart !== -1) {
+          var codeVal = str.slice(i + tickCount, closeStart);
+          if (codeVal.length >= 2 && codeVal[0] === ' ' && codeVal[codeVal.length - 1] === ' ' && codeVal.trim().length > 0) {
+            codeVal = codeVal.slice(1, -1);
+          }
+          rawTokens.push({ type: 'code', value: codeVal });
+          i = closeStart + tickCount;
+          continue;
+        }
+        pushMergedTextToken(rawTokens, str.slice(i, i + tickCount));
+        i += tickCount;
+        continue;
+      }
+
+      // Markdown link: [label](url)
+      if (ch === '[') {
+        var labelEnd = -1;
+        var bracketDepth = 1;
+        var scan = i + 1;
+        while (scan < str.length) {
+          if (str[scan] === '\\' && scan + 1 < str.length) {
+            scan += 2;
+            continue;
+          }
+          if (str[scan] === '\n') break;
+          if (str[scan] === '[') bracketDepth++;
+          else if (str[scan] === ']') {
+            bracketDepth--;
+            if (bracketDepth === 0) {
+              labelEnd = scan;
+              break;
+            }
+          }
+          scan++;
+        }
+        if (labelEnd !== -1 && str[labelEnd + 1] === '(') {
+          var parenDepth = 1;
+          var urlScan = labelEnd + 2;
+          var urlEnd = -1;
+          while (urlScan < str.length) {
+            if (str[urlScan] === '\n') break;
+            if (str[urlScan] === '(') parenDepth++;
+            else if (str[urlScan] === ')') {
+              parenDepth--;
+              if (parenDepth === 0) {
+                urlEnd = urlScan;
+                break;
+              }
+            }
+            urlScan++;
+          }
+          if (urlEnd !== -1) {
+            var linkLabel = str.slice(i + 1, labelEnd);
+            var rawHref = str.slice(labelEnd + 2, urlEnd);
+            var safeHref = sanitizeMarkdownUrl(rawHref);
+            if (linkLabel.length > 0 && safeHref) {
+              rawTokens.push({
+                type: 'link',
+                href: safeHref,
+                text: linkLabel,
+                children: parseMarkdownInline(linkLabel, knownTagPaths, { parseTags: false })
+              });
+              i = urlEnd + 1;
+              continue;
+            }
+          }
+        }
+      }
+
+      // Strikethrough ~~text~~
+      if (ch === '~' && str[i + 1] === '~') {
+        var delEnd = findClosingDelimiter(str, i + 2, '~~', false);
+        if (delEnd !== -1) {
+          rawTokens.push({
+            type: 'del',
+            children: parseMarkdownInline(str.slice(i + 2, delEnd), knownTagPaths, options)
+          });
+          i = delEnd + 2;
+          continue;
+        }
+      }
+
+      // Bold + Italic ***text*** or ___text___
+      if ((ch === '*' || ch === '_') && str.slice(i, i + 3) === ch + ch + ch) {
+        var isUnder3 = ch === '_';
+        var prevOk3 = !isUnder3 || i === 0 || !/[A-Za-z0-9]/.test(str[i - 1]);
+        if (prevOk3) {
+          var end3 = findClosingDelimiter(str, i + 3, ch + ch + ch, isUnder3);
+          if (end3 !== -1) {
+            rawTokens.push({
+              type: 'strong',
+              children: [
+                {
+                  type: 'em',
+                  children: parseMarkdownInline(str.slice(i + 3, end3), knownTagPaths, options)
+                }
+              ]
+            });
+            i = end3 + 3;
+            continue;
+          }
+        }
+      }
+
+      // Bold **text** or __text__
+      if ((ch === '*' || ch === '_') && str.slice(i, i + 2) === ch + ch) {
+        var isUnder2 = ch === '_';
+        var prevOk2 = !isUnder2 || i === 0 || !/[A-Za-z0-9]/.test(str[i - 1]);
+        if (prevOk2) {
+          var end2 = findClosingDelimiter(str, i + 2, ch + ch, isUnder2);
+          if (end2 !== -1) {
+            rawTokens.push({
+              type: 'strong',
+              children: parseMarkdownInline(str.slice(i + 2, end2), knownTagPaths, options)
+            });
+            i = end2 + 2;
+            continue;
+          }
+        }
+      }
+
+      // Italic *text* or _text_
+      if (ch === '*' || ch === '_') {
+        var isUnder1 = ch === '_';
+        var prevOk1 = !isUnder1 || i === 0 || !/[A-Za-z0-9]/.test(str[i - 1]);
+        if (prevOk1 && str[i + 1] !== ch) {
+          var end1 = findClosingDelimiter(str, i + 1, ch, isUnder1);
+          if (end1 !== -1) {
+            rawTokens.push({
+              type: 'em',
+              children: parseMarkdownInline(str.slice(i + 1, end1), knownTagPaths, options)
+            });
+            i = end1 + 1;
+            continue;
+          }
+        }
+      }
+
+      pushMergedTextToken(rawTokens, ch);
+      i++;
+    }
+
+    if (!parseTags) {
+      return rawTokens;
+    }
+
+    var finalTokens = [];
+    for (var t = 0; t < rawTokens.length; t++) {
+      var tok = rawTokens[t];
+      if (tok.type === 'text') {
+        var split = tokenizePlainTextWithTags(tok.value, knownTagPaths, true);
+        for (var s = 0; s < split.length; s++) {
+          finalTokens.push(split[s]);
+        }
+      } else {
+        finalTokens.push(tok);
+      }
+    }
+    return finalTokens;
+  }
+
+  function parseListMarker(line) {
+    var ulMatch = /^([ ]*)([-*+])\s+(.*)$/.exec(line);
+    if (ulMatch) {
+      var ulRest = ulMatch[3];
+      var ulTask = /^\[([ xX])\](?:\s+(.*))?$/.exec(ulRest);
+      return {
+        indent: ulMatch[1].length,
+        ordered: false,
+        start: 1,
+        checked: ulTask ? ulTask[1].toLowerCase() === 'x' : null,
+        text: ulTask ? (ulTask[2] || '') : ulRest
+      };
+    }
+    var olMatch = /^([ ]*)(\d+)\.\s+(.*)$/.exec(line);
+    if (olMatch) {
+      var olRest = olMatch[3];
+      var olTask = /^\[([ xX])\](?:\s+(.*))?$/.exec(olRest);
+      return {
+        indent: olMatch[1].length,
+        ordered: true,
+        start: parseInt(olMatch[2], 10) || 1,
+        checked: olTask ? olTask[1].toLowerCase() === 'x' : null,
+        text: olTask ? (olTask[2] || '') : olRest
+      };
+    }
+    return null;
+  }
+
+  function isMarkdownBlockStarter(line) {
+    return (
+      /^\s{0,3}(`{3,}|~{3,})/.test(line) ||
+      /^\s{0,3}(#{1,6})\s+/.test(line) ||
+      /^\s{0,3}(?:(\*\s*){3,}|(-\s*){3,}|(_\s*){3,})$/.test(line) ||
+      /^\s{0,3}>/.test(line) ||
+      parseListMarker(line) !== null
+    );
+  }
+
+  function parseMarkdownBlocks(markdown) {
+    if (typeof markdown !== 'string' || !markdown) {
+      return [];
+    }
+    var normalized = markdown.replace(/\r\n?/g, '\n');
+    var lines = normalized.split('\n');
+    var blocks = [];
+    var i = 0;
+
+    while (i < lines.length) {
+      var line = lines[i];
+
+      if (/^\s*$/.test(line)) {
+        i++;
+        continue;
+      }
+
+      // 1. Fenced code block
+      var fenceMatch = /^\s{0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+      if (fenceMatch) {
+        var fenceChar = fenceMatch[1][0];
+        var fenceLen = fenceMatch[1].length;
+        var lang = fenceMatch[2].trim();
+        var codeLines = [];
+        i++;
+        while (i < lines.length) {
+          var closeFence = /^\s{0,3}(`{3,}|~{3,})\s*$/.exec(lines[i]);
+          if (closeFence && closeFence[1][0] === fenceChar && closeFence[1].length >= fenceLen) {
+            i++;
+            break;
+          }
+          codeLines.push(lines[i]);
+          i++;
+        }
+        blocks.push({
+          type: 'code_block',
+          lang: lang,
+          code: codeLines.join('\n')
+        });
+        continue;
+      }
+
+      // 2. Horizontal rule (check before unordered list so --- or * * * becomes hr)
+      if (/^\s{0,3}(?:(\*\s*){3,}|(-\s*){3,}|(_\s*){3,})$/.test(line)) {
+        blocks.push({ type: 'hr' });
+        i++;
+        continue;
+      }
+
+      // 3. Heading
+      var headingMatch = /^\s{0,3}(#{1,6})\s+(.*)$/.exec(line);
+      if (headingMatch) {
+        blocks.push({
+          type: 'heading',
+          level: headingMatch[1].length,
+          text: headingMatch[2].replace(/\s+#+\s*$/, '').trim()
+        });
+        i++;
+        continue;
+      }
+
+      // 4. Blockquote
+      if (/^\s{0,3}>/.test(line)) {
+        var quoteLines = [];
+        while (i < lines.length) {
+          var qm = /^\s{0,3}>\s?(.*)$/.exec(lines[i]);
+          if (qm) {
+            quoteLines.push(qm[1]);
+            i++;
+          } else if (!/^\s*$/.test(lines[i]) && !isMarkdownBlockStarter(lines[i]) && quoteLines.length > 0 && !/^\s*$/.test(quoteLines[quoteLines.length - 1])) {
+            quoteLines.push(lines[i]);
+            i++;
+          } else {
+            break;
+          }
+        }
+        blocks.push({
+          type: 'blockquote',
+          blocks: parseMarkdownBlocks(quoteLines.join('\n'))
+        });
+        continue;
+      }
+
+      // 5. List (unordered, ordered, task list, nested)
+      var firstMarker = parseListMarker(line);
+      if (firstMarker) {
+        var rootList = {
+          type: 'list',
+          ordered: firstMarker.ordered,
+          start: firstMarker.start,
+          items: []
+        };
+        var firstItem = {
+          checked: firstMarker.checked,
+          text: firstMarker.text,
+          children: []
+        };
+        rootList.items.push(firstItem);
+        var stack = [{ indent: firstMarker.indent, list: rootList, lastItem: firstItem }];
+        i++;
+
+        while (i < lines.length) {
+          var cur = lines[i];
+          if (/^\s*$/.test(cur)) {
+            // Look ahead to see if another item at root indent follows
+            var peek = i + 1;
+            while (peek < lines.length && /^\s*$/.test(lines[peek])) peek++;
+            if (peek < lines.length) {
+              var nextMarker = parseListMarker(lines[peek]);
+              if (nextMarker && nextMarker.indent >= stack[0].indent && nextMarker.ordered === stack[0].list.ordered) {
+                i = peek;
+                continue;
+              }
+            }
+            break;
+          }
+
+          var marker = parseListMarker(cur);
+          if (marker) {
+            var top = stack[stack.length - 1];
+            if (marker.indent > top.indent && top.lastItem) {
+              var childList = {
+                type: 'list',
+                ordered: marker.ordered,
+                start: marker.start,
+                items: []
+              };
+              var childItem = {
+                checked: marker.checked,
+                text: marker.text,
+                children: []
+              };
+              childList.items.push(childItem);
+              top.lastItem.children.push(childList);
+              stack.push({ indent: marker.indent, list: childList, lastItem: childItem });
+              i++;
+              continue;
+            }
+
+            while (stack.length > 1 && marker.indent < stack[stack.length - 1].indent) {
+              stack.pop();
+            }
+            top = stack[stack.length - 1];
+            if (marker.ordered !== top.list.ordered && stack.length === 1) {
+              break;
+            }
+            if (marker.ordered !== top.list.ordered && stack.length > 1) {
+              stack.pop();
+              var parentTop = stack[stack.length - 1];
+              var siblingList = {
+                type: 'list',
+                ordered: marker.ordered,
+                start: marker.start,
+                items: []
+              };
+              var siblingItem = {
+                checked: marker.checked,
+                text: marker.text,
+                children: []
+              };
+              siblingList.items.push(siblingItem);
+              parentTop.lastItem.children.push(siblingList);
+              stack.push({ indent: marker.indent, list: siblingList, lastItem: siblingItem });
+              i++;
+              continue;
+            }
+
+            var nextItem = {
+              checked: marker.checked,
+              text: marker.text,
+              children: []
+            };
+            top.list.items.push(nextItem);
+            top.lastItem = nextItem;
+            i++;
+            continue;
+          }
+
+          // Indented continuation line for current list item
+          var indentMatch = /^([ ]+)(.*)$/.exec(cur);
+          var curTop = stack[stack.length - 1];
+          if (indentMatch && indentMatch[1].length >= curTop.indent + 2 && !isMarkdownBlockStarter(cur.trim()) && curTop.lastItem) {
+            curTop.lastItem.text = curTop.lastItem.text
+              ? curTop.lastItem.text + '\n' + cur.slice(Math.min(indentMatch[1].length, curTop.indent + 2))
+              : cur.trim();
+            i++;
+            continue;
+          }
+          break;
+        }
+
+        blocks.push(rootList);
+        continue;
+      }
+
+      // 6. Paragraph
+      var paraLines = [line];
+      i++;
+      while (i < lines.length && !/^\s*$/.test(lines[i]) && !isMarkdownBlockStarter(lines[i])) {
+        paraLines.push(lines[i]);
+        i++;
+      }
+      blocks.push({
+        type: 'paragraph',
+        text: paraLines.join('\n')
+      });
+    }
+
+    return blocks;
+  }
+
+  function toggleMarkdownTaskAtIndex(markdown, targetIndex) {
+    if (typeof markdown !== 'string' || !Number.isInteger(targetIndex) || targetIndex < 0) {
+      return markdown;
+    }
+    var lines = markdown.replace(/\r\n?/g, '\n').split('\n');
+    var inFence = false;
+    var fenceChar = '';
+    var fenceLen = 0;
+    var taskCount = 0;
+
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i];
+      var fenceMatch = /^\s{0,3}(`{3,}|~{3,})/.exec(line);
+      if (fenceMatch) {
+        var ch = fenceMatch[1][0];
+        var len = fenceMatch[1].length;
+        if (!inFence) {
+          inFence = true;
+          fenceChar = ch;
+          fenceLen = len;
+        } else if (ch === fenceChar && len >= fenceLen && /^\s{0,3}(`{3,}|~{3,})\s*$/.test(line)) {
+          inFence = false;
+        }
+        continue;
+      }
+      if (inFence) continue;
+
+      var taskMatch = /^([ ]*(?:[-*+]|\d+\.)\s+\[)([ xX])(\](?:\s.*|$))/.exec(line);
+      if (taskMatch) {
+        if (taskCount === targetIndex) {
+          var nextMark = taskMatch[2].toLowerCase() === 'x' ? ' ' : 'x';
+          lines[i] = taskMatch[1] + nextMark + taskMatch[3];
+          return lines.join('\n');
+        }
+        taskCount++;
+      }
+    }
+    return markdown;
+  }
+
+  function detectLiveBlockTrigger(textBeforeCaret, triggerKey) {
+    if (typeof textBeforeCaret !== 'string') return null;
+    var clean = textBeforeCaret.replace(/\u00A0/g, ' ');
+    if (triggerKey === ' ') {
+      var h = /^(#{1,6}) /.exec(clean);
+      if (h) return { type: 'heading', level: h[1].length, prefixLength: h[0].length };
+
+      var fullTask = /^(?:[-*+]|\d+\.) \[([ xX])\] /.exec(clean);
+      if (fullTask) {
+        return {
+          type: 'task',
+          checked: fullTask[1].toLowerCase() === 'x',
+          prefixLength: fullTask[0].length
+        };
+      }
+
+      var bareTask = /^\[([ xX])\] /.exec(clean);
+      if (bareTask) {
+        return {
+          type: 'task',
+          checked: bareTask[1].toLowerCase() === 'x',
+          prefixLength: bareTask[0].length
+        };
+      }
+
+      var ul = /^[-*+] /.exec(clean);
+      if (ul) return { type: 'ul', prefixLength: ul[0].length };
+
+      var ol = /^(\d+)\. /.exec(clean);
+      if (ol) return { type: 'ol', start: parseInt(ol[1], 10) || 1, prefixLength: ol[0].length };
+
+      var bq = /^> /.exec(clean);
+      if (bq) return { type: 'blockquote', prefixLength: bq[0].length };
+
+      var fenceSpace = /^```([A-Za-z0-9_+-]*) /.exec(clean);
+      if (fenceSpace) {
+        return { type: 'code_block', lang: fenceSpace[1] || '', prefixLength: fenceSpace[0].length };
+      }
+
+      var hrSpace = /^(?:-{3,}|\*{3,}|_{3,}) /.exec(clean);
+      if (hrSpace) return { type: 'hr', prefixLength: hrSpace[0].length };
+    } else if (triggerKey === 'Enter') {
+      var fenceEnter = /^```([A-Za-z0-9_+-]*)$/.exec(clean);
+      if (fenceEnter) {
+        return { type: 'code_block', lang: fenceEnter[1] || '', prefixLength: fenceEnter[0].length };
+      }
+      var hrEnter = /^(?:-{3,}|\*{3,}|_{3,})$/.exec(clean);
+      if (hrEnter) return { type: 'hr', prefixLength: hrEnter[0].length };
+    }
+    return null;
+  }
+
+  function detectLiveInlineTrigger(textBeforeCaret) {
+    if (typeof textBeforeCaret !== 'string' || !textBeforeCaret) return null;
+    var clean = textBeforeCaret.replace(/\u00A0/g, ' ');
+
+    // 1. Inline code `...`
+    var codeMatch = /(^|[^`])`([^`\n]+)`$/.exec(clean);
+    if (codeMatch) {
+      return {
+        type: 'code',
+        start: codeMatch.index + codeMatch[1].length,
+        end: clean.length,
+        text: codeMatch[2]
+      };
+    }
+
+    // 2. Link [text](url)
+    var linkMatch = /\[([^\]\n]+)\]\(([^)\s\n]+)\)$/.exec(clean);
+    if (linkMatch) {
+      var safeHref = sanitizeMarkdownUrl(linkMatch[2]);
+      if (safeHref) {
+        return {
+          type: 'link',
+          start: linkMatch.index,
+          end: clean.length,
+          text: linkMatch[1],
+          href: safeHref
+        };
+      }
+    }
+
+    // 3. Bold + Italic ***...*** or ___...___
+    var biStar = /\*\*\*([^\s*\n](?:[^*\n]*[^\s*\n])?)\*\*\*$/.exec(clean);
+    if (biStar) {
+      return {
+        type: 'strong_em',
+        start: biStar.index,
+        end: clean.length,
+        text: biStar[1]
+      };
+    }
+    var biUnder = /(^|[^A-Za-z0-9_])___([^\s_\n](?:[^_\n]*[^\s_\n])?)___$/.exec(clean);
+    if (biUnder) {
+      return {
+        type: 'strong_em',
+        start: biUnder.index + biUnder[1].length,
+        end: clean.length,
+        text: biUnder[2]
+      };
+    }
+
+    // 4. Bold **...** or __...__
+    var bStar = /(^|[^*])\*\*([^\s*\n](?:[^*\n]*[^\s*\n])?)\*\*$/.exec(clean);
+    if (bStar) {
+      return {
+        type: 'strong',
+        start: bStar.index + bStar[1].length,
+        end: clean.length,
+        text: bStar[2]
+      };
+    }
+    var bUnder = /(^|[^A-Za-z0-9_])__([^\s_\n](?:[^_\n]*[^\s_\n])?)__$/.exec(clean);
+    if (bUnder) {
+      return {
+        type: 'strong',
+        start: bUnder.index + bUnder[1].length,
+        end: clean.length,
+        text: bUnder[2]
+      };
+    }
+
+    // 5. Italic *...* or _..._
+    var iStar = /(^|[^*])\*([^\s*\n](?:[^*\n]*[^\s*\n])?)\*$/.exec(clean);
+    if (iStar) {
+      return {
+        type: 'em',
+        start: iStar.index + iStar[1].length,
+        end: clean.length,
+        text: iStar[2]
+      };
+    }
+    var iUnder = /(^|[^A-Za-z0-9_])_([^\s_\n](?:[^_\n]*[^\s_\n])?)_$/.exec(clean);
+    if (iUnder) {
+      return {
+        type: 'em',
+        start: iUnder.index + iUnder[1].length,
+        end: clean.length,
+        text: iUnder[2]
+      };
+    }
+
+    // 6. Strikethrough ~~...~~
+    var delMatch = /~~([^\s~\n](?:[^~\n]*[^\s~\n])?)~~$/.exec(clean);
+    if (delMatch) {
+      return {
+        type: 'del',
+        start: delMatch.index,
+        end: clean.length,
+        text: delMatch[1]
+      };
+    }
+
+    return null;
+  }
+
+  function inlineTokensToPlainText(tokens) {
+    var out = '';
+    for (var i = 0; i < tokens.length; i++) {
+      var tok = tokens[i];
+      if (tok.type === 'text' || tok.type === 'code') {
+        out += tok.value;
+      } else if (tok.type === 'tag') {
+        out += tok.raw;
+      } else if (tok.type === 'break') {
+        out += ' ';
+      } else if (tok.children) {
+        out += inlineTokensToPlainText(tok.children);
+      }
+    }
+    return out;
+  }
+
+  function blocksToPlainText(blocks) {
+    var parts = [];
+    for (var i = 0; i < blocks.length; i++) {
+      var b = blocks[i];
+      if (b.type === 'heading' || b.type === 'paragraph') {
+        parts.push(inlineTokensToPlainText(parseMarkdownInline(b.text, [], { parseTags: false })));
+      } else if (b.type === 'code_block') {
+        parts.push(b.code);
+      } else if (b.type === 'blockquote') {
+        parts.push(blocksToPlainText(b.blocks));
+      } else if (b.type === 'list') {
+        for (var j = 0; j < b.items.length; j++) {
+          var itemText = inlineTokensToPlainText(parseMarkdownInline(b.items[j].text, [], { parseTags: false }));
+          if (b.items[j].checked === true) itemText = '[x] ' + itemText;
+          else if (b.items[j].checked === false) itemText = '[ ] ' + itemText;
+          if (itemText) parts.push(itemText);
+          if (b.items[j].children && b.items[j].children.length) {
+            parts.push(blocksToPlainText(b.items[j].children));
+          }
+        }
+      }
+    }
+    return parts.filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+  }
+
+  function markdownToPlainText(markdown) {
+    if (typeof markdown !== 'string' || !markdown.trim()) return '';
+    return blocksToPlainText(parseMarkdownBlocks(markdown));
+  }
+
   var coreApi = {
     generateId: generateId,
     parseHeader: parseHeader,
@@ -2362,7 +3247,15 @@
     normalizeThemePref: normalizeThemePref,
     resolveEffectiveTheme: resolveEffectiveTheme,
     buildPaletteCssVariables: buildPaletteCssVariables,
-    getContrastRatio: getContrastRatio
+    getContrastRatio: getContrastRatio,
+    sanitizeMarkdownUrl: sanitizeMarkdownUrl,
+    getMarkdownCodeRanges: getMarkdownCodeRanges,
+    parseMarkdownInline: parseMarkdownInline,
+    parseMarkdownBlocks: parseMarkdownBlocks,
+    toggleMarkdownTaskAtIndex: toggleMarkdownTaskAtIndex,
+    detectLiveBlockTrigger: detectLiveBlockTrigger,
+    detectLiveInlineTrigger: detectLiveInlineTrigger,
+    markdownToPlainText: markdownToPlainText
   };
 
   if (typeof globalThis !== 'undefined') {
@@ -3382,6 +4275,1946 @@
   }
 
   // =========================================================================
+  // Markdown DOM Renderer, Serializer & Live Input Editor
+  // =========================================================================
+
+  var MD_ZWS = '\u200B';
+
+  function stripZws(str) {
+    return typeof str === 'string' ? str.replace(/\u200B/g, '') : '';
+  }
+
+  function renderInlineTokensToFragment(tokens, options) {
+    var frag = document.createDocumentFragment();
+    var opts = options || {};
+    var forEditor = Boolean(opts.forEditor);
+
+    for (var i = 0; i < tokens.length; i++) {
+      var tok = tokens[i];
+      if (tok.type === 'text') {
+        frag.appendChild(document.createTextNode(tok.value));
+      } else if (tok.type === 'break') {
+        frag.appendChild(document.createElement('br'));
+      } else if (tok.type === 'code') {
+        var codeEl = document.createElement('code');
+        codeEl.className = 'md-inline-code';
+        codeEl.textContent = tok.value;
+        frag.appendChild(codeEl);
+      } else if (tok.type === 'strong') {
+        var strongEl = document.createElement('strong');
+        strongEl.appendChild(renderInlineTokensToFragment(tok.children, opts));
+        frag.appendChild(strongEl);
+      } else if (tok.type === 'em') {
+        var emEl = document.createElement('em');
+        emEl.appendChild(renderInlineTokensToFragment(tok.children, opts));
+        frag.appendChild(emEl);
+      } else if (tok.type === 'del') {
+        var delEl = document.createElement('del');
+        delEl.appendChild(renderInlineTokensToFragment(tok.children, opts));
+        frag.appendChild(delEl);
+      } else if (tok.type === 'link') {
+        var linkEl = document.createElement('a');
+        linkEl.className = 'md-link';
+        linkEl.href = tok.href;
+        linkEl.target = '_blank';
+        linkEl.rel = 'noopener noreferrer';
+        if (forEditor) {
+          linkEl.title = tok.href + ' (⌘/Ctrl + click to open)';
+        } else {
+          linkEl.title = tok.href;
+        }
+        linkEl.appendChild(renderInlineTokensToFragment(tok.children, opts));
+        frag.appendChild(linkEl);
+      } else if (tok.type === 'tag') {
+        var inlineTagEl = createTagPillElement(tok.tag, true, 'inline-tag');
+        inlineTagEl.classList.remove('tag-pill');
+        frag.appendChild(inlineTagEl);
+      }
+    }
+    return frag;
+  }
+
+  function renderMarkdownBlocksToFragment(blocks, options, taskCounter) {
+    var frag = document.createDocumentFragment();
+    var opts = options || {};
+    var forEditor = Boolean(opts.forEditor);
+    var knownTagPaths = opts.knownTagPaths || [];
+    var parseTags = opts.parseTags !== false;
+
+    for (var i = 0; i < blocks.length; i++) {
+      var b = blocks[i];
+
+      if (b.type === 'heading') {
+        var hEl = document.createElement('h' + b.level);
+        hEl.className = 'md-heading md-h' + b.level;
+        if (b.text) {
+          hEl.appendChild(
+            renderInlineTokensToFragment(
+              parseMarkdownInline(b.text, knownTagPaths, { parseTags: parseTags }),
+              opts
+            )
+          );
+        }
+        if (forEditor && !hEl.firstChild) {
+          hEl.appendChild(document.createElement('br'));
+        }
+        frag.appendChild(hEl);
+      } else if (b.type === 'paragraph') {
+        var pEl = document.createElement('p');
+        pEl.className = 'md-paragraph';
+        if (b.text) {
+          pEl.appendChild(
+            renderInlineTokensToFragment(
+              parseMarkdownInline(b.text, knownTagPaths, { parseTags: parseTags }),
+              opts
+            )
+          );
+        }
+        if (forEditor && !pEl.firstChild) {
+          pEl.appendChild(document.createElement('br'));
+        }
+        frag.appendChild(pEl);
+      } else if (b.type === 'hr') {
+        var hrEl = document.createElement('hr');
+        hrEl.className = 'md-hr';
+        if (forEditor) {
+          hrEl.setAttribute('contenteditable', 'false');
+        }
+        frag.appendChild(hrEl);
+      } else if (b.type === 'code_block') {
+        var preEl = document.createElement('pre');
+        preEl.className = 'md-code-block';
+        if (b.lang) {
+          preEl.setAttribute('data-lang', b.lang);
+        }
+        var codeBlockEl = document.createElement('code');
+        codeBlockEl.setAttribute('spellcheck', 'false');
+        if (b.code) {
+          codeBlockEl.textContent = b.code;
+        } else if (forEditor) {
+          codeBlockEl.appendChild(document.createElement('br'));
+        }
+        preEl.appendChild(codeBlockEl);
+        frag.appendChild(preEl);
+      } else if (b.type === 'blockquote') {
+        var bqEl = document.createElement('blockquote');
+        bqEl.className = 'md-blockquote';
+        var innerBlocks = b.blocks && b.blocks.length ? b.blocks : [];
+        if (innerBlocks.length > 0) {
+          bqEl.appendChild(renderMarkdownBlocksToFragment(innerBlocks, opts, taskCounter));
+        } else if (forEditor) {
+          var emptyP = document.createElement('p');
+          emptyP.className = 'md-paragraph';
+          emptyP.appendChild(document.createElement('br'));
+          bqEl.appendChild(emptyP);
+        }
+        frag.appendChild(bqEl);
+      } else if (b.type === 'list') {
+        var listEl = document.createElement(b.ordered ? 'ol' : 'ul');
+        listEl.className = b.ordered ? 'md-list md-ol' : 'md-list md-ul';
+        if (b.ordered && b.start && b.start !== 1) {
+          listEl.setAttribute('start', String(b.start));
+        }
+        var hasTasks = false;
+
+        for (var j = 0; j < b.items.length; j++) {
+          var item = b.items[j];
+          var liEl = document.createElement('li');
+          liEl.className = 'md-list-item';
+
+          if (item.checked !== null) {
+            hasTasks = true;
+            liEl.className = 'md-list-item md-task-item' + (item.checked ? ' is-checked' : '');
+            var checkWrap = document.createElement('span');
+            checkWrap.className = 'md-task-check-wrap';
+            if (forEditor) {
+              checkWrap.setAttribute('contenteditable', 'false');
+            }
+            var checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.className = 'md-task-checkbox';
+            checkbox.checked = Boolean(item.checked);
+            checkbox.setAttribute('aria-label', 'Toggle checklist item');
+
+            if (forEditor) {
+              (function (targetLi, targetCb) {
+                targetCb.addEventListener('change', function () {
+                  targetLi.classList.toggle('is-checked', targetCb.checked);
+                  if (typeof opts.onEditorTaskToggle === 'function') {
+                    opts.onEditorTaskToggle();
+                  }
+                });
+              })(liEl, checkbox);
+            } else {
+              var currentTaskIdx = taskCounter.count++;
+              if (typeof opts.onToggleTask === 'function') {
+                (function (taskIdx, cb) {
+                  cb.addEventListener('click', function (e) {
+                    e.stopPropagation();
+                  });
+                  cb.addEventListener('change', function (e) {
+                    e.stopPropagation();
+                    opts.onToggleTask(taskIdx);
+                  });
+                })(currentTaskIdx, checkbox);
+              } else {
+                checkbox.disabled = true;
+              }
+            }
+
+            checkWrap.appendChild(checkbox);
+            liEl.appendChild(checkWrap);
+          }
+
+          if (item.text) {
+            liEl.appendChild(
+              renderInlineTokensToFragment(
+                parseMarkdownInline(item.text, knownTagPaths, { parseTags: parseTags }),
+                opts
+              )
+            );
+          } else if (forEditor && (!item.children || item.children.length === 0)) {
+            liEl.appendChild(document.createElement('br'));
+          }
+
+          if (item.children && item.children.length > 0) {
+            liEl.appendChild(renderMarkdownBlocksToFragment(item.children, opts, taskCounter));
+          }
+          listEl.appendChild(liEl);
+        }
+
+        if (hasTasks) {
+          listEl.classList.add('md-task-list');
+        }
+        frag.appendChild(listEl);
+      }
+    }
+
+    return frag;
+  }
+
+  function renderMarkdownIntoElement(containerEl, markdown, options) {
+    containerEl.textContent = '';
+    var opts = options || {};
+    var blocks = parseMarkdownBlocks(markdown || '');
+    var taskCounter = { count: 0 };
+
+    if (blocks.length > 0) {
+      containerEl.appendChild(renderMarkdownBlocksToFragment(blocks, opts, taskCounter));
+    }
+
+    if (opts.forEditor) {
+      if (containerEl.childNodes.length === 0) {
+        var p = document.createElement('p');
+        p.className = 'md-paragraph';
+        p.appendChild(document.createElement('br'));
+        containerEl.appendChild(p);
+      } else if (
+        containerEl.lastElementChild &&
+        containerEl.lastElementChild.tagName === 'HR'
+      ) {
+        var tailP = document.createElement('p');
+        tailP.className = 'md-paragraph';
+        tailP.appendChild(document.createElement('br'));
+        containerEl.appendChild(tailP);
+      }
+    }
+  }
+
+  function wrapSerializedDelim(delim, inner) {
+    if (!inner) return '';
+    var m = /^(\s*)([\s\S]*?)(\s*)$/.exec(inner);
+    if (!m || !m[2]) return inner;
+    return m[1] + delim + m[2] + delim + m[3];
+  }
+
+  function serializeInlineNodeList(nodeList, skipNestedLists) {
+    var parts = [];
+    for (var i = 0; i < nodeList.length; i++) {
+      var node = nodeList[i];
+      if (node.nodeType === 3) {
+        parts.push(stripZws(node.nodeValue || '').replace(/\u00A0/g, ' '));
+      } else if (node.nodeType === 1) {
+        var tag = node.tagName;
+        if (node.classList && node.classList.contains('md-task-check-wrap')) {
+          continue;
+        }
+        if (skipNestedLists && (tag === 'UL' || tag === 'OL')) {
+          continue;
+        }
+        if (tag === 'BR') {
+          parts.push('\n');
+        } else if (tag === 'STRONG' || tag === 'B') {
+          parts.push(wrapSerializedDelim('**', serializeInlineNodeList(node.childNodes, false)));
+        } else if (tag === 'EM' || tag === 'I') {
+          parts.push(wrapSerializedDelim('*', serializeInlineNodeList(node.childNodes, false)));
+        } else if (tag === 'DEL' || tag === 'S' || tag === 'STRIKE') {
+          parts.push(wrapSerializedDelim('~~', serializeInlineNodeList(node.childNodes, false)));
+        } else if (tag === 'CODE') {
+          var codeText = stripZws(node.textContent || '');
+          if (codeText.indexOf('`') !== -1) {
+            var pad = codeText[0] === '`' || codeText[codeText.length - 1] === '`' ? ' ' : '';
+            parts.push('``' + pad + codeText + pad + '``');
+          } else {
+            parts.push('`' + codeText + '`');
+          }
+        } else if (tag === 'A') {
+          var href = node.getAttribute('href') || '';
+          var linkText = serializeInlineNodeList(node.childNodes, false);
+          parts.push(href ? '[' + linkText + '](' + href + ')' : linkText);
+        } else {
+          parts.push(serializeInlineNodeList(node.childNodes, false));
+        }
+      }
+    }
+    return parts.join('');
+  }
+
+  function serializeBlockInlineContent(el, skipNestedLists) {
+    // Strip a single trailing sentinel <br> that contenteditable browsers keep at block end
+    var nodes = Array.prototype.slice.call(el.childNodes);
+    while (
+      nodes.length > 0 &&
+      nodes[nodes.length - 1].nodeType === 3 &&
+      stripZws(nodes[nodes.length - 1].nodeValue || '') === ''
+    ) {
+      nodes.pop();
+    }
+    if (nodes.length > 0 && nodes[nodes.length - 1].nodeType === 1 && nodes[nodes.length - 1].tagName === 'BR') {
+      nodes.pop();
+    }
+    return serializeInlineNodeList(nodes, skipNestedLists);
+  }
+
+  function serializeCodeBlockElement(preEl) {
+    var codeEl = preEl.querySelector('code') || preEl;
+    var nodes = Array.prototype.slice.call(codeEl.childNodes);
+    if (
+      nodes.length === 1 &&
+      nodes[0].nodeType === 1 &&
+      nodes[0].tagName === 'BR'
+    ) {
+      return '';
+    }
+    if (
+      nodes.length > 0 &&
+      nodes[nodes.length - 1].nodeType === 1 &&
+      nodes[nodes.length - 1].tagName === 'BR'
+    ) {
+      nodes.pop();
+    }
+    var out = '';
+    for (var i = 0; i < nodes.length; i++) {
+      var n = nodes[i];
+      if (n.nodeType === 3) {
+        out += stripZws(n.nodeValue || '');
+      } else if (n.nodeType === 1) {
+        if (n.tagName === 'BR') {
+          out += '\n';
+        } else {
+          out += stripZws(n.textContent || '');
+        }
+      }
+    }
+    return out;
+  }
+
+  function serializeListElement(listEl, depth) {
+    var isOrdered = listEl.tagName === 'OL';
+    var startNum = isOrdered ? parseInt(listEl.getAttribute('start') || '1', 10) || 1 : 1;
+    var indent = '';
+    for (var d = 0; d < depth; d++) indent += '  ';
+    var lines = [];
+    var itemIdx = 0;
+
+    for (var i = 0; i < listEl.children.length; i++) {
+      var li = listEl.children[i];
+      if (li.tagName !== 'LI') continue;
+      var marker = isOrdered ? (startNum + itemIdx) + '. ' : '- ';
+      itemIdx++;
+
+      var cb = li.querySelector(':scope > .md-task-check-wrap > .md-task-checkbox');
+      var checkPrefix = cb ? (cb.checked ? '[x] ' : '[ ] ') : '';
+      var inlineText = serializeBlockInlineContent(li, true);
+      var itemLines = inlineText.split('\n');
+      lines.push(indent + marker + checkPrefix + itemLines[0]);
+      for (var k = 1; k < itemLines.length; k++) {
+        lines.push(indent + '  ' + itemLines[k]);
+      }
+
+      for (var c = 0; c < li.children.length; c++) {
+        var child = li.children[c];
+        if (child.tagName === 'UL' || child.tagName === 'OL') {
+          lines.push(serializeListElement(child, depth + 1));
+        }
+      }
+    }
+    return lines.join('\n');
+  }
+
+  function serializeBlocksContainer(containerEl) {
+    var blocks = [];
+    var children = containerEl.childNodes;
+
+    for (var i = 0; i < children.length; i++) {
+      var node = children[i];
+      if (node.nodeType === 3) {
+        var rawTxt = stripZws(node.nodeValue || '');
+        if (rawTxt) blocks.push(rawTxt);
+        continue;
+      }
+      if (node.nodeType !== 1) continue;
+
+      var tag = node.tagName;
+      if (/^H[1-6]$/.test(tag)) {
+        var level = parseInt(tag[1], 10);
+        var hashes = '';
+        for (var h = 0; h < level; h++) hashes += '#';
+        var hText = serializeBlockInlineContent(node, false);
+        if (hText) {
+          blocks.push(hashes + ' ' + hText);
+        }
+      } else if (tag === 'HR') {
+        blocks.push('---');
+      } else if (tag === 'PRE') {
+        var lang = node.getAttribute('data-lang') || '';
+        var codeBody = serializeCodeBlockElement(node);
+        blocks.push('```' + lang + '\n' + codeBody + '\n```');
+      } else if (tag === 'BLOCKQUOTE') {
+        var innerMd = serializeBlocksContainer(node);
+        if (innerMd) {
+          var qLines = innerMd.split('\n').map(function (ln) {
+            return ln ? '> ' + ln : '>';
+          });
+          blocks.push(qLines.join('\n'));
+        }
+      } else if (tag === 'UL' || tag === 'OL') {
+        var listMd = serializeListElement(node, 0);
+        if (listMd) blocks.push(listMd);
+      } else if (tag === 'P' || tag === 'DIV') {
+        var pText = serializeBlockInlineContent(node, false);
+        if (pText) {
+          blocks.push(pText);
+        }
+      } else {
+        var otherText = serializeBlockInlineContent(node, false);
+        if (otherText) blocks.push(otherText);
+      }
+    }
+
+    return blocks.join('\n\n');
+  }
+
+  function serializeEditorToMarkdown(editorEl) {
+    return serializeBlocksContainer(editorEl);
+  }
+
+  function createMarkdownEditor(editorEl, options) {
+    var opts = options || {};
+    var undoStack = [];
+    var redoStack = [];
+    var lastTextPushAt = 0;
+    var suppressInput = false;
+    var lastKeydownEnterAt = 0;
+
+    function getSelectionRange() {
+      var sel = window.getSelection();
+      if (!sel || sel.rangeCount === 0) return null;
+      var range = sel.getRangeAt(0);
+      if (!editorEl.contains(range.startContainer) || !editorEl.contains(range.endContainer)) {
+        return null;
+      }
+      return range;
+    }
+
+    function setCaret(node, offset) {
+      var sel = window.getSelection();
+      if (!sel) return;
+      var range = document.createRange();
+      var safeOffset = offset;
+      if (node.nodeType === 3) {
+        safeOffset = Math.max(0, Math.min(offset, (node.nodeValue || '').length));
+      } else {
+        safeOffset = Math.max(0, Math.min(offset, node.childNodes.length));
+      }
+      range.setStart(node, safeOffset);
+      range.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+
+    function placeCaretAtStartOfElement(el) {
+      var target = el;
+      while (target && target.firstChild) {
+        if (
+          target.firstChild.nodeType === 1 &&
+          target.firstChild.classList &&
+          target.firstChild.classList.contains('md-task-check-wrap')
+        ) {
+          if (target.firstChild.nextSibling) {
+            target = target.firstChild.nextSibling;
+            continue;
+          }
+          setCaret(target, 1);
+          return;
+        }
+        if (target.firstChild.nodeType === 3) {
+          var v = target.firstChild.nodeValue || '';
+          setCaret(target.firstChild, v.indexOf(MD_ZWS) === 0 ? 1 : 0);
+          return;
+        }
+        if (target.firstChild.nodeType === 1 && target.firstChild.tagName === 'BR') {
+          setCaret(target, 0);
+          return;
+        }
+        target = target.firstChild;
+      }
+      setCaret(target || el, 0);
+    }
+
+    function placeCaretAtEndOfElement(el) {
+      if (!el) return;
+      var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+        acceptNode: function (n) {
+          if (n.parentElement && n.parentElement.closest('.md-task-check-wrap')) {
+            return NodeFilter.FILTER_REJECT;
+          }
+          return NodeFilter.FILTER_ACCEPT;
+        }
+      });
+      var lastText = null;
+      var cur = walker.nextNode();
+      while (cur) {
+        lastText = cur;
+        cur = walker.nextNode();
+      }
+      if (lastText) {
+        setCaret(lastText, (lastText.nodeValue || '').length);
+        return;
+      }
+      var childCount = el.childNodes.length;
+      if (childCount === 1 && el.firstChild.nodeType === 1 && el.firstChild.tagName === 'BR') {
+        setCaret(el, 0);
+      } else {
+        setCaret(el, childCount);
+      }
+    }
+
+    function isBlockEmpty(blockEl) {
+      if (!blockEl) return true;
+      if (blockEl.tagName === 'HR') return false;
+      var clone = blockEl.cloneNode(true);
+      var wraps = clone.querySelectorAll('.md-task-check-wrap, ul, ol');
+      for (var i = 0; i < wraps.length; i++) {
+        if (wraps[i].parentNode) wraps[i].parentNode.removeChild(wraps[i]);
+      }
+      return stripZws(clone.textContent || '') === '' && clone.querySelectorAll('br').length <= 1;
+    }
+
+    function isEditorEmpty() {
+      if (editorEl.children.length === 0) {
+        return stripZws(editorEl.textContent || '') === '';
+      }
+      if (editorEl.children.length === 1) {
+        var only = editorEl.children[0];
+        if (only.tagName === 'P' && isBlockEmpty(only)) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function syncEmptyState() {
+      editorEl.classList.toggle('is-empty', isEditorEmpty());
+    }
+
+    function getCaretTextOffset() {
+      var range = getSelectionRange();
+      if (!range) return 0;
+      var total = 0;
+      var found = false;
+      function walk(node) {
+        if (found) return;
+        if (node === range.startContainer && node.nodeType === 3) {
+          total += stripZws((node.nodeValue || '').slice(0, range.startOffset)).length;
+          found = true;
+          return;
+        }
+        if (node === range.startContainer && node.nodeType === 1) {
+          for (var c = 0; c < range.startOffset && c < node.childNodes.length; c++) {
+            walk(node.childNodes[c]);
+            if (found) return;
+          }
+          found = true;
+          return;
+        }
+        if (node.nodeType === 3) {
+          if (node.parentElement && node.parentElement.closest('.md-task-check-wrap')) return;
+          total += stripZws(node.nodeValue || '').length;
+          return;
+        }
+        if (node.nodeType === 1) {
+          if (node.classList && node.classList.contains('md-task-check-wrap')) return;
+          for (var i = 0; i < node.childNodes.length; i++) {
+            walk(node.childNodes[i]);
+            if (found) return;
+          }
+        }
+      }
+      walk(editorEl);
+      return total;
+    }
+
+    function restoreCaretTextOffset(targetOffset) {
+      var remaining = Math.max(0, targetOffset);
+      var walker = document.createTreeWalker(editorEl, NodeFilter.SHOW_TEXT, {
+        acceptNode: function (n) {
+          if (n.parentElement && n.parentElement.closest('.md-task-check-wrap')) {
+            return NodeFilter.FILTER_REJECT;
+          }
+          return NodeFilter.FILTER_ACCEPT;
+        }
+      });
+      var node = walker.nextNode();
+      var lastNode = null;
+      while (node) {
+        lastNode = node;
+        var cleanLen = stripZws(node.nodeValue || '').length;
+        if (remaining <= cleanLen) {
+          // Map clean offset to raw offset
+          var raw = node.nodeValue || '';
+          var rawIdx = 0;
+          var cleanCount = 0;
+          while (rawIdx < raw.length && cleanCount < remaining) {
+            if (raw[rawIdx] !== MD_ZWS) cleanCount++;
+            rawIdx++;
+          }
+          setCaret(node, rawIdx);
+          return;
+        }
+        remaining -= cleanLen;
+        node = walker.nextNode();
+      }
+      if (lastNode) {
+        setCaret(lastNode, (lastNode.nodeValue || '').length);
+      } else {
+        placeCaretAtEndOfElement(editorEl.lastElementChild || editorEl);
+      }
+    }
+
+    function pushUndoSnapshot(force) {
+      var now = Date.now();
+      var snap = {
+        md: serializeEditorToMarkdown(editorEl),
+        offset: getCaretTextOffset()
+      };
+      var top = undoStack.length ? undoStack[undoStack.length - 1] : null;
+      if (!force && top && top.md === snap.md) return;
+      if (!force && now - lastTextPushAt < 450 && top) {
+        return;
+      }
+      lastTextPushAt = now;
+      undoStack.push(snap);
+      if (undoStack.length > 80) undoStack.shift();
+      redoStack = [];
+    }
+
+    function performUndo() {
+      if (undoStack.length === 0) return false;
+      var currentSnap = {
+        md: serializeEditorToMarkdown(editorEl),
+        offset: getCaretTextOffset()
+      };
+      var snap = undoStack.pop();
+      while (snap && snap.md === currentSnap.md && undoStack.length > 0) {
+        snap = undoStack.pop();
+      }
+      if (!snap || snap.md === currentSnap.md) return false;
+      redoStack.push(currentSnap);
+      setMarkdown(snap.md, { skipUndoReset: true });
+      restoreCaretTextOffset(snap.offset);
+      notifyChange();
+      return true;
+    }
+
+    function performRedo() {
+      if (redoStack.length === 0) return false;
+      var currentSnap = {
+        md: serializeEditorToMarkdown(editorEl),
+        offset: getCaretTextOffset()
+      };
+      var snap = redoStack.pop();
+      undoStack.push(currentSnap);
+      setMarkdown(snap.md, { skipUndoReset: true });
+      restoreCaretTextOffset(snap.offset);
+      notifyChange();
+      return true;
+    }
+
+    function cleanZwsInEditor() {
+      var range = getSelectionRange();
+      var caretNode = range ? range.startContainer : null;
+      var caretOffset = range ? range.startOffset : 0;
+
+      var walker = document.createTreeWalker(editorEl, NodeFilter.SHOW_TEXT, null);
+      var nodes = [];
+      var cur = walker.nextNode();
+      while (cur) {
+        if ((cur.nodeValue || '').indexOf(MD_ZWS) !== -1) {
+          nodes.push(cur);
+        }
+        cur = walker.nextNode();
+      }
+
+      for (var i = 0; i < nodes.length; i++) {
+        var tn = nodes[i];
+        var val = tn.nodeValue || '';
+        var stripped = stripZws(val);
+        if (stripped.length > 0) {
+          if (tn === caretNode) {
+            var beforeZwsCount = val.slice(0, caretOffset).split(MD_ZWS).length - 1;
+            tn.nodeValue = stripped;
+            setCaret(tn, caretOffset - beforeZwsCount);
+          } else {
+            tn.nodeValue = stripped;
+          }
+        }
+      }
+    }
+
+    function ensureRootParagraphs() {
+      if (editorEl.childNodes.length === 0) {
+        var emptyP = document.createElement('p');
+        emptyP.className = 'md-paragraph';
+        emptyP.appendChild(document.createElement('br'));
+        editorEl.appendChild(emptyP);
+        return;
+      }
+
+      var range = getSelectionRange();
+      var caretNode = range ? range.startContainer : null;
+      var caretOffset = range ? range.startOffset : 0;
+
+      var first = editorEl.firstChild;
+      while (first) {
+        var next = first.nextSibling;
+        if (first.nodeType === 3) {
+          var txt = first.nodeValue || '';
+          var p = document.createElement('p');
+          p.className = 'md-paragraph';
+          editorEl.insertBefore(p, first);
+          p.appendChild(first);
+          if (!stripZws(txt)) {
+            p.appendChild(document.createElement('br'));
+          }
+          if (caretNode === first) {
+            setCaret(first, caretOffset);
+          }
+        } else if (first.nodeType === 1 && first.tagName === 'DIV') {
+          var convertedP = document.createElement('p');
+          convertedP.className = 'md-paragraph';
+          while (first.firstChild) {
+            convertedP.appendChild(first.firstChild);
+          }
+          if (!convertedP.firstChild) {
+            convertedP.appendChild(document.createElement('br'));
+          }
+          editorEl.replaceChild(convertedP, first);
+          if (caretNode === first) {
+            setCaret(convertedP, caretOffset);
+          }
+        }
+        first = next;
+      }
+    }
+
+    function findClosestBlock(node) {
+      var cur = node && node.nodeType === 3 ? node.parentElement : node;
+      while (cur && cur !== editorEl) {
+        var tag = cur.tagName;
+        if (
+          tag === 'P' ||
+          /^H[1-6]$/.test(tag) ||
+          tag === 'LI' ||
+          tag === 'PRE'
+        ) {
+          return cur;
+        }
+        cur = cur.parentElement;
+      }
+      return null;
+    }
+
+    function getDirectListItemChildren(li) {
+      var list = [];
+      for (var i = 0; i < li.childNodes.length; i++) {
+        var ch = li.childNodes[i];
+        if (ch.nodeType === 1 && ch.classList && ch.classList.contains('md-task-check-wrap')) {
+          continue;
+        }
+        if (ch.nodeType === 1 && (ch.tagName === 'UL' || ch.tagName === 'OL')) {
+          break;
+        }
+        list.push(ch);
+      }
+      return list;
+    }
+
+    function isCaretAtStartOfBlock(blockEl, range) {
+      if (!blockEl || !range || !range.collapsed) return false;
+      var testRange = document.createRange();
+      testRange.selectNodeContents(blockEl);
+      var checkWrap = blockEl.querySelector(':scope > .md-task-check-wrap');
+      if (checkWrap) {
+        testRange.setStartAfter(checkWrap);
+      }
+      testRange.setEnd(range.startContainer, range.startOffset);
+      var frag = testRange.cloneContents();
+      var nestedLists = frag.querySelectorAll('ul, ol');
+      for (var i = 0; i < nestedLists.length; i++) {
+        if (nestedLists[i].parentNode) nestedLists[i].parentNode.removeChild(nestedLists[i]);
+      }
+      return stripZws(frag.textContent || '') === '';
+    }
+
+    function makeTaskCheckWrap(checked) {
+      var checkWrap = document.createElement('span');
+      checkWrap.className = 'md-task-check-wrap';
+      checkWrap.setAttribute('contenteditable', 'false');
+      var cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.className = 'md-task-checkbox';
+      cb.checked = Boolean(checked);
+      cb.setAttribute('aria-label', 'Toggle checklist item');
+      cb.addEventListener('change', function () {
+        var li = checkWrap.parentElement;
+        if (li && li.tagName === 'LI') {
+          li.classList.toggle('is-checked', cb.checked);
+        }
+        notifyChange();
+      });
+      checkWrap.appendChild(cb);
+      return checkWrap;
+    }
+
+    function mergeAdjacentLists(listEl) {
+      if (!listEl || !listEl.parentNode) return listEl;
+      var prev = listEl.previousElementSibling;
+      if (prev && prev.tagName === listEl.tagName) {
+        while (listEl.firstChild) {
+          prev.appendChild(listEl.firstChild);
+        }
+        listEl.parentNode.removeChild(listEl);
+        listEl = prev;
+      }
+      var next = listEl.nextElementSibling;
+      if (next && next.tagName === listEl.tagName) {
+        while (next.firstChild) {
+          listEl.appendChild(next.firstChild);
+        }
+        next.parentNode.removeChild(next);
+      }
+      return listEl;
+    }
+
+    function applyBlockTrigger(blockEl, textNode, trigger, caretOffsetInNode) {
+      pushUndoSnapshot(true);
+      var remainderText = (textNode.nodeValue || '').slice(trigger.prefixLength);
+      var nextTextOffset = Math.max(0, (caretOffsetInNode || 0) - trigger.prefixLength);
+      var keptTextNode = null;
+      if (remainderText) {
+        textNode.nodeValue = remainderText;
+        keptTextNode = textNode;
+      } else if (textNode.parentNode) {
+        textNode.parentNode.removeChild(textNode);
+      }
+
+      function placeCaretAfterBlockTransform(targetEl) {
+        if (keptTextNode && nextTextOffset > 0 && targetEl.contains(keptTextNode)) {
+          setCaret(keptTextNode, nextTextOffset);
+        } else {
+          placeCaretAtStartOfElement(targetEl);
+        }
+      }
+
+      if (trigger.type === 'heading') {
+        var hEl = document.createElement('h' + trigger.level);
+        hEl.className = 'md-heading md-h' + trigger.level;
+        while (blockEl.firstChild) {
+          hEl.appendChild(blockEl.firstChild);
+        }
+        if (!hEl.firstChild) hEl.appendChild(document.createElement('br'));
+        blockEl.parentNode.replaceChild(hEl, blockEl);
+        placeCaretAfterBlockTransform(hEl);
+        return true;
+      }
+
+      if (trigger.type === 'ul' || trigger.type === 'ol' || trigger.type === 'task') {
+        if (blockEl.tagName === 'LI' && trigger.type === 'task') {
+          blockEl.className = 'md-list-item md-task-item' + (trigger.checked ? ' is-checked' : '');
+          var parentList = blockEl.parentElement;
+          if (parentList) parentList.classList.add('md-task-list');
+          var wrap = makeTaskCheckWrap(trigger.checked);
+          blockEl.insertBefore(wrap, blockEl.firstChild);
+          if (blockEl.childNodes.length === 1) {
+            blockEl.appendChild(document.createElement('br'));
+          }
+          placeCaretAfterBlockTransform(blockEl);
+          return true;
+        }
+
+        var listTag = trigger.type === 'ol' ? 'ol' : 'ul';
+        var listEl = document.createElement(listTag);
+        listEl.className =
+          'md-list ' +
+          (listTag === 'ol' ? 'md-ol' : 'md-ul') +
+          (trigger.type === 'task' ? ' md-task-list' : '');
+        if (listTag === 'ol' && trigger.start && trigger.start !== 1) {
+          listEl.setAttribute('start', String(trigger.start));
+        }
+        var li = document.createElement('li');
+        li.className =
+          'md-list-item' +
+          (trigger.type === 'task' ? ' md-task-item' + (trigger.checked ? ' is-checked' : '') : '');
+        if (trigger.type === 'task') {
+          li.appendChild(makeTaskCheckWrap(trigger.checked));
+        }
+        while (blockEl.firstChild) {
+          li.appendChild(blockEl.firstChild);
+        }
+        if (
+          li.childNodes.length === 0 ||
+          (li.childNodes.length === 1 && li.firstChild.nodeType === 1 && li.firstChild.classList && li.firstChild.classList.contains('md-task-check-wrap'))
+        ) {
+          li.appendChild(document.createElement('br'));
+        }
+        listEl.appendChild(li);
+        blockEl.parentNode.replaceChild(listEl, blockEl);
+        mergeAdjacentLists(listEl);
+        placeCaretAfterBlockTransform(li);
+        return true;
+      }
+
+      if (trigger.type === 'blockquote') {
+        var bq = document.createElement('blockquote');
+        bq.className = 'md-blockquote';
+        var innerP = document.createElement('p');
+        innerP.className = 'md-paragraph';
+        while (blockEl.firstChild) {
+          innerP.appendChild(blockEl.firstChild);
+        }
+        if (!innerP.firstChild) innerP.appendChild(document.createElement('br'));
+        bq.appendChild(innerP);
+        blockEl.parentNode.replaceChild(bq, blockEl);
+        placeCaretAfterBlockTransform(innerP);
+        return true;
+      }
+
+      if (trigger.type === 'code_block') {
+        var pre = document.createElement('pre');
+        pre.className = 'md-code-block';
+        if (trigger.lang) pre.setAttribute('data-lang', trigger.lang);
+        var code = document.createElement('code');
+        code.setAttribute('spellcheck', 'false');
+        while (blockEl.firstChild) {
+          if (blockEl.firstChild.nodeType === 3) {
+            code.appendChild(blockEl.firstChild);
+          } else {
+            var txt = stripZws(blockEl.firstChild.textContent || '');
+            blockEl.removeChild(blockEl.firstChild);
+            if (txt) code.appendChild(document.createTextNode(txt));
+          }
+        }
+        if (!code.firstChild) code.appendChild(document.createElement('br'));
+        pre.appendChild(code);
+        blockEl.parentNode.replaceChild(pre, blockEl);
+        placeCaretAfterBlockTransform(code);
+        return true;
+      }
+
+      if (trigger.type === 'hr') {
+        var hr = document.createElement('hr');
+        hr.className = 'md-hr';
+        hr.setAttribute('contenteditable', 'false');
+        var nextP = document.createElement('p');
+        nextP.className = 'md-paragraph';
+        while (blockEl.firstChild) {
+          nextP.appendChild(blockEl.firstChild);
+        }
+        if (!nextP.firstChild) nextP.appendChild(document.createElement('br'));
+        var parent = blockEl.parentNode;
+        parent.insertBefore(hr, blockEl);
+        parent.replaceChild(nextP, blockEl);
+        placeCaretAfterBlockTransform(nextP);
+        return true;
+      }
+
+      return false;
+    }
+
+    function tryLiveBlockTrigger(triggerKey) {
+      var range = getSelectionRange();
+      if (!range || !range.collapsed) return false;
+      var block = findClosestBlock(range.startContainer);
+      if (!block || block.tagName === 'PRE') return false;
+      if (range.startContainer.nodeType !== 3) return false;
+      var textNode = range.startContainer;
+
+      // Ensure textNode is the first visible content node in block
+      var prev = textNode.previousSibling;
+      while (prev) {
+        if (prev.nodeType === 3 && stripZws(prev.nodeValue || '') === '') {
+          prev = prev.previousSibling;
+          continue;
+        }
+        if (prev.nodeType === 1 && prev.classList && prev.classList.contains('md-task-check-wrap')) {
+          prev = prev.previousSibling;
+          continue;
+        }
+        return false;
+      }
+      if (textNode.parentElement !== block) return false;
+
+      var beforeCaret = (textNode.nodeValue || '').slice(0, range.startOffset);
+      var cleanBeforeCaret = beforeCaret.replace(/\u00A0/g, ' ');
+      if (block.tagName === 'LI') {
+        if (triggerKey !== ' ' || block.classList.contains('md-task-item')) return false;
+        var liTaskMatch = /^\[([ xX])\] /.exec(cleanBeforeCaret);
+        if (!liTaskMatch) return false;
+        return applyBlockTrigger(
+          block,
+          textNode,
+          {
+            type: 'task',
+            checked: liTaskMatch[1].toLowerCase() === 'x',
+            prefixLength: liTaskMatch[0].length
+          },
+          range.startOffset
+        );
+      }
+
+      if (block.tagName !== 'P') return false;
+      var trigger = detectLiveBlockTrigger(cleanBeforeCaret, triggerKey);
+      if (!trigger) return false;
+      if (triggerKey === 'Enter' && (textNode.nodeValue || '').slice(range.startOffset).trim() !== '') {
+        return false;
+      }
+      return applyBlockTrigger(block, textNode, trigger, range.startOffset);
+    }
+
+    function tryMultiCharInlineTransform() {
+      var range = getSelectionRange();
+      if (!range || !range.collapsed || range.startContainer.nodeType !== 3) return false;
+      var textNode = range.startContainer;
+      if (textNode.parentElement && textNode.parentElement.closest('pre, code, a')) {
+        return false;
+      }
+      var fullVal = textNode.nodeValue || '';
+      var offset = range.startOffset;
+      var beforeCaret = fullVal.slice(0, offset).replace(/\u00A0/g, ' ');
+      var tokens = parseMarkdownInline(beforeCaret, [], { parseTags: false });
+      var hasRichToken = false;
+      for (var t = 0; t < tokens.length; t++) {
+        if (tokens[t].type !== 'text') {
+          hasRichToken = true;
+          break;
+        }
+      }
+      if (!hasRichToken) return false;
+
+      pushUndoSnapshot(true);
+      var frag = renderInlineTokensToFragment(tokens, { forEditor: true });
+      var lastInserted = frag.lastChild;
+      var afterStr = fullVal.slice(offset);
+      var parent = textNode.parentNode;
+      parent.insertBefore(frag, textNode);
+
+      if (afterStr) {
+        var afterNode = document.createTextNode(afterStr);
+        parent.insertBefore(afterNode, textNode);
+        parent.removeChild(textNode);
+        setCaret(afterNode, 0);
+      } else {
+        parent.removeChild(textNode);
+        if (lastInserted && lastInserted.nodeType === 3) {
+          setCaret(lastInserted, (lastInserted.nodeValue || '').length);
+        } else if (lastInserted) {
+          var zws = document.createTextNode(MD_ZWS);
+          lastInserted.parentNode.insertBefore(zws, lastInserted.nextSibling);
+          setCaret(zws, 1);
+        }
+      }
+      return true;
+    }
+
+    function tryLiveInlineTrigger() {
+      var range = getSelectionRange();
+      if (!range || !range.collapsed || range.startContainer.nodeType !== 3) return false;
+      var textNode = range.startContainer;
+      if (textNode.parentElement && textNode.parentElement.closest('pre, code, a')) {
+        return false;
+      }
+      var fullVal = textNode.nodeValue || '';
+      var offset = range.startOffset;
+      var beforeCaret = fullVal.slice(0, offset);
+      var match = detectLiveInlineTrigger(beforeCaret);
+      if (!match) return false;
+
+      pushUndoSnapshot(true);
+
+      var beforeStr = fullVal.slice(0, match.start);
+      var afterStr = fullVal.slice(offset);
+
+      var formattedEl;
+      if (match.type === 'code') {
+        formattedEl = document.createElement('code');
+        formattedEl.className = 'md-inline-code';
+        formattedEl.textContent = match.text;
+      } else if (match.type === 'link') {
+        formattedEl = document.createElement('a');
+        formattedEl.className = 'md-link';
+        formattedEl.href = match.href;
+        formattedEl.target = '_blank';
+        formattedEl.rel = 'noopener noreferrer';
+        formattedEl.title = match.href + ' (⌘/Ctrl + click to open)';
+        formattedEl.textContent = match.text;
+      } else if (match.type === 'strong_em') {
+        formattedEl = document.createElement('strong');
+        var innerEm = document.createElement('em');
+        innerEm.textContent = match.text;
+        formattedEl.appendChild(innerEm);
+      } else if (match.type === 'strong') {
+        formattedEl = document.createElement('strong');
+        formattedEl.textContent = match.text;
+      } else if (match.type === 'em') {
+        formattedEl = document.createElement('em');
+        formattedEl.textContent = match.text;
+      } else if (match.type === 'del') {
+        formattedEl = document.createElement('del');
+        formattedEl.textContent = match.text;
+      } else {
+        return false;
+      }
+
+      var parent = textNode.parentNode;
+      if (beforeStr) {
+        parent.insertBefore(document.createTextNode(beforeStr), textNode);
+      }
+      parent.insertBefore(formattedEl, textNode);
+
+      var afterNode;
+      var nextOffset = 0;
+      if (afterStr) {
+        afterNode = document.createTextNode(afterStr);
+        nextOffset = 0;
+      } else {
+        afterNode = document.createTextNode(MD_ZWS);
+        nextOffset = 1;
+      }
+      parent.insertBefore(afterNode, textNode);
+      parent.removeChild(textNode);
+      setCaret(afterNode, nextOffset);
+      return true;
+    }
+
+    function splitBlockAtCaret(blockEl, targetTagName) {
+      var range = getSelectionRange();
+      if (!range) return null;
+      var newBlock = document.createElement(targetTagName);
+      newBlock.className =
+        targetTagName === 'li'
+          ? 'md-list-item'
+          : targetTagName === 'p'
+            ? 'md-paragraph'
+            : '';
+
+      var afterRange = document.createRange();
+      afterRange.setStart(range.startContainer, range.startOffset);
+      afterRange.setEnd(blockEl, blockEl.childNodes.length);
+
+      // Keep nested lists in original li if splitting an li
+      var nestedLists = [];
+      if (blockEl.tagName === 'LI') {
+        for (var c = 0; c < blockEl.children.length; c++) {
+          if (blockEl.children[c].tagName === 'UL' || blockEl.children[c].tagName === 'OL') {
+            nestedLists.push(blockEl.children[c]);
+          }
+        }
+      }
+
+      var trailingFrag = afterRange.extractContents();
+      // Remove any nested lists accidentally extracted into trailingFrag and put them on newBlock
+      newBlock.appendChild(trailingFrag);
+
+      if (blockEl.tagName === 'LI' && blockEl.classList.contains('md-task-item') && targetTagName === 'li') {
+        newBlock.className = 'md-list-item md-task-item';
+        newBlock.insertBefore(makeTaskCheckWrap(false), newBlock.firstChild);
+      }
+
+      // Clean trailing sentinel <br> or empty nodes
+      var hasContentInOld = !isBlockEmpty(blockEl);
+      if (!hasContentInOld) {
+        var checkKeep = blockEl.querySelector(':scope > .md-task-check-wrap');
+        blockEl.textContent = '';
+        if (checkKeep) blockEl.appendChild(checkKeep);
+        blockEl.appendChild(document.createElement('br'));
+        for (var nl = 0; nl < nestedLists.length; nl++) {
+          blockEl.appendChild(nestedLists[nl]);
+        }
+      }
+
+      var newCheck = newBlock.querySelector(':scope > .md-task-check-wrap');
+      if (isBlockEmpty(newBlock)) {
+        newBlock.textContent = '';
+        if (newCheck) newBlock.appendChild(newCheck);
+        newBlock.appendChild(document.createElement('br'));
+      }
+
+      blockEl.parentNode.insertBefore(newBlock, blockEl.nextSibling);
+      placeCaretAtStartOfElement(newBlock);
+      return newBlock;
+    }
+
+    function outdentListItem(li) {
+      var list = li.parentElement;
+      if (!list || (list.tagName !== 'UL' && list.tagName !== 'OL')) return false;
+      var parentLi = list.parentElement;
+      if (parentLi && parentLi.tagName === 'LI') {
+        // Move following siblings of li into a child list of li
+        var tailSiblings = [];
+        var sib = li.nextElementSibling;
+        while (sib) {
+          tailSiblings.push(sib);
+          sib = sib.nextElementSibling;
+        }
+        if (tailSiblings.length > 0) {
+          var subList = document.createElement(list.tagName.toLowerCase());
+          subList.className = list.className;
+          for (var s = 0; s < tailSiblings.length; s++) {
+            subList.appendChild(tailSiblings[s]);
+          }
+          li.appendChild(subList);
+        }
+        parentLi.parentElement.insertBefore(li, parentLi.nextSibling);
+        if (list.children.length === 0 && list.parentNode) {
+          list.parentNode.removeChild(list);
+        }
+        placeCaretAtStartOfElement(li);
+        return true;
+      }
+
+      // Exit top-level list to <p>
+      var p = document.createElement('p');
+      p.className = 'md-paragraph';
+      var inlineKids = getDirectListItemChildren(li);
+      for (var k = 0; k < inlineKids.length; k++) {
+        p.appendChild(inlineKids[k]);
+      }
+      if (isBlockEmpty(p)) {
+        p.textContent = '';
+        p.appendChild(document.createElement('br'));
+      }
+
+      var afterLis = [];
+      var curSib = li.nextElementSibling;
+      while (curSib) {
+        afterLis.push(curSib);
+        curSib = curSib.nextElementSibling;
+      }
+
+      var container = list.parentNode;
+      var insertAnchor = list.nextSibling;
+      if (li.parentNode) li.parentNode.removeChild(li);
+
+      if (afterLis.length > 0) {
+        var newList = document.createElement(list.tagName.toLowerCase());
+        newList.className = list.className;
+        for (var a = 0; a < afterLis.length; a++) {
+          newList.appendChild(afterLis[a]);
+        }
+        container.insertBefore(p, insertAnchor);
+        container.insertBefore(newList, insertAnchor);
+      } else {
+        container.insertBefore(p, insertAnchor);
+      }
+
+      if (list.children.length === 0 && list.parentNode) {
+        list.parentNode.removeChild(list);
+      }
+      placeCaretAtStartOfElement(p);
+      return true;
+    }
+
+    function indentListItem(li) {
+      var prevLi = li.previousElementSibling;
+      if (!prevLi || prevLi.tagName !== 'LI') return false;
+      var parentList = li.parentElement;
+      var targetSubList = null;
+      for (var c = prevLi.children.length - 1; c >= 0; c--) {
+        if (prevLi.children[c].tagName === 'UL' || prevLi.children[c].tagName === 'OL') {
+          targetSubList = prevLi.children[c];
+          break;
+        }
+      }
+      if (!targetSubList) {
+        targetSubList = document.createElement(parentList.tagName.toLowerCase());
+        targetSubList.className = parentList.className;
+        prevLi.appendChild(targetSubList);
+      }
+      targetSubList.appendChild(li);
+      placeCaretAtEndOfElement(li);
+      return true;
+    }
+
+    function exitBlockquoteParagraph(pEl) {
+      var bq = pEl.parentElement;
+      if (!bq || bq.tagName !== 'BLOCKQUOTE') return false;
+      var afterPs = [];
+      var sib = pEl.nextElementSibling;
+      while (sib) {
+        afterPs.push(sib);
+        sib = sib.nextElementSibling;
+      }
+      if (pEl.parentNode) pEl.parentNode.removeChild(pEl);
+
+      var newP = document.createElement('p');
+      newP.className = 'md-paragraph';
+      newP.appendChild(document.createElement('br'));
+
+      var container = bq.parentNode;
+      var anchor = bq.nextSibling;
+      container.insertBefore(newP, anchor);
+
+      if (afterPs.length > 0) {
+        var nextBq = document.createElement('blockquote');
+        nextBq.className = 'md-blockquote';
+        for (var i = 0; i < afterPs.length; i++) {
+          nextBq.appendChild(afterPs[i]);
+        }
+        container.insertBefore(nextBq, anchor);
+      }
+      if (bq.children.length === 0 && bq.parentNode) {
+        bq.parentNode.removeChild(bq);
+      }
+      placeCaretAtStartOfElement(newP);
+      return true;
+    }
+
+    function toggleInlineFormat(tagName) {
+      var range = getSelectionRange();
+      if (!range) return false;
+      var block = findClosestBlock(range.startContainer);
+      if (block && block.tagName === 'PRE') return false;
+
+      var upperTag = tagName.toUpperCase();
+      var ancestor =
+        range.startContainer.nodeType === 3
+          ? range.startContainer.parentElement
+          : range.startContainer;
+      var existing = ancestor && typeof ancestor.closest === 'function' ? ancestor.closest(tagName) : null;
+
+      if (range.collapsed) {
+        if (existing && editorEl.contains(existing)) {
+          // Exit existing inline tag
+          var nextSibling = existing.nextSibling;
+          if (!nextSibling || nextSibling.nodeType !== 3) {
+            nextSibling = document.createTextNode(MD_ZWS);
+            existing.parentNode.insertBefore(nextSibling, existing.nextSibling);
+            setCaret(nextSibling, 1);
+          } else {
+            setCaret(nextSibling, (nextSibling.nodeValue || '').indexOf(MD_ZWS) === 0 ? 1 : 0);
+          }
+          return true;
+        }
+        return false;
+      }
+
+      if (findClosestBlock(range.startContainer) !== findClosestBlock(range.endContainer)) {
+        return false;
+      }
+
+      pushUndoSnapshot(true);
+
+      if (existing && editorEl.contains(existing) && existing.contains(range.endContainer)) {
+        // Unwrap entire inline tag
+        var parent = existing.parentNode;
+        var firstChild = existing.firstChild;
+        var lastChild = existing.lastChild;
+        while (existing.firstChild) {
+          parent.insertBefore(existing.firstChild, existing);
+        }
+        parent.removeChild(existing);
+        if (firstChild && lastChild) {
+          var sel = window.getSelection();
+          var r = document.createRange();
+          r.setStartBefore(firstChild);
+          r.setEndAfter(lastChild);
+          sel.removeAllRanges();
+          sel.addRange(r);
+        }
+        notifyChange();
+        return true;
+      }
+
+      var selectedText = range.toString();
+      if (!selectedText) return false;
+      var el = document.createElement(tagName.toLowerCase());
+      if (upperTag === 'CODE') el.className = 'md-inline-code';
+      var frag = range.extractContents();
+      // Flatten same nested tag
+      var nested = frag.querySelectorAll(tagName.toLowerCase());
+      for (var n = 0; n < nested.length; n++) {
+        var np = nested[n].parentNode;
+        while (nested[n].firstChild) np.insertBefore(nested[n].firstChild, nested[n]);
+        np.removeChild(nested[n]);
+      }
+      el.appendChild(frag);
+      range.insertNode(el);
+
+      var afterZws = document.createTextNode(MD_ZWS);
+      el.parentNode.insertBefore(afterZws, el.nextSibling);
+      var newRange = document.createRange();
+      newRange.selectNodeContents(el);
+      var sel2 = window.getSelection();
+      sel2.removeAllRanges();
+      sel2.addRange(newRange);
+      notifyChange();
+      return true;
+    }
+
+    function handleEnter(isShift) {
+      var range = getSelectionRange();
+      if (!range) return false;
+      if (!range.collapsed) {
+        pushUndoSnapshot(true);
+        range.deleteContents();
+        range = getSelectionRange();
+      }
+      var block = findClosestBlock(range.startContainer);
+      if (!block) {
+        ensureRootParagraphs();
+        block = editorEl.firstElementChild;
+      }
+
+      if (block.tagName === 'PRE') {
+        pushUndoSnapshot(true);
+        if (isShift) {
+          var postPreP = document.createElement('p');
+          postPreP.className = 'md-paragraph';
+          postPreP.appendChild(document.createElement('br'));
+          block.parentNode.insertBefore(postPreP, block.nextSibling);
+          placeCaretAtStartOfElement(postPreP);
+        } else {
+          var codeEl = block.querySelector('code') || block;
+          if (codeEl.childNodes.length === 1 && codeEl.firstChild.nodeType === 1 && codeEl.firstChild.tagName === 'BR') {
+            codeEl.textContent = '';
+          }
+          var nlNode = document.createTextNode('\n');
+          var curR = getSelectionRange();
+          curR.insertNode(nlNode);
+          if (!nlNode.nextSibling) {
+            codeEl.appendChild(document.createElement('br'));
+          }
+          setCaret(nlNode, 1);
+        }
+        notifyChange();
+        return true;
+      }
+
+      if (isShift) {
+        pushUndoSnapshot(true);
+        var br = document.createElement('br');
+        range.insertNode(br);
+        var afterBr = br.nextSibling;
+        if (!afterBr || (afterBr.nodeType === 3 && stripZws(afterBr.nodeValue || '') === '')) {
+          var zws = document.createTextNode(MD_ZWS);
+          br.parentNode.insertBefore(zws, br.nextSibling);
+          if (!zws.nextSibling) {
+            br.parentNode.insertBefore(document.createElement('br'), zws.nextSibling);
+          }
+          setCaret(zws, 1);
+        } else if (afterBr.nodeType === 3) {
+          setCaret(afterBr, 0);
+        } else {
+          setCaret(br.parentNode, Array.prototype.indexOf.call(br.parentNode.childNodes, br) + 1);
+        }
+        notifyChange();
+        return true;
+      }
+
+      if (tryLiveBlockTrigger('Enter')) {
+        notifyChange();
+        return true;
+      }
+
+      pushUndoSnapshot(true);
+      if (block.tagName === 'LI') {
+        if (isBlockEmpty(block)) {
+          outdentListItem(block);
+        } else {
+          splitBlockAtCaret(block, 'li');
+        }
+        notifyChange();
+        return true;
+      }
+
+      if (block.parentElement && block.parentElement.tagName === 'BLOCKQUOTE' && isBlockEmpty(block)) {
+        exitBlockquoteParagraph(block);
+        notifyChange();
+        return true;
+      }
+
+      splitBlockAtCaret(block, 'p');
+      notifyChange();
+      return true;
+    }
+
+    function handleBeforeInput(e) {
+      if (suppressInput) return;
+      var type = e.inputType || '';
+      if (
+        type === 'insertParagraph' ||
+        type === 'insertLineBreak' ||
+        (type === 'insertText' && e.data === '\n')
+      ) {
+        e.preventDefault();
+        if (Date.now() - lastKeydownEnterAt < 40) {
+          return;
+        }
+        lastKeydownEnterAt = 0;
+        handleEnter(type === 'insertLineBreak');
+      }
+    }
+
+    function handleKeydown(e) {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+        e.preventDefault();
+        if (typeof opts.onSubmit === 'function') opts.onSubmit();
+        return;
+      }
+
+      // Let autocomplete or caller inspect keydown first
+      if (typeof opts.onKeyDown === 'function') {
+        opts.onKeyDown(e);
+        if (e.defaultPrevented) return;
+      }
+
+      var mod = e.metaKey || e.ctrlKey;
+      if (mod && !e.altKey) {
+        var lower = e.key.toLowerCase();
+        if (lower === 'z' && !e.shiftKey) {
+          e.preventDefault();
+          performUndo();
+          return;
+        }
+        if ((lower === 'z' && e.shiftKey) || (lower === 'y' && !e.shiftKey)) {
+          e.preventDefault();
+          performRedo();
+          return;
+        }
+        if (lower === 'b' && !e.shiftKey) {
+          e.preventDefault();
+          toggleInlineFormat('strong');
+          return;
+        }
+        if (lower === 'i' && !e.shiftKey) {
+          e.preventDefault();
+          toggleInlineFormat('em');
+          return;
+        }
+        if ((lower === 'e' || e.key === '`') && !e.shiftKey) {
+          e.preventDefault();
+          toggleInlineFormat('code');
+          return;
+        }
+        if (lower === 'x' && e.shiftKey) {
+          e.preventDefault();
+          toggleInlineFormat('del');
+          return;
+        }
+      }
+
+      if (e.key === 'Escape') {
+        if (typeof opts.onEscape === 'function') {
+          opts.onEscape(e);
+        }
+        return;
+      }
+
+      var range = getSelectionRange();
+      if (!range) return;
+      var block = findClosestBlock(range.startContainer);
+
+      if (e.key === 'Tab') {
+        if (block && block.tagName === 'LI') {
+          e.preventDefault();
+          pushUndoSnapshot(true);
+          if (e.shiftKey) {
+            outdentListItem(block);
+          } else {
+            indentListItem(block);
+          }
+          notifyChange();
+          return;
+        }
+        if (block && block.tagName === 'PRE') {
+          e.preventDefault();
+          pushUndoSnapshot(true);
+          range.deleteContents();
+          var tabNode = document.createTextNode('  ');
+          range.insertNode(tabNode);
+          setCaret(tabNode, 2);
+          notifyChange();
+          return;
+        }
+      }
+
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        lastKeydownEnterAt = Date.now();
+        handleEnter(Boolean(e.shiftKey));
+        return;
+      }
+
+      if (e.key === 'Backspace' && range.collapsed) {
+        // Handle backspace right after ZWS guard node
+        if (
+          range.startContainer.nodeType === 3 &&
+          range.startContainer.nodeValue === MD_ZWS &&
+          range.startOffset === 1
+        ) {
+          var zwsNode = range.startContainer;
+          var prevInline = zwsNode.previousSibling;
+          if (prevInline && prevInline.nodeType === 1 && prevInline.tagName !== 'BR') {
+            e.preventDefault();
+            pushUndoSnapshot(true);
+            zwsNode.parentNode.removeChild(zwsNode);
+            placeCaretAtEndOfElement(prevInline);
+            var endR = getSelectionRange();
+            if (endR && endR.startContainer.nodeType === 3 && endR.startOffset > 0) {
+              var tn = endR.startContainer;
+              tn.nodeValue = tn.nodeValue.slice(0, endR.startOffset - 1) + tn.nodeValue.slice(endR.startOffset);
+              setCaret(tn, endR.startOffset - 1);
+              if (stripZws(prevInline.textContent || '') === '' && prevInline.parentNode) {
+                var pp = prevInline.parentNode;
+                pp.removeChild(prevInline);
+                if (!pp.firstChild) pp.appendChild(document.createElement('br'));
+              }
+            }
+            notifyChange();
+            return;
+          }
+        }
+
+        if (block && isCaretAtStartOfBlock(block, range)) {
+          if (/^H[1-6]$/.test(block.tagName)) {
+            e.preventDefault();
+            pushUndoSnapshot(true);
+            var normP = document.createElement('p');
+            normP.className = 'md-paragraph';
+            while (block.firstChild) normP.appendChild(block.firstChild);
+            if (!normP.firstChild) normP.appendChild(document.createElement('br'));
+            block.parentNode.replaceChild(normP, block);
+            placeCaretAtStartOfElement(normP);
+            notifyChange();
+            return;
+          }
+          if (block.tagName === 'LI') {
+            e.preventDefault();
+            pushUndoSnapshot(true);
+            if (block.classList.contains('md-task-item')) {
+              block.classList.remove('md-task-item', 'is-checked');
+              var cw = block.querySelector(':scope > .md-task-check-wrap');
+              if (cw) block.removeChild(cw);
+              placeCaretAtStartOfElement(block);
+            } else {
+              outdentListItem(block);
+            }
+            notifyChange();
+            return;
+          }
+          if (
+            block.tagName === 'P' &&
+            block.parentElement &&
+            block.parentElement.tagName === 'BLOCKQUOTE' &&
+            block === block.parentElement.firstElementChild
+          ) {
+            e.preventDefault();
+            pushUndoSnapshot(true);
+            var bqParent = block.parentElement;
+            bqParent.parentNode.insertBefore(block, bqParent);
+            if (bqParent.children.length === 0 && bqParent.parentNode) {
+              bqParent.parentNode.removeChild(bqParent);
+            }
+            placeCaretAtStartOfElement(block);
+            notifyChange();
+            return;
+          }
+          if (block.tagName === 'PRE' && isBlockEmpty(block)) {
+            e.preventDefault();
+            pushUndoSnapshot(true);
+            var pFromPre = document.createElement('p');
+            pFromPre.className = 'md-paragraph';
+            pFromPre.appendChild(document.createElement('br'));
+            block.parentNode.replaceChild(pFromPre, block);
+            placeCaretAtStartOfElement(pFromPre);
+            notifyChange();
+            return;
+          }
+          if (
+            block.tagName === 'P' &&
+            block.previousElementSibling &&
+            block.previousElementSibling.tagName === 'HR'
+          ) {
+            e.preventDefault();
+            pushUndoSnapshot(true);
+            editorEl.removeChild(block.previousElementSibling);
+            placeCaretAtStartOfElement(block);
+            notifyChange();
+            return;
+          }
+        }
+      }
+    }
+
+    function handleInput(e) {
+      if (suppressInput) return;
+      cleanZwsInEditor();
+      ensureRootParagraphs();
+
+      tryLiveBlockTrigger(' ');
+      if (e && e.data && e.data.length > 1) {
+        if (!tryMultiCharInlineTransform()) {
+          tryLiveInlineTrigger();
+        }
+      } else {
+        tryLiveInlineTrigger();
+      }
+      pushUndoSnapshot(false);
+      notifyChange();
+    }
+
+    function handlePaste(e) {
+      var text = e.clipboardData ? e.clipboardData.getData('text/plain') : '';
+      if (!text) return;
+      e.preventDefault();
+      pushUndoSnapshot(true);
+
+      var range = getSelectionRange();
+      if (!range) return;
+      if (!range.collapsed) {
+        range.deleteContents();
+      }
+      var block = findClosestBlock(range.startContainer);
+      if (block && block.tagName === 'PRE') {
+        var cleanTxt = text.replace(/\r\n?/g, '\n');
+        var tn = document.createTextNode(cleanTxt);
+        range.insertNode(tn);
+        setCaret(tn, cleanTxt.length);
+        notifyChange();
+        return;
+      }
+
+      var normalized = text.replace(/\r\n?/g, '\n');
+      var parsedBlocks = parseMarkdownBlocks(normalized);
+      if (
+        parsedBlocks.length === 1 &&
+        parsedBlocks[0].type === 'paragraph' &&
+        normalized.indexOf('\n') === -1
+      ) {
+        var inlineFrag = renderInlineTokensToFragment(
+          parseMarkdownInline(normalized, [], { parseTags: false }),
+          { forEditor: true }
+        );
+        var lastInserted = inlineFrag.lastChild;
+        range.insertNode(inlineFrag);
+        if (lastInserted) {
+          if (lastInserted.nodeType === 3) {
+            setCaret(lastInserted, (lastInserted.nodeValue || '').length);
+          } else {
+            var afterPasteZws = document.createTextNode(MD_ZWS);
+            lastInserted.parentNode.insertBefore(afterPasteZws, lastInserted.nextSibling);
+            setCaret(afterPasteZws, 1);
+          }
+        }
+        notifyChange();
+        return;
+      }
+
+      // Multi-block or block-level markdown paste
+      if (!block) {
+        ensureRootParagraphs();
+        block = editorEl.firstElementChild;
+      }
+      var frag = renderMarkdownBlocksToFragment(
+        parsedBlocks,
+        {
+          forEditor: true,
+          knownTagPaths: [],
+          parseTags: false,
+          onEditorTaskToggle: notifyChange
+        },
+        { count: 0 }
+      );
+      var lastBlock = frag.lastElementChild;
+      if (isBlockEmpty(block) && block.parentNode === editorEl) {
+        editorEl.replaceChild(frag, block);
+      } else {
+        var anchorBlock = block.parentElement && block.parentElement.tagName === 'BLOCKQUOTE'
+          ? block.parentElement
+          : block.closest('ul, ol') || block;
+        anchorBlock.parentNode.insertBefore(frag, anchorBlock.nextSibling);
+      }
+      if (lastBlock) {
+        if (lastBlock.tagName === 'HR') {
+          var tailP = document.createElement('p');
+          tailP.className = 'md-paragraph';
+          tailP.appendChild(document.createElement('br'));
+          lastBlock.parentNode.insertBefore(tailP, lastBlock.nextSibling);
+          placeCaretAtStartOfElement(tailP);
+        } else {
+          placeCaretAtEndOfElement(lastBlock);
+        }
+      }
+      notifyChange();
+    }
+
+    function handleClick(e) {
+      var link = e.target && typeof e.target.closest === 'function' ? e.target.closest('a.md-link') : null;
+      if (link && editorEl.contains(link)) {
+        if (e.metaKey || e.ctrlKey) {
+          e.preventDefault();
+          var href = link.getAttribute('href');
+          if (href) window.open(href, '_blank', 'noopener,noreferrer');
+        } else {
+          e.preventDefault();
+        }
+      }
+    }
+
+    function notifyChange() {
+      syncEmptyState();
+      if (typeof opts.onChange === 'function') {
+        opts.onChange(serializeEditorToMarkdown(editorEl));
+      }
+    }
+
+    function setMarkdown(md, setOpts) {
+      suppressInput = true;
+      renderMarkdownIntoElement(editorEl, md || '', {
+        forEditor: true,
+        knownTagPaths: [],
+        parseTags: false,
+        onEditorTaskToggle: notifyChange
+      });
+      suppressInput = false;
+      syncEmptyState();
+      if (!setOpts || !setOpts.skipUndoReset) {
+        undoStack = [{ md: serializeEditorToMarkdown(editorEl), offset: 0 }];
+        redoStack = [];
+      }
+    }
+
+    function clear() {
+      setMarkdown('');
+    }
+
+    function getMarkdown() {
+      return serializeEditorToMarkdown(editorEl);
+    }
+
+    function getPlainText() {
+      return markdownToPlainText(getMarkdown());
+    }
+
+    function getActiveTagTokenFromCaret() {
+      var range = getSelectionRange();
+      if (!range || !range.collapsed || range.startContainer.nodeType !== 3) return null;
+      var textNode = range.startContainer;
+      if (textNode.parentElement && textNode.parentElement.closest('pre, code, a')) {
+        return null;
+      }
+      var rawBefore = (textNode.nodeValue || '').slice(0, range.startOffset);
+      var lastHash = rawBefore.lastIndexOf('#');
+      if (lastHash === -1) return null;
+
+      if (lastHash > 0) {
+        var chBefore = rawBefore[lastHash - 1];
+        if (chBefore !== MD_ZWS && !/[\s(\[{"',;*+]/.test(chBefore)) {
+          return null;
+        }
+      } else {
+        // Check preceding sibling in same block if # is at offset 0 of textNode
+        var prev = textNode.previousSibling;
+        while (prev && prev.nodeType === 3 && stripZws(prev.nodeValue || '') === '') {
+          prev = prev.previousSibling;
+        }
+        if (prev && !(prev.nodeType === 1 && prev.classList && prev.classList.contains('md-task-check-wrap'))) {
+          var prevText = stripZws(prev.textContent || '');
+          if (prevText && !/[\s(\[{"',;*+]$/.test(prevText) && !(prev.nodeType === 1 && prev.tagName === 'BR')) {
+            return null;
+          }
+        }
+      }
+
+      var fragment = stripZws(rawBefore.slice(lastHash + 1));
+      if (/[,;!?()[\]{}]/.test(fragment)) {
+        return null;
+      }
+
+      return {
+        start: lastHash,
+        end: range.startOffset,
+        query: fragment.trim().toLowerCase(),
+        textNode: textNode
+      };
+    }
+
+    function replaceTagToken(tokenInfo, insertionText) {
+      if (!tokenInfo || !tokenInfo.textNode || !editorEl.contains(tokenInfo.textNode)) return;
+      pushUndoSnapshot(true);
+      var tn = tokenInfo.textNode;
+      var val = tn.nodeValue || '';
+      var before = val.slice(0, tokenInfo.start);
+      var after = val.slice(tokenInfo.end);
+      var needsSpace = after.length === 0 || !/^\s/.test(after);
+      var fullInsert = insertionText + (needsSpace ? ' ' : '');
+      tn.nodeValue = before + fullInsert + after;
+      setCaret(tn, before.length + fullInsert.length);
+      notifyChange();
+    }
+
+    editorEl.addEventListener('keydown', handleKeydown);
+    editorEl.addEventListener('beforeinput', handleBeforeInput);
+    editorEl.addEventListener('input', handleInput);
+    editorEl.addEventListener('paste', handlePaste);
+    editorEl.addEventListener('click', handleClick);
+    editorEl.addEventListener('blur', function () {
+      if (typeof opts.onBlur === 'function') opts.onBlur();
+    });
+
+    setMarkdown(opts.initialMarkdown || '');
+
+    return {
+      element: editorEl,
+      getMarkdown: getMarkdown,
+      getPlainText: getPlainText,
+      setMarkdown: setMarkdown,
+      clear: clear,
+      isEmpty: isEditorEmpty,
+      focus: function () {
+        editorEl.focus();
+      },
+      focusEnd: function () {
+        editorEl.focus();
+        placeCaretAtEndOfElement(editorEl.lastElementChild || editorEl);
+      },
+      getActiveTagToken: getActiveTagTokenFromCaret,
+      replaceTagToken: replaceTagToken
+    };
+  }
+
+  // =========================================================================
   // Composer Live Clock, Preview & Tag Autocomplete
   // =========================================================================
 
@@ -3402,7 +6235,7 @@
 
   function updateComposerMinifiedBar() {
     if (!dom.composerMinifiedBar) return;
-    var bodyDraft = dom.composerBody.value.trim();
+    var bodyDraft = composerEditor ? composerEditor.getPlainText().trim() : '';
     var headerDraft = dom.composerHeader.value.trim();
     var draft = bodyDraft || headerDraft;
 
@@ -3620,16 +6453,16 @@
 
   function expandFloatingComposer() {
     if (!state.composerFloating) {
-      dom.composerBody.focus();
+      if (composerEditor) composerEditor.focus();
+      else dom.composerBody.focus();
       return;
     }
     state.composerExpandedWhileScrolled = true;
     applyComposerFloatingClasses();
-    autoResizeTextarea(dom.composerBody);
-    dom.composerBody.focus();
-    var len = dom.composerBody.value.length;
-    if (typeof dom.composerBody.setSelectionRange === 'function') {
-      dom.composerBody.setSelectionRange(len, len);
+    if (composerEditor) {
+      composerEditor.focusEnd();
+    } else {
+      dom.composerBody.focus();
     }
   }
 
@@ -3668,6 +6501,7 @@
   }
 
   function autoResizeTextarea(textarea) {
+    if (!textarea || textarea.tagName !== 'TEXTAREA') return;
     textarea.style.height = 'auto';
     var nextHeight = Math.max(82, Math.min(textarea.scrollHeight, 320));
     textarea.style.height = nextHeight + 'px';
@@ -3685,14 +6519,15 @@
 
   function renderComposerPreview() {
     var knownPaths = getKnownTagPaths();
+    var composerMd = composerEditor ? composerEditor.getMarkdown() : '';
     var meta = extractSnippetMeta(
       dom.composerHeader.value,
-      dom.composerBody.value,
+      composerMd,
       knownPaths
     );
     var inherited = applyInheritedTag(
       dom.composerHeader.value,
-      dom.composerBody.value,
+      composerMd,
       getActiveInheritedTag(),
       knownPaths
     );
@@ -3743,6 +6578,9 @@
   }
 
   function getActiveTagToken(inputEl) {
+    if (inputEl === dom.composerBody && composerEditor) {
+      return composerEditor.getActiveTagToken();
+    }
     var value = inputEl.value;
     var caret = typeof inputEl.selectionStart === 'number' ? inputEl.selectionStart : value.length;
     var beforeCaret = value.slice(0, caret);
@@ -3773,6 +6611,7 @@
       activeIndex: -1,
       tokenStart: -1,
       tokenEnd: -1,
+      tokenTextNode: null,
       targetEl: null,
       menuEl: null
     };
@@ -3814,6 +6653,7 @@
       activeIndex: 0,
       tokenStart: token.start,
       tokenEnd: token.end,
+      tokenTextNode: token.textNode || null,
       targetEl: targetEl,
       menuEl: menuEl
     };
@@ -3864,6 +6704,18 @@
     var targetEl = state.autocomplete.targetEl;
     if (!chosen || !targetEl) return;
 
+    if (targetEl === dom.composerBody && composerEditor && state.autocomplete.tokenTextNode) {
+      var tokenInfo = {
+        start: state.autocomplete.tokenStart,
+        end: state.autocomplete.tokenEnd,
+        textNode: state.autocomplete.tokenTextNode
+      };
+      hideAutocomplete();
+      composerEditor.replaceTagToken(tokenInfo, '#' + chosen);
+      renderComposerPreview();
+      return;
+    }
+
     var val = targetEl.value;
     var before = val.slice(0, state.autocomplete.tokenStart);
     var after = val.slice(state.autocomplete.tokenEnd);
@@ -3875,9 +6727,6 @@
     targetEl.value = nextVal;
     targetEl.setSelectionRange(nextCaret, nextCaret);
     hideAutocomplete();
-    if (targetEl === dom.composerBody) {
-      autoResizeTextarea(dom.composerBody);
-    }
     renderComposerPreview();
   }
 
@@ -4358,13 +7207,14 @@
   // =========================================================================
 
   function handleSaveSnippet() {
-    var body = dom.composerBody.value.trim();
-    if (!body) {
-      dom.composerBody.focus();
+    var rawMd = composerEditor ? composerEditor.getMarkdown() : '';
+    if (!rawMd.trim()) {
+      if (composerEditor) composerEditor.focus();
+      else dom.composerBody.focus();
       return;
     }
 
-    var cleanBody = dom.composerBody.value.replace(/\s+$/, '');
+    var cleanBody = rawMd.replace(/\s+$/, '');
     var headerRaw = dom.composerHeader.value.trim();
     var inherited = applyInheritedTag(
       headerRaw,
@@ -4414,8 +7264,9 @@
 
     var wasFloating = state.composerFloating;
 
-    dom.composerBody.value = '';
-    autoResizeTextarea(dom.composerBody);
+    if (composerEditor) {
+      composerEditor.clear();
+    }
 
     if (!dom.pinHeader.checked) {
       dom.composerHeader.value = '';
@@ -4436,11 +7287,11 @@
       );
       if (!dom.pinHeader.checked) {
         collapseFloatingComposer();
-      } else {
-        dom.composerBody.focus();
+      } else if (composerEditor) {
+        composerEditor.focus();
       }
-    } else {
-      dom.composerBody.focus();
+    } else if (composerEditor) {
+      composerEditor.focus();
     }
   }
 
@@ -5430,28 +8281,32 @@
     renderNodes(tree, dom.tagTree);
   }
 
-  function renderBodyWithInlineTags(bodyEl, body, matches) {
-    bodyEl.textContent = '';
-    if (!Array.isArray(matches) || matches.length === 0) {
-      bodyEl.textContent = body;
-      return;
-    }
-
-    var cursor = 0;
-    for (var i = 0; i < matches.length; i++) {
-      var m = matches[i];
-      if (m.start > cursor) {
-        bodyEl.appendChild(document.createTextNode(body.slice(cursor, m.start)));
+  function toggleSnippetMarkdownTask(snippetId, taskIndex) {
+    applyCardSnippetMutation(snippetId, function (prev, knownPaths) {
+      var nextBody = toggleMarkdownTaskAtIndex(prev.body, taskIndex);
+      if (nextBody === prev.body) {
+        return { changed: false, snippet: prev };
       }
-      var inlineTagEl = createTagPillElement(m.tag, true, 'inline-tag');
-      inlineTagEl.classList.remove('tag-pill');
-      bodyEl.appendChild(inlineTagEl);
-      cursor = m.end;
-    }
+      var nextHeaderRaw = formatHeaderFromSnippet(prev).trim();
+      var updated = cloneSnippetWithMeta(prev, nextHeaderRaw, nextBody, knownPaths);
+      return { changed: true, snippet: updated };
+    });
+  }
 
-    if (cursor < body.length) {
-      bodyEl.appendChild(document.createTextNode(body.slice(cursor)));
-    }
+  function renderBodyWithInlineTags(bodyEl, body, _matches, options) {
+    var opts = options || {};
+    var knownPaths = opts.knownTagPaths || getKnownTagPaths();
+    var snippetId = opts.snippetId || null;
+    renderMarkdownIntoElement(bodyEl, body, {
+      forEditor: false,
+      knownTagPaths: knownPaths,
+      parseTags: true,
+      onToggleTask: snippetId
+        ? function (taskIdx) {
+            toggleSnippetMarkdownTask(snippetId, taskIdx);
+          }
+        : null
+    });
   }
 
   function renderReminders() {
@@ -5499,7 +8354,8 @@
 
       var textEl = document.createElement('div');
       textEl.className = 'reminder-item-text';
-      textEl.textContent = snippet.title ? snippet.title + ' — ' + snippet.body : snippet.body;
+      var plainReminderBody = markdownToPlainText(snippet.body) || snippet.body;
+      textEl.textContent = snippet.title ? snippet.title + ' — ' + plainReminderBody : plainReminderBody;
 
       var metaEl = document.createElement('div');
       metaEl.className = 'reminder-item-meta';
@@ -6188,11 +9044,32 @@
       headerInput.placeholder = 'Optional header or direct tags — e.g. #work/project 1/etc';
       headerInput.value = formatHeaderFromSnippet(snippet);
 
-      var bodyInput = document.createElement('textarea');
-      bodyInput.className = 'snippet-edit-body';
-      bodyInput.value = snippet.body;
+      var bodyInput = document.createElement('div');
+      bodyInput.className = 'snippet-edit-body md-editor';
+      bodyInput.setAttribute('contenteditable', 'true');
+      bodyInput.setAttribute('role', 'textbox');
+      bodyInput.setAttribute('aria-multiline', 'true');
+      bodyInput.setAttribute('tabindex', '0');
+      bodyInput.setAttribute('data-placeholder', 'Write markdown or plain notes…');
 
       var taskEditor = buildInlineTaskEditor(isTask, snippet.task);
+
+      var editEditor = createMarkdownEditor(bodyInput, {
+        initialMarkdown: snippet.body,
+        onSubmit: function () {
+          saveEditedSnippet(
+            snippet.id,
+            headerInput.value,
+            editEditor.getMarkdown(),
+            taskEditor.getResult(),
+            dateInput.value
+          );
+        },
+        onEscape: function () {
+          state.editingId = null;
+          renderSnippets();
+        }
+      });
 
       var actionsRow = document.createElement('div');
       actionsRow.className = 'snippet-edit-actions';
@@ -6224,7 +9101,7 @@
         saveEditedSnippet(
           snippet.id,
           headerInput.value,
-          bodyInput.value,
+          editEditor.getMarkdown(),
           taskEditor.getResult(),
           dateInput.value
         );
@@ -6239,25 +9116,9 @@
       dateInput.addEventListener('keydown', handleEditEscape);
       headerInput.addEventListener('keydown', handleEditEscape);
 
-      bodyInput.addEventListener('keydown', function (e) {
-        if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-          e.preventDefault();
-          saveEditedSnippet(
-            snippet.id,
-            headerInput.value,
-            bodyInput.value,
-            taskEditor.getResult(),
-            dateInput.value
-          );
-        } else if (e.key === 'Escape') {
-          state.editingId = null;
-          renderSnippets();
-        }
-      });
-
       card.appendChild(form);
       setTimeout(function () {
-        bodyInput.focus();
+        editEditor.focusEnd();
       }, 0);
       return card;
     }
@@ -6495,8 +9356,11 @@
     }
 
     var bodyEl = document.createElement('div');
-    bodyEl.className = 'snippet-body';
-    renderBodyWithInlineTags(bodyEl, snippet.body, inlineParsed.matches);
+    bodyEl.className = 'snippet-body md-rendered';
+    renderBodyWithInlineTags(bodyEl, snippet.body, inlineParsed.matches, {
+      knownTagPaths: knownPaths,
+      snippetId: snippet.id
+    });
     card.appendChild(bodyEl);
 
     if (isTask) {
@@ -8313,26 +11177,6 @@
       setTimeout(hideAutocomplete, 120);
     });
 
-    dom.composerBody.addEventListener('input', function () {
-      autoResizeTextarea(dom.composerBody);
-      renderComposerPreview();
-      updateComposerMinifiedBar();
-      updateAutocomplete(dom.composerBody, dom.bodyTagAutocomplete);
-    });
-
-    dom.composerBody.addEventListener('keydown', function (e) {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-        e.preventDefault();
-        handleSaveSnippet();
-        return;
-      }
-      handleAutocompleteKeydown(e, dom.bodyTagAutocomplete);
-    });
-
-    dom.composerBody.addEventListener('blur', function () {
-      setTimeout(hideAutocomplete, 120);
-    });
-
     wireTaskFormControls(getComposerTaskControlEls(), null);
     dom.composerTaskToggle.addEventListener('click', function () {
       setComposerTaskActive(!state.composerTaskActive);
@@ -8352,6 +11196,21 @@
     });
   }
 
+  var composerEditor = createMarkdownEditor(dom.composerBody, {
+    onChange: function () {
+      renderComposerPreview();
+      updateComposerMinifiedBar();
+      updateAutocomplete(dom.composerBody, dom.bodyTagAutocomplete);
+    },
+    onSubmit: handleSaveSnippet,
+    onKeyDown: function (e) {
+      handleAutocompleteKeydown(e, dom.bodyTagAutocomplete);
+    },
+    onBlur: function () {
+      setTimeout(hideAutocomplete, 120);
+    }
+  });
+
   bindEvents();
   updateComposerClock();
   setInterval(updateComposerClock, 1000);
@@ -8362,5 +11221,5 @@
   applyComposerFloatingClasses();
   renderAll();
   syncComposerFloatingState();
-  dom.composerBody.focus();
+  composerEditor.focus();
 })();

@@ -239,14 +239,16 @@
               </div>
 
               <div class="composer-body-wrap">
-                <textarea
+                <div
                   id="composer-body"
-                  class="composer-body-input"
-                  rows="3"
-                  autofocus
-                  placeholder="Write a snippet immediately… Use #tags inline or in the header above (⌘/Ctrl + Enter to save)"
+                  class="composer-body-input md-editor is-empty"
+                  contenteditable="true"
+                  role="textbox"
+                  aria-multiline="true"
+                  tabindex="0"
+                  data-placeholder="Write immediately… Markdown (# heading, **bold**, - list, `code`) + #tags (⌘/Ctrl + Enter to save)"
                   aria-label="Snippet text"
-                ></textarea>
+                ><p><br></p></div>
                 <div id="body-tag-autocomplete" class="tag-autocomplete" role="listbox" aria-label="Inline tag suggestions" hidden></div>
               </div>
 
