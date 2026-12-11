@@ -543,6 +543,7 @@ button {
   font-family: inherit;
   font-size: 12.5px;
   font-weight: 500;
+  line-height: 1.2;
   outline: none;
   cursor: pointer;
   transition: border-color 0.14s ease, box-shadow 0.14s ease, background 0.14s ease, color 0.14s ease;
@@ -552,6 +553,10 @@ button {
 .priority-filter-btn:hover {
   border-color: var(--border-strong);
   color: var(--text-primary);
+}
+
+.priority-filter-btn:hover {
+  background: var(--bg-surface-hover);
 }
 
 .toolbar-select:focus,
@@ -568,118 +573,31 @@ button {
   font-weight: 600;
 }
 
-.priority-filter-wrap {
-  position: relative;
+.priority-filter-group {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
 }
 
 .priority-filter-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  max-width: 220px;
+  gap: 5px;
+  padding: 5px 9px;
   background: var(--bg-page);
-}
-
-.priority-filter-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.priority-filter-caret {
-  flex-shrink: 0;
-  color: var(--text-muted);
-  transition: transform 0.14s ease;
-}
-
-.priority-filter-btn[aria-expanded="true"] .priority-filter-caret {
-  transform: rotate(180deg);
-}
-
-.priority-filter-popover {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  z-index: 55;
-  min-width: 186px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-lg);
-  padding: 5px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.priority-filter-popover[hidden] {
-  display: none;
-}
-
-.priority-filter-divider {
-  height: 1px;
-  background: var(--border);
-  margin: 3px 4px;
-}
-
-.priority-filter-option {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-primary);
-  font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 500;
-  text-align: left;
-  cursor: pointer;
-  transition: background 0.12s ease, color 0.12s ease;
-}
-
-.priority-filter-option:hover,
-.priority-filter-option:focus-visible {
-  background: var(--bg-muted);
-  outline: none;
-}
-
-.priority-filter-option.is-selected {
+.priority-filter-btn.is-active:hover {
   background: var(--accent-soft);
-  color: var(--accent-text);
-  font-weight: 600;
-}
-
-.priority-filter-check {
-  width: 15px;
-  height: 15px;
-  border-radius: 4px;
-  border: 1.5px solid var(--border-strong);
-  background: var(--bg-surface);
-  color: transparent;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1;
-  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
-}
-
-.priority-filter-option.is-selected .priority-filter-check {
-  background: var(--accent);
   border-color: var(--accent);
-  color: #ffffff;
+  color: var(--accent-text);
 }
 
 .priority-filter-dot {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 999px;
   flex-shrink: 0;
 }
@@ -711,11 +629,6 @@ button {
 
 .priority-filter-dot.is-priority-high {
   background: var(--danger);
-}
-
-.priority-filter-option-label {
-  flex: 1;
-  white-space: nowrap;
 }
 
 .workspace-content {

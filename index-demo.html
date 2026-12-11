@@ -386,23 +386,13 @@
           <div id="timeline-order-row" class="timeline-toolbar-row timeline-order-row">
             <button type="button" id="btn-clock-format" class="btn btn-subtle btn-sm clock-format-btn" title="Toggle 12-hour or 24-hour timestamps">12h</button>
 
-            <div id="priority-filter-wrap" class="priority-filter-wrap">
-              <button
-                type="button"
-                id="priority-filter"
-                class="toolbar-select priority-filter-btn"
-                aria-haspopup="menu"
-                aria-expanded="false"
-                aria-controls="priority-filter-popover"
-                aria-label="Filter by priority"
-                title="Filter timeline by priority"
-              >
-                <span id="priority-filter-label" class="priority-filter-label">All Priorities</span>
-                <svg class="priority-filter-caret" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <polyline points="6 9 12 15 18 9"></polyline>
-                </svg>
-              </button>
-              <div id="priority-filter-popover" class="priority-filter-popover" role="menu" aria-label="Filter by priority" hidden></div>
+            <div id="priority-filter" class="priority-filter-group" role="group" aria-label="Filter by priority">
+              <button type="button" class="priority-filter-btn is-active" data-priority="all" aria-pressed="true" title="Show all priorities">All</button>
+              <button type="button" class="priority-filter-btn" data-priority="high" aria-pressed="false" title="Filter by high priority"><span class="priority-filter-dot is-priority-high" aria-hidden="true"></span><span>High</span></button>
+              <button type="button" class="priority-filter-btn" data-priority="medium" aria-pressed="false" title="Filter by medium priority"><span class="priority-filter-dot is-priority-medium" aria-hidden="true"></span><span>Medium</span></button>
+              <button type="button" class="priority-filter-btn" data-priority="normal" aria-pressed="false" title="Filter by normal priority"><span class="priority-filter-dot is-priority-normal" aria-hidden="true"></span><span>Normal</span></button>
+              <button type="button" class="priority-filter-btn" data-priority="low" aria-pressed="false" title="Filter by low priority"><span class="priority-filter-dot is-priority-low" aria-hidden="true"></span><span>Low</span></button>
+              <button type="button" class="priority-filter-btn" data-priority="none" aria-pressed="false" title="Filter by no priority"><span class="priority-filter-dot is-priority-none" aria-hidden="true"></span><span>No priority</span></button>
             </div>
 
             <div id="sort-controls" class="timeline-sort-controls">

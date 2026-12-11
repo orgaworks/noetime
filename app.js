@@ -1691,9 +1691,6 @@
     toolbarExpandedWhileScrolled: false,
     toolbarDockedHeight: 0,
     priorityFilter: [],
-    priorityMenu: {
-      isOpen: false
-    },
     searchQuery: '',
     expandedTags: Object.create(null),
     editingId: null,
@@ -1761,10 +1758,7 @@
     btnImport: document.getElementById('btn-import'),
     importFile: document.getElementById('import-file'),
     searchInput: document.getElementById('search-input'),
-    priorityFilterWrap: document.getElementById('priority-filter-wrap'),
     priorityFilter: document.getElementById('priority-filter'),
-    priorityFilterLabel: document.getElementById('priority-filter-label'),
-    priorityFilterPopover: document.getElementById('priority-filter-popover'),
     viewTimeline: document.getElementById('view-timeline'),
     viewList: document.getElementById('view-list'),
     viewAgenda: document.getElementById('view-agenda'),
@@ -2230,13 +2224,6 @@
     medium: 'Medium Priority',
     high: 'High Priority'
   };
-  var PRIORITY_FILTER_OPTIONS = [
-    { value: 'none', label: 'No Priority', dotClass: 'is-priority-none' },
-    { value: 'low', label: 'Low Priority', dotClass: 'is-priority-low' },
-    { value: 'normal', label: 'Normal Priority', dotClass: 'is-priority-normal' },
-    { value: 'medium', label: 'Medium Priority', dotClass: 'is-priority-medium' },
-    { value: 'high', label: 'High Priority', dotClass: 'is-priority-high' }
-  ];
 
   function formatPriorityFilterSummary(selected) {
     if (!Array.isArray(selected) || selected.length === 0) {
@@ -2323,9 +2310,6 @@
     dom.toolbarMinifiedBar.setAttribute('aria-expanded', isMinified ? 'false' : 'true');
     dom.toolbarFull.hidden = isMinified;
     dom.toolbarMinimizeBtn.hidden = !isExpandedFloating;
-    if (isMinified && state.priorityMenu.isOpen) {
-      closePriorityPopover();
-    }
 
     updateToolbarMinifiedBar();
     updateStickyOffsets();
@@ -3909,130 +3893,16 @@
     });
   }
 
-  function closePriorityPopover() {
-    state.priorityMenu.isOpen = false;
-    dom.priorityFilter.setAttribute('aria-expanded', 'false');
-    dom.priorityFilterPopover.hidden = true;
-    dom.priorityFilterPopover.textContent = '';
-  }
-
-  function syncPriorityPopoverSelection() {
-    if (!state.priorityMenu.isOpen) return;
-    var buttons = dom.priorityFilterPopover.querySelectorAll('.priority-filter-option');
-    var hasAnySelected = state.priorityFilter.length > 0;
-    for (var i = 0; i < buttons.length; i++) {
-      var btn = buttons[i];
-      var val = btn.getAttribute('data-priority');
-      var isSelected =
-        val === 'all' ? !hasAnySelected : state.priorityFilter.indexOf(val) !== -1;
-      btn.classList.toggle('is-selected', isSelected);
-      btn.setAttribute('aria-checked', isSelected ? 'true' : 'false');
-    }
-  }
-
-  function renderPriorityPopover() {
-    dom.priorityFilterPopover.textContent = '';
-    var optionBtns = [];
-
-    function createPriorityOptionBtn(value, label, dotClass) {
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'priority-filter-option';
-      btn.setAttribute('role', 'menuitemcheckbox');
-      btn.setAttribute('data-priority', value);
-
-      var checkBox = document.createElement('span');
-      checkBox.className = 'priority-filter-check';
-      checkBox.setAttribute('aria-hidden', 'true');
-      checkBox.textContent = '✓';
-      btn.appendChild(checkBox);
-
-      if (dotClass) {
-        var dot = document.createElement('span');
-        dot.className = 'priority-filter-dot ' + dotClass;
-        dot.setAttribute('aria-hidden', 'true');
-        btn.appendChild(dot);
-      }
-
-      var labelSpan = document.createElement('span');
-      labelSpan.className = 'priority-filter-option-label';
-      labelSpan.textContent = label;
-      btn.appendChild(labelSpan);
-
-      btn.addEventListener('click', function (e) {
-        e.stopPropagation();
-        togglePriorityFilter(value);
-      });
-
-      var idx = optionBtns.length;
-      btn.addEventListener('keydown', function (e) {
-        if (e.key === 'ArrowDown') {
-          e.preventDefault();
-          optionBtns[(idx + 1) % optionBtns.length].focus();
-        } else if (e.key === 'ArrowUp') {
-          e.preventDefault();
-          optionBtns[(idx - 1 + optionBtns.length) % optionBtns.length].focus();
-        } else if (e.key === 'Home') {
-          e.preventDefault();
-          optionBtns[0].focus();
-        } else if (e.key === 'End') {
-          e.preventDefault();
-          optionBtns[optionBtns.length - 1].focus();
-        }
-      });
-
-      optionBtns.push(btn);
-      dom.priorityFilterPopover.appendChild(btn);
-      return btn;
-    }
-
-    createPriorityOptionBtn('all', 'All Priorities', null);
-
-    var divider = document.createElement('div');
-    divider.className = 'priority-filter-divider';
-    divider.setAttribute('role', 'separator');
-    dom.priorityFilterPopover.appendChild(divider);
-
-    PRIORITY_FILTER_OPTIONS.forEach(function (opt) {
-      createPriorityOptionBtn(opt.value, opt.label, opt.dotClass);
-    });
-
-    dom.priorityFilterPopover.hidden = false;
-    syncPriorityPopoverSelection();
-
-    var focusIdx = 0;
-    if (state.priorityFilter.length > 0) {
-      for (var i = 1; i < optionBtns.length; i++) {
-        if (optionBtns[i].getAttribute('data-priority') === state.priorityFilter[0]) {
-          focusIdx = i;
-          break;
-        }
-      }
-    }
-    if (optionBtns[focusIdx]) {
-      optionBtns[focusIdx].focus();
-    }
-  }
-
-  function openPriorityPopover() {
-    closeStatusPopover();
-    closeCalendarPopover();
-    if (state.priorityMenu.isOpen) {
-      closePriorityPopover();
-      return;
-    }
-    state.priorityMenu.isOpen = true;
-    dom.priorityFilter.setAttribute('aria-expanded', 'true');
-    renderPriorityPopover();
-  }
-
   function renderToolbar() {
-    var summary = formatPriorityFilterSummary(state.priorityFilter);
-    dom.priorityFilterLabel.textContent = summary.text;
-    dom.priorityFilter.title = summary.title;
-    dom.priorityFilter.classList.toggle('is-active', state.priorityFilter.length > 0);
-    if (state.priorityMenu.isOpen) {
-      syncPriorityPopoverSelection();
+    var hasPriorityFilter = state.priorityFilter.length > 0;
+    var prioButtons = dom.priorityFilter.querySelectorAll('.priority-filter-btn');
+    for (var i = 0; i < prioButtons.length; i++) {
+      var btn = prioButtons[i];
+      var val = btn.getAttribute('data-priority');
+      var isActive =
+        val === 'all' ? !hasPriorityFilter : state.priorityFilter.indexOf(val) !== -1;
+      btn.classList.toggle('is-active', isActive);
+      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
     }
 
     var isTimeline = state.prefs.viewMode === 'timeline';
@@ -5583,12 +5453,6 @@
       ) {
         closeStatusPopover();
       }
-      if (
-        state.priorityMenu.isOpen &&
-        !dom.priorityFilterWrap.contains(e.target)
-      ) {
-        closePriorityPopover();
-      }
       if (!state.calendar.isOpen) {
         return;
       }
@@ -5602,13 +5466,6 @@
     });
 
     document.addEventListener('keydown', function (e) {
-      if (state.priorityMenu.isOpen && e.key === 'Escape') {
-        closePriorityPopover();
-        if (dom.priorityFilter && document.body.contains(dom.priorityFilter)) {
-          dom.priorityFilter.focus();
-        }
-        return;
-      }
       if (state.statusMenu.isOpen && e.key === 'Escape') {
         var statusAnchor = state.statusMenu.anchorEl;
         closeStatusPopover();
@@ -5678,12 +5535,9 @@
     });
 
     dom.priorityFilter.addEventListener('click', function (e) {
-      e.stopPropagation();
-      openPriorityPopover();
-    });
-
-    dom.priorityFilterPopover.addEventListener('click', function (e) {
-      e.stopPropagation();
+      var btn = e.target.closest('.priority-filter-btn');
+      if (!btn) return;
+      togglePriorityFilter(btn.getAttribute('data-priority'));
     });
 
     dom.viewTimeline.addEventListener('click', function () {
