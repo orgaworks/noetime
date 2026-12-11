@@ -3,14 +3,11 @@
 
   var STORAGE_KEY = 'noetime.snippets.v1';
   var PREFS_KEY = 'noetime.prefs.v1';
-  var DEMO_VERSION_KEY = 'noetime.demoVersion';
   // Keys used before the app was renamed from NoteTime; migrated on load.
   var LEGACY_STORAGE_KEYS = {
     'noetime.snippets.v1': 'notetime.snippets.v1',
-    'noetime.prefs.v1': 'notetime.prefs.v1',
-    'noetime.demoVersion': 'notetime.demoVersion'
+    'noetime.prefs.v1': 'notetime.prefs.v1'
   };
-  var CURRENT_DEMO_VERSION = '6';
   var FIVE_MIN_MS = 5 * 60 * 1000;
   var DAY_MS = 24 * 60 * 60 * 1000;
   // Reminders banner hidden pending integration redesign
@@ -1498,543 +1495,6 @@
     return sections;
   }
 
-  function createSampleSnippets(nowMs) {
-    var minute = 60 * 1000;
-    var now = new Date(nowMs);
-    var todayStart = getLocalDayStart(nowMs);
-    var elapsedMs = Math.max(0, nowMs - todayStart);
-
-    function offsetLocalDateKey(daysOffset) {
-      return formatLocalDateKey(
-        new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysOffset, 12, 0, 0, 0)
-      );
-    }
-
-    function buildDemoTask(spec) {
-      if (!spec) return null;
-      var dueDate =
-        typeof spec.dueOffsetDays === 'number' ? offsetLocalDateKey(spec.dueOffsetDays) : null;
-      var dueTime = spec.dueTime || null;
-      var reminderPreset = spec.reminderPreset || 'none';
-      var reminderCustom = null;
-      if (reminderPreset === 'custom' && typeof spec.reminderOffsetDays === 'number') {
-        reminderCustom =
-          offsetLocalDateKey(spec.reminderOffsetDays) + 'T' + (spec.reminderTime || '09:00');
-      }
-      var completedAt =
-        spec.status === 'completed'
-          ? getTaskDueTimestamp(
-              offsetLocalDateKey(
-                typeof spec.completedOffsetDays === 'number' ? spec.completedOffsetDays : -1
-              ),
-              '16:30',
-              16
-            )
-          : null;
-      var closedAt =
-        spec.status === 'cancelled' || spec.status === 'wont_do'
-          ? getTaskDueTimestamp(offsetLocalDateKey(typeof spec.dueOffsetDays === 'number' ? spec.dueOffsetDays : -1), '12:00', 12)
-          : null;
-      return normalizeTask({
-        status: spec.status || 'open',
-        completedAt: completedAt,
-        priority: spec.priority || 'normal',
-        dueDate: dueDate,
-        dueTime: dueTime,
-        reminderPreset: reminderPreset,
-        reminderCustom: reminderCustom,
-        closedAt: closedAt,
-        recurrence: spec.recurrence || null,
-        completionHistory: completedAt ? [completedAt] : []
-      });
-    }
-
-    // 6 entries for Today (daysAgo = 0)
-    var todayEntries = [
-      {
-        headerRaw: 'Kickoff Notes #work/project 1/etc',
-        body: 'Captured quick checklist for #work/project 1/etc: confirm API payload shape, verify edge cases, and share draft link with design.',
-        taskSpec: {
-          dueOffsetDays: 0,
-          dueTime: '17:00',
-          priority: 'high',
-          reminderPreset: '15m'
-        }
-      },
-      {
-        headerRaw: '',
-        body: 'Follow-up inline thought in the same window: keep tag filtering inclusive of child branches like #work/project 1/etc.'
-      },
-      {
-        headerRaw: 'Caching Layer #work/project 1/architecture',
-        body: 'Review local-first storage sync & backup snapshot with the 5-minute timeline.',
-        taskSpec: {
-          dueOffsetDays: 0,
-          dueTime: '14:00',
-          priority: 'medium',
-          recurrence: { frequency: 'daily', interval: 1, mode: 'due_date' }
-        }
-      },
-      {
-        headerRaw: '',
-        body: 'Verify #work/ops/deploy canary metrics and clear staging queue.',
-        taskSpec: {
-          dueOffsetDays: 0,
-          priority: 'normal',
-          reminderPreset: 'at_due',
-          recurrence: { frequency: 'daily', interval: 3, mode: 'completed_date' }
-        }
-      },
-      {
-        headerRaw: '',
-        body: 'Quick untagged scratch note: pick up coffee beans on the way home.'
-      },
-      {
-        headerRaw: 'Morning Standup #work/project 1/meetings',
-        body: 'Synced with Priya on timeline density toggle — Active view for quick scanning, Every 5m for exact slot cadence. Logged follow-up under #work/project 1/etc.'
-      }
-    ];
-
-    var todayOffsets = [-2 * minute, -4 * minute, -11 * minute, -16 * minute, -28 * minute, -39 * minute];
-    var todayFractions = [0.95, 0.80, 0.62, 0.44, 0.27, 0.12];
-
-    var pastEntries = [
-      {
-        daysAgo: -3,
-        hour: 9,
-        minute: 15,
-        second: 10,
-        headerRaw: 'Quarterly Planning #work/project 1/meetings',
-        body: 'Block time to outline Q1 goals and share the draft agenda with the team.',
-        taskSpec: { dueOffsetDays: -3, dueTime: '11:00', priority: 'high', reminderPreset: '15m' }
-      },
-      {
-        daysAgo: -3,
-        hour: 13,
-        minute: 40,
-        second: 0,
-        headerRaw: '',
-        body: 'Idea for next week: add weekly review template under #personal/ideas.'
-      },
-      {
-        daysAgo: -3,
-        hour: 16,
-        minute: 5,
-        second: 30,
-        headerRaw: '#work/ops/deploy',
-        body: 'Schedule maintenance window for database failover rehearsal.',
-        taskSpec: { status: 'cancelled', dueOffsetDays: -3, priority: 'medium' }
-      },
-      {
-        daysAgo: -2,
-        hour: 8,
-        minute: 30,
-        second: 0,
-        headerRaw: 'Travel Prep #personal/travel',
-        body: 'Pack charger, passport, and printed boarding passes for the Friday flight.',
-        taskSpec: { dueOffsetDays: -2, dueTime: '18:00', priority: 'normal', reminderPreset: 'custom', reminderOffsetDays: -2, reminderTime: '08:00' }
-      },
-      {
-        daysAgo: -2,
-        hour: 11,
-        minute: 20,
-        second: 45,
-        headerRaw: '',
-        body: 'Pre-read the vendor proposal and jot questions for #work/project 2/discovery.'
-      },
-      {
-        daysAgo: -2,
-        hour: 15,
-        minute: 50,
-        second: 10,
-        headerRaw: 'Retire Legacy Export #work/project 1/etc',
-        body: 'Remove the old CSV export path once usage drops to zero.',
-        taskSpec: { status: 'wont_do', dueOffsetDays: -2, priority: 'low' }
-      },
-      {
-        daysAgo: -1,
-        hour: 9,
-        minute: 5,
-        second: 0,
-        headerRaw: 'Design Review #work/project 2/design',
-        body: 'Walk through the sticky header redesign and capture feedback.',
-        taskSpec: { dueOffsetDays: -1, dueTime: '10:30', priority: 'medium', recurrence: { frequency: 'weekly', interval: 1, mode: 'due_date' } }
-      },
-      {
-        daysAgo: -1,
-        hour: 12,
-        minute: 10,
-        second: 20,
-        headerRaw: '',
-        body: 'Lunch with Marco to catch up on the open-source plans. #personal/social'
-      },
-      {
-        daysAgo: -1,
-        hour: 17,
-        minute: 45,
-        second: 0,
-        headerRaw: 'Submit Expense Report #personal/admin',
-        body: 'Upload receipts and submit before the Friday cutoff.',
-        taskSpec: { status: 'completed', dueOffsetDays: -1, completedOffsetDays: 0, priority: 'normal' }
-      },
-      {
-        daysAgo: 1,
-        hour: 8,
-        minute: 55,
-        second: 10,
-        headerRaw: 'Morning Pages #personal/journal',
-        body: 'Wrote three pages about priorities for the week; clarity on what to drop.'
-      },
-      {
-        daysAgo: 1,
-        hour: 10,
-        minute: 2,
-        second: 30,
-        headerRaw: 'API Contract #work/project 1/architecture',
-        body: 'Finalize the snippet sync payload schema and circulate for sign-off.',
-        taskSpec: { dueOffsetDays: 2, dueTime: '15:00', priority: 'high', reminderPreset: 'at_due' }
-      },
-      {
-        daysAgo: 1,
-        hour: 13,
-        minute: 31,
-        second: 0,
-        headerRaw: '',
-        body: 'Remember to water the plants and take out recycling tonight.',
-        taskSpec: { status: 'completed', dueOffsetDays: 1, completedOffsetDays: 1, priority: 'low' }
-      },
-      {
-        daysAgo: 1,
-        hour: 16,
-        minute: 20,
-        second: 45,
-        headerRaw: '#work/ops/incidents',
-        body: 'Postmortem draft: root cause was an expired certificate on the edge proxy.'
-      },
-      {
-        daysAgo: 1,
-        hour: 20,
-        minute: 10,
-        second: 5,
-        headerRaw: 'Grocery Run #personal/errands',
-        body: 'Milk, eggs, spinach, oat bread, and coffee filters.',
-        taskSpec: { status: 'cancelled', dueOffsetDays: 1, priority: 'low' }
-      },
-      {
-        daysAgo: 2,
-        hour: 9,
-        minute: 12,
-        second: 0,
-        headerRaw: 'Standup #work/project 1/meetings',
-        body: 'Blocked on staging credentials; Priya will request access today.'
-      },
-      {
-        daysAgo: 2,
-        hour: 11,
-        minute: 47,
-        second: 30,
-        headerRaw: '',
-        body: 'Refactor tag tree builder to dedupe parent counts. #work/project 1/architecture',
-        taskSpec: { status: 'completed', dueOffsetDays: -2, completedOffsetDays: -2, priority: 'medium' }
-      },
-      {
-        daysAgo: 2,
-        hour: 14,
-        minute: 3,
-        second: 15,
-        headerRaw: 'Renew Passport #personal/admin',
-        body: 'Book the appointment and gather the photo and old passport.',
-        taskSpec: { dueOffsetDays: -1, priority: 'high', reminderPreset: 'custom', reminderOffsetDays: -1, reminderTime: '09:00' }
-      },
-      {
-        daysAgo: 2,
-        hour: 18,
-        minute: 25,
-        second: 0,
-        headerRaw: 'Yoga Session #personal/health',
-        body: '45 minute evening flow; shoulders finally loosened up.'
-      },
-      {
-        daysAgo: 3,
-        hour: 8,
-        minute: 40,
-        second: 20,
-        headerRaw: 'Interval Run #personal/health/running',
-        body: '6 x 800m at 3:40 pace with 90 second rests.'
-      },
-      {
-        daysAgo: 3,
-        hour: 10,
-        minute: 15,
-        second: 0,
-        headerRaw: 'Migrate Analytics #work/project 2/discovery',
-        body: 'Evaluate moving usage metrics to the new pipeline; too risky this quarter.',
-        taskSpec: { status: 'wont_do', dueOffsetDays: -3, priority: 'medium' }
-      },
-      {
-        daysAgo: 3,
-        hour: 12,
-        minute: 50,
-        second: 40,
-        headerRaw: '',
-        body: 'Idea: let pinned notes stay visible across all timeline modes. #personal/ideas'
-      },
-      {
-        daysAgo: 3,
-        hour: 15,
-        minute: 35,
-        second: 0,
-        headerRaw: 'Customer Call Follow-up #work/project 2/discovery',
-        body: 'Send recap email with the three action items agreed on the call.',
-        taskSpec: { status: 'completed', dueOffsetDays: -3, completedOffsetDays: -3, priority: 'high' }
-      },
-      {
-        daysAgo: 3,
-        hour: 19,
-        minute: 0,
-        second: 10,
-        headerRaw: 'Book Dentist #personal/health',
-        body: 'Call the clinic to reschedule the cleaning.',
-        taskSpec: { dueOffsetDays: -2, dueTime: '09:00', priority: 'normal', recurrence: { frequency: 'monthly', interval: 6, mode: 'completed_date' } }
-      },
-      {
-        daysAgo: 4,
-        hour: 9,
-        minute: 30,
-        second: 0,
-        headerRaw: 'Sprint Planning #work/project 1/meetings',
-        body: 'Committed to 18 points; carry over the search indexing story.'
-      },
-      {
-        daysAgo: 4,
-        hour: 11,
-        minute: 5,
-        second: 20,
-        headerRaw: 'Update Dependencies #work/project 1/etc',
-        body: 'Bump dev tooling and rerun the full verification suite.',
-        taskSpec: { status: 'cancelled', dueOffsetDays: -4, priority: 'low' }
-      },
-      {
-        daysAgo: 4,
-        hour: 14,
-        minute: 45,
-        second: 0,
-        headerRaw: '',
-        body: 'Read the RFC on offline-first sync; strong ideas on conflict resolution. #personal/reading/tech'
-      },
-      {
-        daysAgo: 4,
-        hour: 17,
-        minute: 20,
-        second: 30,
-        headerRaw: 'Plan Birthday Dinner #personal/social',
-        body: 'Reserve a table for eight and confirm dietary needs.',
-        taskSpec: { dueOffsetDays: 0, dueTime: '12:00', priority: 'medium', reminderPreset: '15m' }
-      },
-      {
-        daysAgo: 5,
-        hour: 8,
-        minute: 50,
-        second: 0,
-        headerRaw: 'Coffee Chat #work/project 2/design',
-        body: 'Mentorship chat on balancing speed and polish in UI work.'
-      },
-      {
-        daysAgo: 5,
-        hour: 10,
-        minute: 20,
-        second: 10,
-        headerRaw: 'Fix Overdue Invoice #work/ops/billing',
-        body: 'Resolve the duplicate charge flagged by finance.',
-        taskSpec: { dueOffsetDays: -4, dueTime: '14:00', priority: 'high', reminderPreset: 'at_due' }
-      },
-      {
-        daysAgo: 5,
-        hour: 13,
-        minute: 0,
-        second: 0,
-        headerRaw: '',
-        body: 'Quick note: keep the day header opaque so cards never show through. #work/project 2/design'
-      },
-      {
-        daysAgo: 5,
-        hour: 16,
-        minute: 40,
-        second: 25,
-        headerRaw: 'Backup Verification #work/ops/deploy',
-        body: 'Restored last night snapshot into a scratch environment; all checks pass.',
-        taskSpec: { status: 'completed', dueOffsetDays: -5, completedOffsetDays: -5, priority: 'medium' }
-      },
-      {
-        daysAgo: 6,
-        hour: 9,
-        minute: 10,
-        second: 0,
-        headerRaw: 'Weekly Review #personal/journal',
-        body: 'Reviewed completed tasks and picked three focus items for next week.',
-        taskSpec: { status: 'completed', dueOffsetDays: -6, completedOffsetDays: -6, priority: 'normal', recurrence: { frequency: 'weekly', interval: 1, mode: 'completed_date' } }
-      },
-      {
-        daysAgo: 6,
-        hour: 11,
-        minute: 30,
-        second: 45,
-        headerRaw: 'Hackathon Idea #personal/ideas',
-        body: 'Voice-first capture that drops snippets into the correct 5-minute slot.'
-      },
-      {
-        daysAgo: 6,
-        hour: 15,
-        minute: 15,
-        second: 0,
-        headerRaw: 'Vendor Evaluation #work/project 2/discovery',
-        body: 'Compare two hosted search providers; decided to build in-house instead.',
-        taskSpec: { status: 'wont_do', dueOffsetDays: -6, priority: 'low' }
-      },
-      {
-        daysAgo: 6,
-        hour: 18,
-        minute: 50,
-        second: 20,
-        headerRaw: 'Long Run #personal/health/running',
-        body: '16 km easy pace; fueling every 45 minutes worked well.'
-      },
-      {
-        daysAgo: 7,
-        hour: 9,
-        minute: 45,
-        second: 0,
-        headerRaw: 'Onboarding Doc #work/project 1/etc',
-        body: 'Draft a one-page guide for new teammates covering tags and timeline modes.',
-        taskSpec: { dueOffsetDays: -5, dueTime: '16:00', priority: 'medium' }
-      },
-      {
-        daysAgo: 7,
-        hour: 12,
-        minute: 20,
-        second: 10,
-        headerRaw: '',
-        body: 'Lunch notes: try the new ramen place near the office. #personal/errands'
-      },
-      {
-        daysAgo: 7,
-        hour: 14,
-        minute: 55,
-        second: 35,
-        headerRaw: 'Cancel Gym Trial #personal/admin',
-        body: 'Cancel before the trial renews; no longer needed after moving.',
-        taskSpec: { status: 'cancelled', dueOffsetDays: -7, priority: 'normal' }
-      },
-      {
-        daysAgo: 7,
-        hour: 20,
-        minute: 5,
-        second: 0,
-        headerRaw: 'Finish Book #personal/reading/fiction',
-        body: 'Read the final two chapters; ending was worth the wait.',
-        taskSpec: { status: 'completed', dueOffsetDays: -7, completedOffsetDays: -7, priority: 'low' }
-      },
-      {
-        daysAgo: 8,
-        hour: 8,
-        minute: 35,
-        second: 0,
-        headerRaw: 'Deep Work Block #work/project 1/architecture',
-        body: 'Two uninterrupted hours on the storage layer; notes in the next snippet.'
-      },
-      {
-        daysAgo: 8,
-        hour: 10,
-        minute: 50,
-        second: 15,
-        headerRaw: '#work/project 1/architecture',
-        body: 'Decided to keep a single flat snippet array with derived indexes for tags.'
-      },
-      {
-        daysAgo: 8,
-        hour: 14,
-        minute: 10,
-        second: 0,
-        headerRaw: 'Prepare Demo #work/project 2/design',
-        body: 'Assemble the demo script and sample data for Friday.',
-        taskSpec: { dueOffsetDays: -8, priority: 'high', reminderPreset: 'none' }
-      },
-      {
-        daysAgo: 8,
-        hour: 17,
-        minute: 30,
-        second: 40,
-        headerRaw: '',
-        body: 'Evening walk; thought through how to simplify the composer layout.'
-      }
-    ];
-
-    var snippets = [];
-
-    for (var i = 0; i < todayEntries.length; i++) {
-      var tEntry = todayEntries[i];
-      var tMeta = extractSnippetMeta(tEntry.headerRaw, tEntry.body);
-      var tTs =
-        elapsedMs > 42 * minute
-          ? nowMs + todayOffsets[i]
-          : todayStart + Math.floor(elapsedMs * todayFractions[i]);
-      var tTask = buildDemoTask(tEntry.taskSpec);
-      snippets.push({
-        id: generateId(),
-        createdAt: tTs,
-        manual: null,
-        updated: null,
-        timestampSource: null,
-        manualSetAt: null,
-        updatedAt: tTs,
-        headerRaw: tEntry.headerRaw,
-        title: tMeta.title,
-        headerTags: tMeta.headerTags,
-        inlineTags: tMeta.inlineTags,
-        tags: tMeta.tags,
-        body: tEntry.body,
-        isTask: Boolean(tTask),
-        task: tTask,
-        isDemo: true
-      });
-    }
-
-    for (var j = 0; j < pastEntries.length; j++) {
-      var pEntry = pastEntries[j];
-      var pMeta = extractSnippetMeta(pEntry.headerRaw, pEntry.body);
-      var pTs = new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        now.getDate() - pEntry.daysAgo,
-        pEntry.hour,
-        pEntry.minute,
-        pEntry.second,
-        0
-      ).getTime();
-      var pTask = buildDemoTask(pEntry.taskSpec);
-      snippets.push({
-        id: generateId(),
-        createdAt: pTs,
-        manual: null,
-        updated: null,
-        timestampSource: null,
-        manualSetAt: null,
-        updatedAt: pTs,
-        headerRaw: pEntry.headerRaw,
-        title: pMeta.title,
-        headerTags: pMeta.headerTags,
-        inlineTags: pMeta.inlineTags,
-        tags: pMeta.tags,
-        body: pEntry.body,
-        isTask: Boolean(pTask),
-        task: pTask,
-        isDemo: true
-      });
-    }
-
-    return snippets;
-  }
-
   var coreApi = {
     generateId: generateId,
     parseHeader: parseHeader,
@@ -2080,8 +1540,7 @@
     completeTaskState: completeTaskState,
     getTaskDueBucket: getTaskDueBucket,
     formatRecurrenceSummary: formatRecurrenceSummary,
-    groupTasksByDueAgenda: groupTasksByDueAgenda,
-    createSampleSnippets: createSampleSnippets
+    groupTasksByDueAgenda: groupTasksByDueAgenda
   };
 
   if (typeof globalThis !== 'undefined') {
@@ -2096,7 +1555,7 @@
   }
 
   // =========================================================================
-  // Browser Storage, Demo Seed & Preferences
+  // Browser Storage & Preferences
   // =========================================================================
 
   function safeStorageGet(key) {
@@ -2200,40 +1659,25 @@
       tags: merged,
       body: s.body,
       isTask: Boolean(normalizedTask),
-      task: normalizedTask,
-      isDemo: Boolean(s.isDemo)
+      task: normalizedTask
     };
   }
 
   function loadSnippets() {
     var raw = safeStorageGet(STORAGE_KEY);
-    var demoVersion = safeStorageGet(DEMO_VERSION_KEY);
     if (raw === null) {
-      var seeded = createSampleSnippets(Date.now());
-      safeStorageSet(STORAGE_KEY, JSON.stringify(seeded));
-      safeStorageSet(DEMO_VERSION_KEY, CURRENT_DEMO_VERSION);
-      return seeded;
+      return [];
     }
     try {
       var parsed = JSON.parse(raw);
       if (!Array.isArray(parsed)) {
         return [];
       }
-      var valid = parsed
+      return parsed
         .filter(function (s) {
           return s && typeof s.body === 'string' && Number.isFinite(Number(s.createdAt));
         })
         .map(normalizeSnippetRecord);
-      if (demoVersion !== CURRENT_DEMO_VERSION) {
-        var userCreated = valid.filter(function (s) {
-          return !s.isDemo;
-        });
-        var upgraded = userCreated.concat(createSampleSnippets(Date.now()));
-        safeStorageSet(STORAGE_KEY, JSON.stringify(upgraded));
-        safeStorageSet(DEMO_VERSION_KEY, CURRENT_DEMO_VERSION);
-        return upgraded;
-      }
-      return valid;
     } catch (_err) {
       return [];
     }
@@ -2363,7 +1807,6 @@
     btnExport: document.getElementById('btn-export'),
     btnImport: document.getElementById('btn-import'),
     importFile: document.getElementById('import-file'),
-    btnDemoToggle: document.getElementById('btn-demo-toggle'),
     searchInput: document.getElementById('search-input'),
     priorityFilter: document.getElementById('priority-filter'),
     viewTimeline: document.getElementById('view-timeline'),
@@ -3719,8 +3162,7 @@
       tags: meta.tags,
       body: cleanBody,
       isTask: isTask,
-      task: task,
-      isDemo: false
+      task: task
     };
 
     state.snippets.push(snippet);
@@ -3790,7 +3232,6 @@
     target.updated = now;
     target.updatedAt = now;
     target.timestampSource = 'updated';
-    target.isDemo = false;
 
     persistSnippets();
     renderAll();
@@ -3968,9 +3409,6 @@
         existing.updatedAt = tsUpdate.updatedAt;
         existing.timestampSource = tsUpdate.timestampSource;
         existing.manualSetAt = tsUpdate.manualSetAt;
-        if (tsUpdate.contentChanged || tsUpdate.dateChanged) {
-          existing.isDemo = false;
-        }
         break;
       }
     }
@@ -4026,7 +3464,7 @@
   }
 
   // =========================================================================
-  // Export / Import / Demo Toggle
+  // Export / Import
   // =========================================================================
 
   function exportSnippets() {
@@ -4091,8 +3529,7 @@
             tags: item.tags,
             body: item.body,
             isTask: Boolean(item.isTask && item.task),
-            task: item.task || null,
-            isDemo: Boolean(item.isDemo)
+            task: item.task || null
           });
           existingIds[normalized.id] = true;
           state.snippets.push(normalized);
@@ -4107,27 +3544,6 @@
       }
     };
     reader.readAsText(file);
-  }
-
-  function toggleDemoSnippets() {
-    var hasDemo = state.snippets.some(function (s) {
-      return Boolean(s.isDemo);
-    });
-    if (hasDemo) {
-      state.snippets = state.snippets.filter(function (s) {
-        return !s.isDemo;
-      });
-      persistSnippets();
-      renderAll();
-      showToast('Demo snippets cleared');
-    } else {
-      var samples = createSampleSnippets(Date.now());
-      state.snippets = state.snippets.concat(samples);
-      persistSnippets();
-      safeStorageSet(DEMO_VERSION_KEY, CURRENT_DEMO_VERSION);
-      renderAll();
-      showToast('Loaded sample snippets');
-    }
   }
 
   // =========================================================================
@@ -4272,11 +3688,6 @@
     dom.navTasksCompleted.classList.toggle('is-active', state.filter.type === 'tasks-completed');
     dom.navTasksCancelled.classList.toggle('is-active', state.filter.type === 'tasks-cancelled');
     dom.navTasksWontDo.classList.toggle('is-active', state.filter.type === 'tasks-wont-do');
-
-    var hasDemo = state.snippets.some(function (s) {
-      return Boolean(s.isDemo);
-    });
-    dom.btnDemoToggle.textContent = hasDemo ? 'Clear Demo' : 'Load Sample';
 
     var tree = buildTagTree(state.snippets);
     dom.tagTree.textContent = '';
@@ -6358,7 +5769,6 @@
         importSnippetsFromFile(dom.importFile.files[0]);
       }
     });
-    dom.btnDemoToggle.addEventListener('click', toggleDemoSnippets);
   }
 
   bindEvents();

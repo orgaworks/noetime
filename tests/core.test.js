@@ -47,7 +47,7 @@
   test('api: NoetimeCore is exposed with deprecated NoteTimeCore alias', function () {
     assert(C && typeof C === 'object', 'NoetimeCore missing');
     assert(globalThis.NoteTimeCore === C, 'alias mismatch');
-    ['parseHeader', 'parseInlineTags', 'buildTagTree', 'createSampleSnippets',
+    ['parseHeader', 'parseInlineTags', 'buildTagTree',
       'groupByFiveMinuteIncrements', 'groupByDynamicTimeline'].forEach(function (k) {
       assert(typeof C[k] === 'function', k + ' not exported');
     });
@@ -195,18 +195,6 @@
   test('tasks: isTaskClosedStatus', function () {
     eq(C.isTaskClosedStatus('completed'), true);
     eq(C.isTaskClosedStatus('open'), false);
-  });
-
-  // ---------------------------------------------------------------------------
-  // Sample data
-  // ---------------------------------------------------------------------------
-  test('sample: createSampleSnippets yields demo snippets with timestamps', function () {
-    var s = C.createSampleSnippets(Date.now());
-    assert(s.length > 0, 'no samples');
-    s.forEach(function (sn) {
-      assert(sn.isDemo === true, 'not flagged demo');
-      assert(Number.isFinite(C.getSnippetTimestamp(sn)), 'bad timestamp ' + sn.id);
-    });
   });
 
   print((failed ? 'FAILED' : 'PASSED') + ': ' + passed + ' passed, ' + failed + ' failed' +
