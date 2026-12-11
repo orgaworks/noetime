@@ -15,10 +15,16 @@ A zero-dependency, local-first timestamped snippet and task note-taking web app.
 
 ## Quick Start
 
-Open [`index.html`](index.html) directly in a browser, or serve the directory with any static server:
+Open [`index.html`](index.html) directly in a browser (or [`index-demo.html`](index-demo.html) for a separate sandboxed demo dataset), or serve the directory with any static server:
 
 ```sh
 python3 -m http.server 8000
+```
+
+To delete and randomly regenerate the demo dataset (`demo-data.js` spanning 15 days back, 15 days ahead, and all snippet/task statuses):
+
+```sh
+scripts/gen-demo-data.sh
 ```
 
 ## Project Structure
@@ -26,11 +32,14 @@ python3 -m http.server 8000
 | Path | Description |
 |---|---|
 | `index.html` | Application markup and UI structure |
+| `index-demo.html` | Standalone demo page using isolated `localStorage` keys and `demo-data.js` |
+| `demo-data.js` | Generated demo dataset loaded by `index-demo.html` |
 | `styles.css` | Styling, light/dark themes, and responsive layout |
 | `app.js` | Pure core logic (`globalThis.NoetimeCore`) and DOM application |
 | `tests/core.test.js` | Pure-logic unit tests executed in JavaScriptCore (`jsc`) |
 | `scripts/test.sh` | Run `tests/core.test.js` (`scripts/test.sh [-q] [filter]`) |
-| `scripts/check-dom-ids.sh` | Verify every `getElementById` in `app.js` exists in `index.html` |
+| `scripts/check-dom-ids.sh` | Verify every `getElementById` in `app.js` exists in `index.html` and `index-demo.html` |
+| `scripts/gen-demo-data.sh` | Delete and randomly regenerate `demo-data.js` |
 | `scripts/gen-codebase-map.sh` | Regenerate `docs/CODEBASE_MAP.md` |
 | `scripts/verify.sh` | Full pre-commit validation suite |
 | `docs/CODEBASE_MAP.md` | Generated line-number index for `app.js`, `styles.css`, and `index.html` |
