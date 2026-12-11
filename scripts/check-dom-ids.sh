@@ -1,15 +1,21 @@
 #!/bin/sh
-# Verify every getElementById('...') reference in app.js has a matching id in index.html.
+# Verify every getElementById('...') reference in app.js has a matching id in index.html (and index-demo.html if present).
 # Usage: scripts/check-dom-ids.sh
 cd "$(dirname "$0")/.."
 missing=0
 total=0
+targets="index.html"
+if [ -f "index-demo.html" ]; then
+  targets="$targets index-demo.html"
+fi
 for id in $(grep -oE "getElementById\(['\"][^'\"]+['\"]\)" app.js | sed -E "s/getElementById\(['\"]([^'\"]+)['\"]\)/\1/" | sort -u); do
   total=$((total + 1))
-  if ! grep -qE "id=['\"]$id['\"]" index.html; then
-    echo "MISSING id in index.html: $id"
-    missing=$((missing + 1))
-  fi
+  for html in $targets; do
+    if ! grep -qE "id=['\"]$id['\"]" "$html"; then
+      echo "MISSING id in $html: $id"
+      missing=$((missing + 1))
+    fi
+  done
 done
 dynamic=$(grep -cE "getElementById\([^'\"]" app.js)
 if [ "$dynamic" -gt 0 ]; then
@@ -17,7 +23,7 @@ if [ "$dynamic" -gt 0 ]; then
   grep -nE "getElementById\([^'\"]" app.js
 fi
 if [ "$missing" -gt 0 ]; then
-  echo "FAILED: $missing of $total ids missing"
+  echo "FAILED: $missing missing id reference(s)"
   exit 1
 fi
-echo "PASSED: all $total getElementById ids exist in index.html"
+echo "PASSED: all $total getElementById ids exist in $targets"

@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en" data-noetime-mode="demo">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>noetime Demo — Timestamped Snippet Notes</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="demo-data.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside id="sidebar" class="sidebar" aria-label="Navigation and Nested Tags">
+      <div class="sidebar-header">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9"></circle>
+              <polyline points="12 7 12 12 15.5 14"></polyline>
+            </svg>
+          </span>
+          <span class="brand-name">noetime</span>
+          <span class="brand-demo-badge">demo</span>
+        </div>
+        <div class="sidebar-header-actions">
+          <button type="button" id="theme-toggle" class="icon-btn" title="Toggle light/dark theme" aria-label="Toggle light/dark theme">
+            <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+            </svg>
+            <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+          </button>
+          <button type="button" id="sidebar-close" class="icon-btn" title="Collapse sidebar" aria-label="Collapse sidebar">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav" aria-label="Snippet filters">
+        <button type="button" id="nav-all" class="nav-item is-active">
+          <span class="nav-item-label">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="8" y1="6" x2="21" y2="6"></line>
+              <line x1="8" y1="12" x2="21" y2="12"></line>
+              <line x1="8" y1="18" x2="21" y2="18"></line>
+              <line x1="3" y1="6" x2="3.01" y2="6"></line>
+              <line x1="3" y1="12" x2="3.01" y2="12"></line>
+              <line x1="3" y1="18" x2="3.01" y2="18"></line>
+            </svg>
+            <span>All Snippets</span>
+          </span>
+          <span id="count-all" class="count-badge">0</span>
+        </button>
+
+        <button type="button" id="nav-untagged" class="nav-item">
+          <span class="nav-item-label">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
+            </svg>
+            <span>Untagged</span>
+          </span>
+          <span id="count-untagged" class="count-badge">0</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-nav-section">
+        <div class="sidebar-section-title">Tasks</div>
+        <nav class="sidebar-nav sidebar-nav-compact" aria-label="Task filters">
+          <button type="button" id="nav-tasks-all" class="nav-item">
+            <span class="nav-item-label">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="9 11 12 14 22 4"></polyline>
+                <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+              </svg>
+              <span>All Tasks</span>
+            </span>
+            <span id="count-tasks-all" class="count-badge">0</span>
+          </button>
+
+          <button type="button" id="nav-tasks-today" class="nav-item">
+            <span class="nav-item-label">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"></circle>
+                <polyline points="12 7 12 12 15 15"></polyline>
+              </svg>
+              <span>Today &amp; Overdue</span>
+            </span>
+            <span id="count-tasks-today" class="count-badge">0</span>
+          </button>
+
+          <button type="button" id="nav-tasks-upcoming" class="nav-item">
+            <span class="nav-item-label">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                <line x1="16" y1="2" x2="16" y2="6"></line>
+                <line x1="8" y1="2" x2="8" y2="6"></line>
+                <line x1="3" y1="10" x2="21" y2="10"></line>
+              </svg>
+              <span>Upcoming</span>
+            </span>
+            <span id="count-tasks-upcoming" class="count-badge">0</span>
+          </button>
+
+          <button type="button" id="nav-tasks-completed" class="nav-item">
+            <span class="nav-item-label">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                <polyline points="22 4 12 14.01 9 11.01"></polyline>
+              </svg>
+              <span>Completed</span>
+            </span>
+            <span id="count-tasks-completed" class="count-badge">0</span>
+          </button>
+
+          <button type="button" id="nav-tasks-cancelled" class="nav-item">
+            <span class="nav-item-label">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"></circle>
+                <line x1="15" y1="9" x2="9" y2="15"></line>
+                <line x1="9" y1="9" x2="15" y2="15"></line>
+              </svg>
+              <span>Cancelled</span>
+            </span>
+            <span id="count-tasks-cancelled" class="count-badge">0</span>
+          </button>
+
+          <button type="button" id="nav-tasks-wont-do" class="nav-item">
+            <span class="nav-item-label">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9"></circle>
+                <line x1="8" y1="12" x2="16" y2="12"></line>
+              </svg>
+              <span>Won't Do</span>
+            </span>
+            <span id="count-tasks-wont-do" class="count-badge">0</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-section-title">Nested Tags</div>
+        <div id="tag-tree" class="tag-tree" role="tree" aria-label="Nested tags"></div>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-footer-row">
+          <button type="button" id="btn-export" class="btn btn-subtle btn-sm">Export JSON</button>
+          <button type="button" id="btn-import" class="btn btn-subtle btn-sm">Import JSON</button>
+          <input type="file" id="import-file" accept=".json,application/json" hidden>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Mobile Backdrop -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
+
+    <!-- Main Workspace -->
+    <main class="workspace">
+      <button type="button" id="sidebar-open" class="icon-btn sidebar-reopen-btn" title="Expand sidebar" aria-label="Expand sidebar" aria-controls="sidebar" aria-expanded="false" hidden>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="3" y1="6" x2="21" y2="6"></line>
+          <line x1="3" y1="12" x2="21" y2="12"></line>
+          <line x1="3" y1="18" x2="21" y2="18"></line>
+        </svg>
+      </button>
+
+      <div class="workspace-content">
+        <!-- Live Due Reminders Banner -->
+        <section id="reminder-banner" class="reminder-banner" aria-live="polite" hidden></section>
+
+        <!-- Immediate Snippet Composer (Sticky Minified on Scroll) -->
+        <div id="composer-sticky-wrap" class="composer-sticky-wrap">
+          <section id="composer-card" class="composer-card" aria-label="Create snippet">
+            <div
+              id="composer-minified-bar"
+              class="composer-minified-bar"
+              role="button"
+              tabindex="0"
+              aria-expanded="false"
+              aria-controls="composer-full"
+              aria-label="Expand snippet composer"
+              hidden
+            >
+              <div class="composer-minified-left">
+                <svg class="composer-minified-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <line x1="12" y1="5" x2="12" y2="19"></line>
+                  <line x1="5" y1="12" x2="19" y2="12"></line>
+                </svg>
+                <span id="composer-minified-text" class="composer-minified-text">Write a snippet…</span>
+              </div>
+              <div class="composer-minified-right">
+                <span id="composer-minified-tag" class="composer-minified-tag" hidden></span>
+                <span id="composer-minified-task" class="composer-minified-task" hidden>Task</span>
+                <span id="composer-minified-clock" class="composer-minified-clock"></span>
+              </div>
+            </div>
+
+            <div id="composer-full" class="composer-full">
+              <div class="composer-header-wrap">
+                <div class="composer-header-row">
+                  <input
+                    type="text"
+                    id="composer-header"
+                    class="composer-header-input"
+                    autocomplete="off"
+                    placeholder="Optional header or direct tags — e.g. #work/project 1/etc"
+                    aria-label="Optional header or direct tags"
+                  >
+                  <button
+                    type="button"
+                    id="composer-minimize-btn"
+                    class="icon-btn composer-minimize-btn"
+                    title="Minimize composer (Esc)"
+                    aria-label="Minimize composer"
+                    hidden
+                  >
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="18 15 12 9 6 15"></polyline>
+                    </svg>
+                  </button>
+                </div>
+                <div id="tag-autocomplete" class="tag-autocomplete" role="listbox" aria-label="Tag suggestions" hidden></div>
+                <div id="composer-tag-preview" class="composer-tag-preview" hidden></div>
+              </div>
+
+              <div class="composer-body-wrap">
+                <textarea
+                  id="composer-body"
+                  class="composer-body-input"
+                  rows="3"
+                  autofocus
+                  placeholder="Write a snippet immediately… Use #tags inline or in the header above (⌘/Ctrl + Enter to save)"
+                  aria-label="Snippet text"
+                ></textarea>
+                <div id="body-tag-autocomplete" class="tag-autocomplete" role="listbox" aria-label="Inline tag suggestions" hidden></div>
+              </div>
+
+              <!-- Task Configuration Panel -->
+              <div id="composer-task-panel" class="composer-task-panel" hidden>
+                <div class="task-panel-row">
+                  <div class="task-field">
+                    <label class="task-field-label" for="composer-due-date">Due</label>
+                    <input type="date" id="composer-due-date" class="task-input">
+                    <input type="time" id="composer-due-time" class="task-input" aria-label="Due time">
+                  </div>
+
+                  <div class="task-quick-dates" role="group" aria-label="Quick due dates">
+                    <button type="button" id="composer-quick-today" class="quick-pill">Today</button>
+                    <button type="button" id="composer-quick-tomorrow" class="quick-pill">Tomorrow</button>
+                    <button type="button" id="composer-quick-nextweek" class="quick-pill">+7d</button>
+                    <button type="button" id="composer-quick-clear" class="quick-pill">Clear</button>
+                  </div>
+
+                  <div class="task-field">
+                    <label class="task-field-label" for="composer-priority">Priority</label>
+                    <select id="composer-priority" class="task-input">
+                      <option value="low">Low</option>
+                      <option value="normal" selected>Normal</option>
+                      <option value="medium">Medium</option>
+                      <option value="high">High</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="task-panel-row">
+                  <div class="task-field">
+                    <label class="task-field-label" for="composer-reminder-preset">Reminder</label>
+                    <select id="composer-reminder-preset" class="task-input">
+                      <option value="none">None</option>
+                      <option value="at_due">At due time</option>
+                      <option value="15m">15 min before</option>
+                      <option value="1h">1 hour before</option>
+                      <option value="1d">1 day before</option>
+                      <option value="custom">Custom date/time</option>
+                    </select>
+                    <input type="datetime-local" id="composer-reminder-custom" class="task-input" aria-label="Custom reminder date and time" hidden>
+                  </div>
+
+                  <div class="task-field">
+                    <label class="task-field-label" for="composer-recur-freq">Repeat</label>
+                    <select id="composer-recur-freq" class="task-input">
+                      <option value="none">Does not repeat</option>
+                      <option value="daily">Daily</option>
+                      <option value="weekly">Weekly</option>
+                      <option value="monthly">Monthly</option>
+                      <option value="yearly">Yearly</option>
+                    </select>
+                    <div id="composer-recur-options" class="recur-options" hidden>
+                      <span class="recur-label">every</span>
+                      <input type="number" id="composer-recur-interval" class="task-input task-input-num" min="1" max="365" value="1" aria-label="Repeat interval">
+                      <span id="composer-recur-unit" class="recur-label">day(s)</span>
+                      <select id="composer-recur-mode" class="task-input" aria-label="Recurrence calculation basis">
+                        <option value="due_date">Based on due date</option>
+                        <option value="completed_date">Based on completed date</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="composer-footer">
+                <div class="composer-meta">
+                  <span class="live-dot" aria-hidden="true"></span>
+                  <span id="composer-clock" class="composer-clock"></span>
+                </div>
+                <div class="composer-actions">
+                  <button type="button" id="composer-task-toggle" class="btn btn-subtle btn-sm composer-task-toggle" aria-pressed="false" title="Toggle task options (due date, reminder, recurring)">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polyline points="9 11 12 14 22 4"></polyline>
+                      <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+                    </svg>
+                    <span>Task</span>
+                  </button>
+                  <label class="pin-toggle" title="Keep header/tags after saving for rapid-fire notes">
+                    <input type="checkbox" id="pin-header">
+                    <span>Pin header</span>
+                  </label>
+                  <button type="button" id="btn-save" class="btn btn-primary">Save Snippet</button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+        <div id="composer-spacer" class="composer-spacer" aria-hidden="true"></div>
+
+        <!-- Timeline Filters & Ordering Toolbar (Sticky Minified on Scroll) -->
+        <div id="toolbar-sticky-wrap" class="toolbar-sticky-wrap">
+        <section id="timeline-toolbar" class="timeline-toolbar" aria-label="Filter and order timeline">
+          <div
+            id="toolbar-minified-bar"
+            class="toolbar-minified-bar"
+            role="button"
+            tabindex="0"
+            aria-expanded="false"
+            aria-controls="toolbar-full"
+            aria-label="Expand search, filters and ordering"
+            hidden
+          >
+            <div class="toolbar-minified-left">
+              <svg class="toolbar-minified-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <span id="toolbar-minified-text" class="toolbar-minified-text">Search snippets or #tags…</span>
+            </div>
+            <div id="toolbar-minified-chips" class="toolbar-minified-right"></div>
+          </div>
+
+          <div id="toolbar-full" class="toolbar-full">
+          <div class="timeline-toolbar-row">
+            <div class="search-wrap timeline-search-wrap">
+              <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <input type="search" id="search-input" class="search-input" placeholder="Search snippets or #tags..." aria-label="Search snippets or tags">
+            </div>
+
+            <select id="priority-filter" class="toolbar-select priority-filter-select" aria-label="Filter by priority" title="Filter timeline by task priority">
+              <option value="all" selected>All Priorities</option>
+              <option value="low">Low Priority</option>
+              <option value="normal">Normal Priority</option>
+              <option value="medium">Medium Priority</option>
+              <option value="high">High Priority</option>
+            </select>
+
+            <div class="segmented" role="group" aria-label="View mode">
+              <button type="button" id="view-timeline" class="segmented-btn is-active">Timeline</button>
+              <button type="button" id="view-list" class="segmented-btn">List</button>
+              <button type="button" id="view-agenda" class="segmented-btn">By Due Date</button>
+            </div>
+
+            <button
+              type="button"
+              id="toolbar-minimize-btn"
+              class="icon-btn toolbar-minimize-btn"
+              title="Minimize filters (Esc)"
+              aria-label="Minimize filters"
+              hidden
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="18 15 12 9 6 15"></polyline>
+              </svg>
+            </button>
+          </div>
+
+          <div id="timeline-order-row" class="timeline-toolbar-row timeline-order-row">
+            <div id="density-group" class="segmented" role="group" aria-label="Timeline mode">
+              <button type="button" id="density-active" class="segmented-btn is-active" title="Build timeline dynamically from each snippet's exact timestamp">Dynamic</button>
+              <button type="button" id="density-full" class="segmented-btn" title="Show fixed 5-minute increments across the day">Every 5m</button>
+            </div>
+
+            <button type="button" id="btn-clock-format" class="btn btn-subtle btn-sm clock-format-btn" title="Toggle 12-hour or 24-hour timestamps">12h</button>
+
+            <div id="sort-controls" class="timeline-sort-controls">
+              <label class="toolbar-control" for="sort-order">
+                <span class="toolbar-control-label">Order</span>
+                <select id="sort-order" class="toolbar-select" aria-label="Order whole timeline" title="Order dates across the whole timeline">
+                  <option value="desc" selected>Newest first</option>
+                  <option value="asc">Oldest first</option>
+                </select>
+              </label>
+
+              <label class="toolbar-control" for="day-time-sort">
+                <span class="toolbar-control-label">Day time</span>
+                <select id="day-time-sort" class="toolbar-select" aria-label="Order times inside each date">
+                  <option value="match" selected>Match timeline</option>
+                  <option value="asc">Earliest → Latest</option>
+                  <option value="desc">Latest → Earliest</option>
+                </select>
+              </label>
+            </div>
+          </div>
+          </div>
+        </section>
+        </div>
+        <div id="toolbar-spacer" class="toolbar-spacer" aria-hidden="true"></div>
+
+        <!-- Snippets Display -->
+        <section id="snippets-container" class="snippets-container" aria-live="polite"></section>
+      </div>
+    </main>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Date Calendar Popover -->
+  <div id="date-calendar-popover" class="calendar-popover" role="dialog" aria-label="Jump to date" hidden></div>
+
+  <!-- Task Status Popover -->
+  <div id="task-status-popover" class="task-status-popover" role="menu" aria-label="Set task status" hidden></div>
+</body>
+</html>
