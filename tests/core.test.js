@@ -543,11 +543,11 @@
   // ---------------------------------------------------------------------------
   // Color palettes
   // ---------------------------------------------------------------------------
-  test('palettes: COLOR_PALETTES includes standard plus all 6 themes with light and dark tokens', function () {
+  test('palettes: COLOR_PALETTES includes original plus all 6 themes with light and dark tokens', function () {
     assert(Array.isArray(C.COLOR_PALETTES), 'COLOR_PALETTES should be an array');
     eq(
       C.COLOR_PALETTES.map(function (p) { return p.id; }),
-      ['standard', 'default', 'paper', 'nord', 'solarized', 'pink', 'crimson']
+      ['original', 'default', 'paper', 'nord', 'solarized', 'pink', 'crimson']
     );
     C.COLOR_PALETTES.forEach(function (p) {
       assert(typeof p.name === 'string' && p.name.length > 0, p.id + ' name');
@@ -561,14 +561,14 @@
     });
   });
 
-  test('palettes: resolveColorPalette matches id and falls back to standard', function () {
-    eq(C.resolveColorPalette('standard').name, 'Standard');
+  test('palettes: resolveColorPalette matches id and falls back to original', function () {
+    eq(C.resolveColorPalette('original').name, 'Original');
     eq(C.resolveColorPalette('default').name, 'Classic Slate');
     eq(C.resolveColorPalette('nord').id, 'nord');
     eq(C.resolveColorPalette('crimson').name, 'Ruby Claret');
-    eq(C.resolveColorPalette('unknown').id, 'standard');
-    eq(C.resolveColorPalette('').id, 'standard');
-    eq(C.resolveColorPalette(null).id, 'standard');
+    eq(C.resolveColorPalette('unknown').id, 'original');
+    eq(C.resolveColorPalette('').id, 'original');
+    eq(C.resolveColorPalette(null).id, 'original');
   });
 
   test('palettes: buildPaletteCssVariables derives tokens with accessible contrast across all palettes', function () {

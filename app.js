@@ -24,9 +24,9 @@
 
   const COLOR_PALETTES = [
     {
-      id: 'standard',
-      name: 'Standard',
-      description: 'Original white & charcoal dark',
+      id: 'original',
+      name: 'Original',
+      description: 'Warm white & charcoal dark',
       light: { bg: '#faf9f6', surface: '#ffffff', accent: '#3b5bdb', text: '#1c1917' },
       dark: { bg: '#141413', surface: '#1d1d1b', accent: '#748ffc', text: '#f2f0ec' }
     },
@@ -2170,7 +2170,7 @@
     var isDark = themeMode === 'dark';
     var t = isDark ? palette.dark : palette.light;
 
-    if (palette.id === 'standard') {
+    if (palette.id === 'original') {
       if (isDark) {
         return {
           '--bg-page': '#141413',
@@ -2541,7 +2541,7 @@
       clockFormat: '12h',
       dayArrowNav: true,
       theme: 'light',
-      palette: 'standard',
+      palette: 'original',
       sidebarCollapsed: false
     };
     var raw = safeStorageGet(PREFS_KEY);
