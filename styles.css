@@ -1671,8 +1671,15 @@ button {
 }
 
 .snippet-card:hover .snippet-actions,
-.snippet-card:focus-within .snippet-actions {
+.snippet-card:focus-within .snippet-actions,
+.snippet-card.is-editing-tags .snippet-actions {
   opacity: 1;
+}
+
+.card-action-btn.is-active {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 600;
 }
 
 .card-action-btn {
@@ -1776,6 +1783,128 @@ button {
   letter-spacing: 0.04em;
   opacity: 0.68;
   margin-left: 5px;
+}
+
+.tag-pill.is-editable {
+  gap: 4px;
+  padding-right: 4px;
+}
+
+.tag-pill-edit-label {
+  border: none;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tag-pill-edit-label:hover {
+  text-decoration: underline;
+}
+
+.tag-pill-remove {
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: inherit;
+  border-radius: 999px;
+  padding: 0;
+  font-size: 13px;
+  line-height: 1;
+  opacity: 0.72;
+  transition: background 0.12s ease, color 0.12s ease, opacity 0.12s ease;
+}
+
+.tag-pill-remove:hover {
+  opacity: 1;
+  background: rgba(224, 49, 49, 0.16);
+  color: var(--danger);
+}
+
+.card-tag-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  background: var(--bg-surface-hover);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.card-tag-editor-pills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.card-tag-pill-edit-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: var(--bg-page);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  padding: 1px 4px 1px 8px;
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.card-tag-pill-input {
+  width: 140px;
+  min-width: 80px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12px;
+  outline: none;
+}
+
+.card-tag-add-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.card-tag-input-wrap {
+  position: relative;
+  flex: 1 1 180px;
+  min-width: 140px;
+}
+
+.card-tag-add-input {
+  width: 100%;
+  height: 28px;
+  padding: 4px 9px;
+  font-size: 12.5px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-page);
+  color: var(--text-primary);
+  outline: none;
+}
+
+.card-tag-add-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.card-tag-autocomplete {
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+}
+
+.btn-xs {
+  padding: 4px 9px;
+  font-size: 12px;
+  border-radius: 6px;
 }
 
 .inline-tag {

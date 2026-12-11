@@ -2197,6 +2197,8 @@
     searchQuery: '',
     expandedTags: Object.create(null),
     editingId: null,
+    editingTagsId: null,
+    editingCardTagOldPath: null,
     editingTagKey: null,
     calendar: {
       isOpen: false,
@@ -2599,6 +2601,9 @@
   }
 
   function setFilterMode(filterType) {
+    state.editingTagKey = null;
+    state.editingTagsId = null;
+    state.editingCardTagOldPath = null;
     state.filter = { type: filterType, tagKey: null, tagDisplay: null };
     renderAll();
     closeMobileDrawer();
@@ -2621,6 +2626,9 @@
       acc.push(segments[i]);
       state.expandedTags[acc.join('/').toLowerCase()] = true;
     }
+    state.editingTagKey = null;
+    state.editingTagsId = null;
+    state.editingCardTagOldPath = null;
     state.filter = { type: 'tag', tagKey: key, tagDisplay: tagPath };
     renderAll();
     closeMobileDrawer();
@@ -3841,6 +3849,10 @@
     if (state.editingId === id) {
       state.editingId = null;
     }
+    if (state.editingTagsId === id) {
+      state.editingTagsId = null;
+      state.editingCardTagOldPath = null;
+    }
     persistSnippets();
     renderAll();
 
@@ -4037,6 +4049,122 @@
     );
   }
 
+  function applyCardSnippetMutation(snippetId, mutatorFn, toastFn) {
+    var idx = -1;
+    for (var i = 0; i < state.snippets.length; i++) {
+      if (state.snippets[i].id === snippetId) {
+        idx = i;
+        break;
+      }
+    }
+    if (idx === -1) return false;
+
+    var prevSnippet = state.snippets[idx];
+    var outcome = mutatorFn(prevSnippet, getKnownTagPaths());
+    if (!outcome || !outcome.changed) {
+      return false;
+    }
+
+    var nextSnippet = outcome.snippet;
+    var tsUpdate = applySnippetTimestampEdit(prevSnippet, {
+      hasEditedDate: false,
+      contentChanged: true,
+      nowMs: Date.now()
+    });
+    nextSnippet.manual = tsUpdate.manual;
+    nextSnippet.updated = tsUpdate.updated;
+    nextSnippet.updatedAt = tsUpdate.updatedAt;
+    nextSnippet.timestampSource = tsUpdate.timestampSource;
+    nextSnippet.manualSetAt = tsUpdate.manualSetAt;
+
+    state.snippets[idx] = nextSnippet;
+    persistSnippets();
+    renderAll();
+
+    if (typeof toastFn === 'function') {
+      toastFn(prevSnippet, nextSnippet, outcome);
+    }
+    return true;
+  }
+
+  function restoreSnippetSnapshot(snippetId, prevSnippet) {
+    for (var i = 0; i < state.snippets.length; i++) {
+      if (state.snippets[i].id === snippetId) {
+        state.snippets[i] = prevSnippet;
+        break;
+      }
+    }
+    persistSnippets();
+    renderAll();
+  }
+
+  function addCardTags(snippetId, rawInput) {
+    var parsed = parseTagInputList(rawInput);
+    if (parsed.length === 0) {
+      showToast('Enter a valid tag (e.g. work/project 1)');
+      return false;
+    }
+    var added = applyCardSnippetMutation(
+      snippetId,
+      function (prev, known) {
+        return addTagsToSnippet(prev, parsed, known);
+      },
+      null
+    );
+    if (!added) {
+      showToast('Tag already on this snippet');
+      return false;
+    }
+    return true;
+  }
+
+  function removeCardTag(snippetId, tagPath) {
+    return applyCardSnippetMutation(
+      snippetId,
+      function (prev, known) {
+        return removeTagFromSnippet(prev, tagPath, known, { includeDescendants: false });
+      },
+      function (prevSnippet) {
+        showToast('Removed #' + tagPath, {
+          actionLabel: 'Undo',
+          onAction: function () {
+            restoreSnippetSnapshot(snippetId, prevSnippet);
+          }
+        });
+      }
+    );
+  }
+
+  function renameCardTag(snippetId, oldTagPath, rawNewTagPath) {
+    var newNorm = normalizeTagPath(rawNewTagPath);
+    if (!newNorm) {
+      showToast('Enter a valid tag path without commas or semicolons');
+      return false;
+    }
+    if (newNorm === oldTagPath) {
+      state.editingCardTagOldPath = null;
+      renderSnippets();
+      return true;
+    }
+    state.editingCardTagOldPath = null;
+    return applyCardSnippetMutation(
+      snippetId,
+      function (prev, known) {
+        return renameTagInSnippet(prev, oldTagPath, newNorm, known, {
+          includeDescendants: false
+        });
+      },
+      function (prevSnippet) {
+        showToast('Updated #' + oldTagPath + ' to #' + newNorm, {
+          actionLabel: 'Undo',
+          onAction: function () {
+            restoreSnippetSnapshot(snippetId, prevSnippet);
+          }
+        });
+      }
+    );
+  }
+
   function saveEditedSnippet(id, newHeaderRaw, newBody, taskOutcome, editedDateTimeStr) {
     var cleanBody = newBody.replace(/\s+$/, '');
     if (!cleanBody.trim()) {
@@ -4095,6 +4223,8 @@
       }
     }
     state.editingId = null;
+    state.editingTagsId = null;
+    state.editingCardTagOldPath = null;
     persistSnippets();
     renderAll();
   }
@@ -4924,6 +5054,300 @@
     return formatTooltipDateTime(displayTs);
   }
 
+  function buildCardTagEditor(snippet, displayHeaderTags, inlineParsed) {
+    var editor = document.createElement('div');
+    editor.className = 'card-tag-editor';
+
+    var headerSet = Object.create(null);
+    var editableItems = [];
+    var seen = Object.create(null);
+
+    displayHeaderTags.forEach(function (t) {
+      var key = String(t).toLowerCase();
+      headerSet[key] = true;
+      if (!seen[key]) {
+        seen[key] = true;
+        editableItems.push({ path: t, isInlineOnly: false });
+      }
+    });
+
+    (inlineParsed && Array.isArray(inlineParsed.tags) ? inlineParsed.tags : []).forEach(function (t) {
+      var key = String(t).toLowerCase();
+      if (!seen[key]) {
+        seen[key] = true;
+        editableItems.push({ path: t, isInlineOnly: !headerSet[key] });
+      }
+    });
+
+    if (editableItems.length > 0) {
+      var pillsRow = document.createElement('div');
+      pillsRow.className = 'card-tag-editor-pills';
+
+      editableItems.forEach(function (item) {
+        var isEditingThisPill =
+          state.editingCardTagOldPath &&
+          state.editingCardTagOldPath.toLowerCase() === item.path.toLowerCase();
+
+        if (isEditingThisPill) {
+          var pillForm = document.createElement('form');
+          pillForm.className = 'card-tag-pill-edit-form';
+
+          var pillInput = document.createElement('input');
+          pillInput.type = 'text';
+          pillInput.className = 'card-tag-pill-input';
+          pillInput.value = item.path;
+          pillInput.setAttribute('aria-label', 'Edit tag #' + item.path);
+
+          var pillSaveBtn = document.createElement('button');
+          pillSaveBtn.type = 'submit';
+          pillSaveBtn.className = 'tag-row-action-btn is-confirm';
+          pillSaveBtn.title = 'Save tag';
+          pillSaveBtn.setAttribute('aria-label', 'Save tag');
+          pillSaveBtn.appendChild(createSmallSvgIcon('check'));
+
+          var pillCancelBtn = document.createElement('button');
+          pillCancelBtn.type = 'button';
+          pillCancelBtn.className = 'tag-row-action-btn';
+          pillCancelBtn.title = 'Cancel';
+          pillCancelBtn.setAttribute('aria-label', 'Cancel tag edit');
+          pillCancelBtn.appendChild(createSmallSvgIcon('close'));
+          pillCancelBtn.addEventListener('click', function () {
+            state.editingCardTagOldPath = null;
+            renderSnippets();
+          });
+
+          pillInput.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              state.editingCardTagOldPath = null;
+              renderSnippets();
+            }
+          });
+
+          pillForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            if (!renameCardTag(snippet.id, item.path, pillInput.value)) {
+              pillInput.focus();
+            }
+          });
+
+          pillForm.appendChild(pillInput);
+          pillForm.appendChild(pillSaveBtn);
+          pillForm.appendChild(pillCancelBtn);
+          pillsRow.appendChild(pillForm);
+
+          setTimeout(function () {
+            if (!document.body.contains(pillInput)) return;
+            pillInput.focus();
+            var slashIdx = pillInput.value.lastIndexOf('/');
+            var selStart = slashIdx !== -1 ? slashIdx + 1 : 0;
+            pillInput.setSelectionRange(selStart, pillInput.value.length);
+          }, 0);
+          return;
+        }
+
+        var pill = document.createElement('span');
+        pill.className =
+          'tag-pill is-editable' + (item.isInlineOnly ? ' is-inline' : '');
+
+        var labelBtn = document.createElement('button');
+        labelBtn.type = 'button';
+        labelBtn.className = 'tag-pill-edit-label';
+        labelBtn.textContent = '#' + item.path;
+        labelBtn.title = 'Click to rename #' + item.path + ' on this snippet';
+        labelBtn.addEventListener('click', function () {
+          state.editingCardTagOldPath = item.path;
+          renderSnippets();
+        });
+        pill.appendChild(labelBtn);
+
+        if (item.isInlineOnly) {
+          var origin = document.createElement('span');
+          origin.className = 'tag-pill-origin';
+          origin.textContent = 'inline';
+          pill.appendChild(origin);
+        }
+
+        var removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'tag-pill-remove';
+        removeBtn.textContent = '×';
+        removeBtn.title = 'Remove #' + item.path;
+        removeBtn.setAttribute('aria-label', 'Remove tag #' + item.path);
+        removeBtn.addEventListener('click', function () {
+          removeCardTag(snippet.id, item.path);
+        });
+        pill.appendChild(removeBtn);
+
+        pillsRow.appendChild(pill);
+      });
+
+      editor.appendChild(pillsRow);
+    }
+
+    var addRow = document.createElement('div');
+    addRow.className = 'card-tag-add-row';
+
+    var inputWrap = document.createElement('div');
+    inputWrap.className = 'card-tag-input-wrap';
+
+    var addInput = document.createElement('input');
+    addInput.type = 'text';
+    addInput.className = 'card-tag-add-input';
+    addInput.placeholder = 'Add tag (e.g. work/project 1)...';
+    addInput.setAttribute('aria-label', 'Add tag to snippet');
+
+    var menuEl = document.createElement('div');
+    menuEl.className = 'tag-autocomplete card-tag-autocomplete';
+    menuEl.setAttribute('role', 'listbox');
+    menuEl.hidden = true;
+
+    var acItems = [];
+    var acActive = -1;
+
+    function hideCardAc() {
+      acItems = [];
+      acActive = -1;
+      menuEl.hidden = true;
+      menuEl.textContent = '';
+    }
+
+    function renderCardAc() {
+      menuEl.textContent = '';
+      if (acItems.length === 0) {
+        menuEl.hidden = true;
+        return;
+      }
+      menuEl.hidden = false;
+      acItems.forEach(function (tagPath, idx) {
+        var opt = document.createElement('button');
+        opt.type = 'button';
+        opt.className = 'autocomplete-option' + (idx === acActive ? ' is-highlighted' : '');
+        opt.setAttribute('role', 'option');
+        opt.setAttribute('aria-selected', idx === acActive ? 'true' : 'false');
+
+        var pSpan = document.createElement('span');
+        pSpan.className = 'autocomplete-path';
+        pSpan.textContent = '#' + tagPath;
+
+        var hSpan = document.createElement('span');
+        hSpan.className = 'autocomplete-hint';
+        hSpan.textContent = 'Add';
+
+        opt.appendChild(pSpan);
+        opt.appendChild(hSpan);
+
+        opt.addEventListener('mousedown', function (e) {
+          e.preventDefault();
+          hideCardAc();
+          addCardTags(snippet.id, tagPath);
+        });
+
+        menuEl.appendChild(opt);
+      });
+    }
+
+    function updateCardAc() {
+      var raw = addInput.value.trim().replace(/^#+/, '').toLowerCase();
+      var existingSet = Object.create(null);
+      (Array.isArray(snippet.tags) ? snippet.tags : []).forEach(function (t) {
+        existingSet[String(t).toLowerCase()] = true;
+      });
+      var known = getKnownTagPaths();
+      var matches = known.filter(function (p) {
+        if (existingSet[p.toLowerCase()]) return false;
+        if (!raw) return true;
+        return p.toLowerCase().indexOf(raw) !== -1;
+      });
+      if (matches.length === 0) {
+        hideCardAc();
+        return;
+      }
+      acItems = matches.slice(0, 10);
+      acActive = -1;
+      renderCardAc();
+    }
+
+    function submitCardTagInput() {
+      var val = acActive >= 0 && acItems[acActive] ? acItems[acActive] : addInput.value;
+      hideCardAc();
+      if (addCardTags(snippet.id, val)) {
+        addInput.value = '';
+      } else {
+        addInput.focus();
+      }
+    }
+
+    addInput.addEventListener('focus', updateCardAc);
+    addInput.addEventListener('input', updateCardAc);
+    addInput.addEventListener('blur', function () {
+      setTimeout(hideCardAc, 120);
+    });
+    addInput.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowDown' && !menuEl.hidden && acItems.length > 0) {
+        e.preventDefault();
+        acActive = (acActive + 1) % acItems.length;
+        renderCardAc();
+      } else if (e.key === 'ArrowUp' && !menuEl.hidden && acItems.length > 0) {
+        e.preventDefault();
+        acActive = acActive <= 0 ? acItems.length - 1 : acActive - 1;
+        renderCardAc();
+      } else if (e.key === 'Tab' && !menuEl.hidden && acItems.length > 0) {
+        e.preventDefault();
+        var chosen = acItems[acActive >= 0 ? acActive : 0];
+        addInput.value = chosen;
+        addInput.setSelectionRange(chosen.length, chosen.length);
+        updateCardAc();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        submitCardTagInput();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        if (!menuEl.hidden) {
+          hideCardAc();
+        } else {
+          state.editingTagsId = null;
+          state.editingCardTagOldPath = null;
+          renderSnippets();
+        }
+      }
+    });
+
+    inputWrap.appendChild(addInput);
+    inputWrap.appendChild(menuEl);
+
+    var addBtn = document.createElement('button');
+    addBtn.type = 'button';
+    addBtn.className = 'btn btn-primary btn-xs card-tag-add-btn';
+    addBtn.textContent = 'Add';
+    addBtn.addEventListener('click', submitCardTagInput);
+
+    var doneBtn = document.createElement('button');
+    doneBtn.type = 'button';
+    doneBtn.className = 'btn btn-subtle btn-xs card-tag-done-btn';
+    doneBtn.textContent = 'Done';
+    doneBtn.addEventListener('click', function () {
+      state.editingTagsId = null;
+      state.editingCardTagOldPath = null;
+      renderSnippets();
+    });
+
+    addRow.appendChild(inputWrap);
+    addRow.appendChild(addBtn);
+    addRow.appendChild(doneBtn);
+    editor.appendChild(addRow);
+
+    if (!state.editingCardTagOldPath) {
+      setTimeout(function () {
+        if (document.body.contains(addInput)) {
+          addInput.focus();
+        }
+      }, 0);
+    }
+
+    return editor;
+  }
+
   function createSnippetCard(snippet, options) {
     var opts = options || {};
     var hideTimestamp = Boolean(opts.hideTimestamp);
@@ -4939,11 +5363,13 @@
             ? ' is-task-wont-do'
             : '';
 
+    var isEditingTags = state.editingTagsId === snippet.id;
     var card = document.createElement('article');
     card.className =
       'snippet-card' +
       (isTask ? ' is-task' : '') +
       (isClosed ? ' is-task-closed' : '') +
+      (isEditingTags ? ' is-editing-tags' : '') +
       statusCardClass;
     card.setAttribute('data-id', snippet.id);
 
@@ -5193,12 +5619,31 @@
       convertSnippetTaskMode(snippet.id);
     });
 
+    var tagsBtn = document.createElement('button');
+    tagsBtn.type = 'button';
+    tagsBtn.className = 'card-action-btn' + (isEditingTags ? ' is-active' : '');
+    tagsBtn.textContent = isEditingTags ? 'Done' : 'Tags';
+    tagsBtn.title = isEditingTags ? 'Finish editing tags' : 'Add, rename, or remove tags';
+    tagsBtn.addEventListener('click', function () {
+      if (state.editingTagsId === snippet.id) {
+        state.editingTagsId = null;
+        state.editingCardTagOldPath = null;
+      } else {
+        state.editingTagsId = snippet.id;
+        state.editingCardTagOldPath = null;
+        state.editingId = null;
+      }
+      renderSnippets();
+    });
+
     var editBtn = document.createElement('button');
     editBtn.type = 'button';
     editBtn.className = 'card-action-btn';
     editBtn.textContent = 'Edit';
     editBtn.addEventListener('click', function () {
       state.editingId = snippet.id;
+      state.editingTagsId = null;
+      state.editingCardTagOldPath = null;
       renderSnippets();
     });
 
@@ -5219,6 +5664,7 @@
     });
 
     actions.appendChild(convertBtn);
+    actions.appendChild(tagsBtn);
     actions.appendChild(editBtn);
     actions.appendChild(copyBtn);
     actions.appendChild(delBtn);
@@ -5255,15 +5701,17 @@
     }
 
     var tagsRow = null;
-    if (prioBadge || displayHeaderTags.length > 0) {
+    if (prioBadge || (!isEditingTags && displayHeaderTags.length > 0)) {
       tagsRow = document.createElement('div');
       tagsRow.className = 'snippet-tags';
       if (prioBadge) {
         tagsRow.appendChild(prioBadge);
       }
-      displayHeaderTags.forEach(function (t) {
-        tagsRow.appendChild(createTagPillElement(t, true));
-      });
+      if (!isEditingTags) {
+        displayHeaderTags.forEach(function (t) {
+          tagsRow.appendChild(createTagPillElement(t, true));
+        });
+      }
     }
 
     var useFloatingActions = false;
@@ -5279,10 +5727,20 @@
       top.appendChild(tagsRow);
       top.appendChild(actions);
       card.appendChild(top);
+    } else if (isEditingTags) {
+      var spacerLeft = document.createElement('div');
+      spacerLeft.className = 'snippet-meta-left';
+      top.appendChild(spacerLeft);
+      top.appendChild(actions);
+      card.appendChild(top);
     } else {
       useFloatingActions = true;
       card.classList.add('is-compact-top');
       actions.classList.add('is-floating-actions');
+    }
+
+    if (isEditingTags) {
+      card.appendChild(buildCardTagEditor(snippet, displayHeaderTags, inlineParsed));
     }
 
     var bodyEl = document.createElement('div');
