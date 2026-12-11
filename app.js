@@ -2342,6 +2342,11 @@
     editingTagKey: null,
     activeDayKey: null,
     dayViewAllowEmpty: false,
+    timelineNav: {
+      dayKey: null,
+      targetY: 0,
+      ignoreScrollUntil: 0
+    },
     dayScroll: {
       timerId: null,
       hideTimerId: null,
@@ -5060,7 +5065,7 @@
       dom.dayTimeSort.title = 'Order times inside each date independently of timeline date order';
     }
     dom.btnClockFormat.textContent = state.prefs.clockFormat;
-    dom.dayArrowNavControl.hidden = !isDay;
+    dom.dayArrowNavControl.hidden = isAgenda;
     var arrowNavOn = Boolean(state.prefs.dayArrowNav);
     dom.btnDayArrowNav.textContent = arrowNavOn ? 'On' : 'Off';
     dom.btnDayArrowNav.classList.toggle('is-active', arrowNavOn);
@@ -6048,6 +6053,7 @@
   function renderSnippets() {
     closeCalendarPopover();
     closeStatusPopover();
+    clearTimelineNav();
     var filtered = getFilteredSnippets();
     dom.snippetsContainer.textContent = '';
 
@@ -6236,6 +6242,20 @@
       return btn;
     }
 
+    function buildSectionNavOptions(groups, idx) {
+      var upGroup = idx > 0 ? groups[idx - 1] : null;
+      var downGroup = idx < groups.length - 1 ? groups[idx + 1] : null;
+      var isAsc = state.prefs.sortOrder === 'asc';
+      return {
+        showNav: true,
+        upDayKey: upGroup ? upGroup.dayKey : null,
+        downDayKey: downGroup ? downGroup.dayKey : null,
+        upDirection: isAsc ? 'prev' : 'next',
+        downDirection: isAsc ? 'next' : 'prev',
+        onNavigate: jumpToDay
+      };
+    }
+
     if (state.prefs.viewMode === 'day') {
       var availableDayKeys = getAvailableDayKeys(filtered);
       var todayKey = getLocalDayKey(Date.now());
@@ -6315,8 +6335,10 @@
         timeSortOrder: effectiveTimeSortOrder
       });
 
-      dynamicGroups.forEach(function (dayGroup) {
-        dom.snippetsContainer.appendChild(renderDynamicDaySection(dayGroup));
+      dynamicGroups.forEach(function (dayGroup, idx) {
+        dom.snippetsContainer.appendChild(
+          renderDynamicDaySection(dayGroup, buildSectionNavOptions(dynamicGroups, idx))
+        );
       });
     } else {
       // List View (still grouped cleanly by day)
@@ -6325,12 +6347,12 @@
         timeSortOrder: effectiveTimeSortOrder
       });
 
-      listGroups.forEach(function (dayGroup) {
+      listGroups.forEach(function (dayGroup, idx) {
         var daySection = document.createElement('section');
         daySection.className = 'day-section';
         daySection.setAttribute('data-day-key', dayGroup.dayKey);
 
-        daySection.appendChild(createDayHeader(dayGroup));
+        daySection.appendChild(createDayHeader(dayGroup, buildSectionNavOptions(listGroups, idx)));
 
         var listWrap = document.createElement('div');
         listWrap.className = 'list-cards';
@@ -6607,6 +6629,38 @@
     return false;
   }
 
+  function clearTimelineNav() {
+    state.timelineNav.dayKey = null;
+    state.timelineNav.targetY = 0;
+    state.timelineNav.ignoreScrollUntil = 0;
+  }
+
+  function getCurrentTimelineDayKey(availableDayKeys) {
+    if (
+      state.timelineNav.dayKey &&
+      availableDayKeys.indexOf(state.timelineNav.dayKey) !== -1
+    ) {
+      return state.timelineNav.dayKey;
+    }
+    var sectionEls = dom.snippetsContainer.querySelectorAll('.day-section[data-day-key]');
+    var sections = [];
+    for (var i = 0; i < sectionEls.length; i++) {
+      var el = sectionEls[i];
+      var rect = el.getBoundingClientRect();
+      sections.push({
+        dayKey: el.getAttribute('data-day-key'),
+        top: rect.top,
+        bottom: rect.bottom
+      });
+    }
+    var stickyTop = state.toolbarFloating
+      ? TOOLBAR_FLOAT_BOTTOM + 6
+      : state.composerFloating
+        ? 60
+        : 0;
+    return resolveVisibleDayKey(sections, stickyTop + 24);
+  }
+
   function handleDayArrowKeydown(e) {
     var availableDayKeys = getAvailableDayKeys(getFilteredSnippets());
     if (availableDayKeys.length === 0) {
@@ -6618,6 +6672,10 @@
       !dom.tagAutocomplete.hidden ||
       !dom.bodyTagAutocomplete.hidden ||
       Boolean(document.querySelector('.card-tag-autocomplete:not([hidden])'));
+    var currentDayKey =
+      state.prefs.viewMode === 'day'
+        ? state.activeDayKey
+        : getCurrentTimelineDayKey(availableDayKeys);
     var action = resolveDayArrowNavigation({
       key: e.key,
       viewMode: state.prefs.viewMode,
@@ -6627,14 +6685,18 @@
       isEditableTarget: isEditableKeyboardTarget(e.target),
       hasOpenOverlay: hasOpenOverlay,
       availableDayKeys: availableDayKeys,
-      currentDayKey: state.activeDayKey
+      currentDayKey: currentDayKey
     });
     if (!action) {
       return false;
     }
     e.preventDefault();
     if (action.targetDayKey) {
-      switchDayViewTo(action.targetDayKey, { scrollToTop: true, highlight: true });
+      if (state.prefs.viewMode === 'day') {
+        switchDayViewTo(action.targetDayKey, { scrollToTop: true, highlight: true });
+      } else {
+        jumpToDay(action.targetDayKey);
+      }
       return true;
     }
     var now = Date.now();
@@ -6739,9 +6801,21 @@
         '.day-section[data-day-key="' + dayKey + '"]'
       );
       if (section) {
+        var firstSection = dom.snippetsContainer.querySelector('.day-section');
         var rawTop = section.getBoundingClientRect().top + window.scrollY;
-        var baseTargetY = Math.max(0, rawTop - 4);
-        var targetY = baseTargetY > 80 ? Math.max(0, rawTop - 60) : baseTargetY;
+        var stickyOffset = TOOLBAR_FLOAT_BOTTOM + 6;
+        var targetY = section === firstSection ? 0 : Math.max(0, rawTop - stickyOffset);
+        var maxScrollY = Math.max(
+          0,
+          Math.max(
+            document.documentElement.scrollHeight,
+            document.body ? document.body.scrollHeight : 0
+          ) - (window.innerHeight || document.documentElement.clientHeight || 0)
+        );
+        targetY = Math.min(targetY, maxScrollY);
+        state.timelineNav.dayKey = dayKey;
+        state.timelineNav.targetY = targetY;
+        state.timelineNav.ignoreScrollUntil = Date.now() + 1000;
         window.scrollTo({ top: targetY, behavior: 'smooth' });
         highlightDayHeader(dayKey);
         return true;
@@ -7277,52 +7351,61 @@
     dayCount.textContent =
       dayGroup.snippetCount + (dayGroup.snippetCount === 1 ? ' snippet' : ' snippets');
 
+    function createDayHeaderNavButton(symbol, targetDayKey, dir, isDayView, onNavigate) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'day-nav-btn';
+      btn.textContent = symbol;
+      var isNext = dir === 'next';
+      btn.setAttribute('aria-label', isNext ? 'Next day' : 'Previous day');
+      if (targetDayKey) {
+        var prefix = isNext ? 'Next day: ' : 'Previous day: ';
+        var keyHint = state.prefs.dayArrowNav ? (isNext ? '→' : '←') : '';
+        var suffix = isDayView
+          ? isNext
+            ? keyHint
+              ? ' (scroll up or →)'
+              : ' (or scroll up)'
+            : keyHint
+              ? ' (scroll down or ←)'
+              : ' (or scroll down)'
+          : keyHint
+            ? ' (or ' + keyHint + ')'
+            : '';
+        btn.title = prefix + formatDayShortLabel(targetDayKey) + suffix;
+        btn.addEventListener('click', function () {
+          if (typeof onNavigate === 'function') {
+            onNavigate(targetDayKey);
+          } else {
+            switchDayViewTo(targetDayKey, { scrollToTop: true, highlight: true });
+          }
+        });
+      } else {
+        btn.disabled = true;
+        btn.title = isNext ? 'Already on latest day' : 'Already on earliest day';
+      }
+      return btn;
+    }
+
     dayHeader.appendChild(dayTitleBtn);
-    if (opts.isDayView) {
+    if (opts.isDayView || opts.showNav) {
       var rightWrap = document.createElement('div');
       rightWrap.className = 'day-header-right';
 
       var navControls = document.createElement('div');
       navControls.className = 'day-nav-controls';
 
-      var nextBtn = document.createElement('button');
-      nextBtn.type = 'button';
-      nextBtn.className = 'day-nav-btn';
-      nextBtn.textContent = '↑';
-      nextBtn.setAttribute('aria-label', 'Next day');
-      if (opts.nextDayKey) {
-        nextBtn.title =
-          'Next day: ' +
-          formatDayShortLabel(opts.nextDayKey) +
-          (state.prefs.dayArrowNav ? ' (scroll up or →)' : ' (or scroll up)');
-        nextBtn.addEventListener('click', function () {
-          switchDayViewTo(opts.nextDayKey, { scrollToTop: true, highlight: true });
-        });
-      } else {
-        nextBtn.disabled = true;
-        nextBtn.title = 'Already on latest day';
-      }
+      var upKey = opts.isDayView ? opts.nextDayKey : opts.upDayKey;
+      var downKey = opts.isDayView ? opts.prevDayKey : opts.downDayKey;
+      var upDir = opts.isDayView ? 'next' : opts.upDirection || 'next';
+      var downDir = opts.isDayView ? 'prev' : opts.downDirection || 'prev';
 
-      var prevBtn = document.createElement('button');
-      prevBtn.type = 'button';
-      prevBtn.className = 'day-nav-btn';
-      prevBtn.textContent = '↓';
-      prevBtn.setAttribute('aria-label', 'Previous day');
-      if (opts.prevDayKey) {
-        prevBtn.title =
-          'Previous day: ' +
-          formatDayShortLabel(opts.prevDayKey) +
-          (state.prefs.dayArrowNav ? ' (scroll down or ←)' : ' (or scroll down)');
-        prevBtn.addEventListener('click', function () {
-          switchDayViewTo(opts.prevDayKey, { scrollToTop: true, highlight: true });
-        });
-      } else {
-        prevBtn.disabled = true;
-        prevBtn.title = 'Already on earliest day';
-      }
-
-      navControls.appendChild(nextBtn);
-      navControls.appendChild(prevBtn);
+      navControls.appendChild(
+        createDayHeaderNavButton('↑', upKey, upDir, opts.isDayView, opts.onNavigate)
+      );
+      navControls.appendChild(
+        createDayHeaderNavButton('↓', downKey, downDir, opts.isDayView, opts.onNavigate)
+      );
       rightWrap.appendChild(dayCount);
       rightWrap.appendChild(navControls);
       dayHeader.appendChild(rightWrap);
@@ -7334,6 +7417,7 @@
 
   function setViewMode(mode) {
     cancelPendingDayScroll(false);
+    clearTimelineNav();
     state.prefs.viewMode = mode;
     if (mode === 'day') {
       state.dayViewAllowEmpty = false;
@@ -7381,6 +7465,13 @@
       'scroll',
       function () {
         state.dayScroll.lastWindowScrollAt = Date.now();
+        if (
+          state.timelineNav.dayKey &&
+          Date.now() > state.timelineNav.ignoreScrollUntil &&
+          Math.abs(window.scrollY - state.timelineNav.targetY) > 16
+        ) {
+          clearTimelineNav();
+        }
         if (state.statusMenu.isOpen) {
           closeStatusPopover();
         }
@@ -7394,8 +7485,22 @@
       { passive: true }
     );
 
-    window.addEventListener('wheel', handleDayWheel, { passive: true });
-    window.addEventListener('touchstart', handleDayTouchStart, { passive: true });
+    window.addEventListener(
+      'wheel',
+      function (e) {
+        clearTimelineNav();
+        handleDayWheel(e);
+      },
+      { passive: true }
+    );
+    window.addEventListener(
+      'touchstart',
+      function (e) {
+        clearTimelineNav();
+        handleDayTouchStart(e);
+      },
+      { passive: true }
+    );
     window.addEventListener('touchmove', handleDayTouchMove, { passive: true });
     window.addEventListener(
       'touchend',
@@ -7487,6 +7592,16 @@
       }
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         handleDayArrowKeydown(e);
+      } else if (
+        (e.key === 'ArrowUp' ||
+          e.key === 'ArrowDown' ||
+          e.key === 'PageUp' ||
+          e.key === 'PageDown' ||
+          e.key === 'Home' ||
+          e.key === 'End') &&
+        !isEditableKeyboardTarget(e.target)
+      ) {
+        clearTimelineNav();
       }
     });
 
@@ -7575,7 +7690,7 @@
       state.prefs.dayArrowNav = !state.prefs.dayArrowNav;
       persistPrefs();
       renderToolbar();
-      if (state.prefs.viewMode === 'day') {
+      if (state.prefs.viewMode !== 'agenda') {
         renderSnippets();
       }
     });
