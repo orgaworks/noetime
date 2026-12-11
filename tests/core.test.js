@@ -343,6 +343,76 @@
     eq(C.snippetMatchesPriority(note, ['low', 'normal']), false);
   });
 
+  test('tasks: groupTasksByDueTimeline groups by dueDate ascending by default and ignores non-tasks/unscheduled', function () {
+    var createdToday = new Date(2026, 11, 11, 10, 0).getTime();
+    var tasks = [
+      { id: 'note', isTask: false, createdAt: createdToday, body: 'note' },
+      { id: 'nodue', isTask: true, createdAt: createdToday, task: { status: 'open', dueDate: null } },
+      { id: 'd20', isTask: true, createdAt: createdToday, task: { status: 'open', priority: 'normal', dueDate: '2026-12-20', dueTime: '09:00' } },
+      { id: 'd12', isTask: true, createdAt: createdToday, task: { status: 'open', priority: 'high', dueDate: '2026-12-12', dueTime: '14:30' } },
+      { id: 'd15', isTask: true, createdAt: createdToday, task: { status: 'open', priority: 'normal', dueDate: '2026-12-15', dueTime: null } }
+    ];
+    var ascGroups = C.groupTasksByDueTimeline(tasks);
+    eq(ascGroups.map(function (g) { return g.dayKey; }), ['2026-12-12', '2026-12-15', '2026-12-20']);
+    eq(ascGroups[0].isDueTimeline, true);
+    eq(ascGroups[0].entries[0].snippet.id, 'd12');
+    eq(ascGroups[0].entries[0].hasDueTime, true);
+    eq(ascGroups[1].entries[0].snippet.id, 'd15');
+    eq(ascGroups[1].entries[0].hasDueTime, false);
+
+    var descGroups = C.groupTasksByDueTimeline(tasks, { sortOrder: 'desc' });
+    eq(descGroups.map(function (g) { return g.dayKey; }), ['2026-12-20', '2026-12-15', '2026-12-12']);
+  });
+
+  test('tasks: groupTasksByDueTimeline orders all-day vs timed tasks and computes gaps only between timed entries', function () {
+    var created = new Date(2026, 11, 11, 9, 0).getTime();
+    var tasks = [
+      { id: 't14', isTask: true, createdAt: created, task: { status: 'open', priority: 'normal', dueDate: '2026-12-15', dueTime: '14:00' } },
+      { id: 'allday-low', isTask: true, createdAt: created, task: { status: 'open', priority: 'low', dueDate: '2026-12-15', dueTime: null } },
+      { id: 'allday-high', isTask: true, createdAt: created, task: { status: 'open', priority: 'high', dueDate: '2026-12-15', dueTime: null } },
+      { id: 't09', isTask: true, createdAt: created, task: { status: 'open', priority: 'normal', dueDate: '2026-12-15', dueTime: '09:00' } },
+      { id: 't0902', isTask: true, createdAt: created, task: { status: 'open', priority: 'normal', dueDate: '2026-12-15', dueTime: '09:02' } }
+    ];
+
+    var ascEntries = C.groupTasksByDueTimeline(tasks, { sortOrder: 'asc' })[0].entries;
+    eq(
+      ascEntries.map(function (e) { return e.snippet.id; }),
+      ['allday-high', 'allday-low', 't09', 't0902', 't14']
+    );
+    eq(ascEntries[0].showGapBefore, false);
+    eq(ascEntries[1].showGapBefore, false);
+    eq(ascEntries[2].showGapBefore, false);
+    eq(ascEntries[3].showGapBefore, false);
+    eq(ascEntries[4].showGapBefore, true);
+    eq(ascEntries[4].gapLabel, '4h 58m gap');
+
+    var descEntries = C.groupTasksByDueTimeline(tasks, { sortOrder: 'desc' })[0].entries;
+    eq(
+      descEntries.map(function (e) { return e.snippet.id; }),
+      ['t14', 't0902', 't09', 'allday-high', 'allday-low']
+    );
+    eq(descEntries[1].showGapBefore, true);
+    eq(descEntries[3].showGapBefore, false);
+  });
+
+  test('tasks: due-date calendar counts, available day keys, and day filtering support byDueDate option', function () {
+    var created = new Date(2026, 11, 11, 9, 0).getTime();
+    var list = [
+      { id: 't1', isTask: true, createdAt: created, task: { status: 'open', dueDate: '2026-12-12', dueTime: '09:00' } },
+      { id: 't2', isTask: true, createdAt: created, task: { status: 'open', dueDate: '2026-12-12', dueTime: null } },
+      { id: 't3', isTask: true, createdAt: created, task: { status: 'open', dueDate: '2027-01-05', dueTime: null } }
+    ];
+
+    eq(C.getAvailableDayKeys(list, { byDueDate: true }), ['2026-12-12', '2027-01-05']);
+    eq(C.collectDaySnippetCounts(list, { byDueDate: true }), { '2026-12-12': 2, '2027-01-05': 1 });
+    eq(C.collectMonthSnippetCounts(list, { byDueDate: true }), { '2026-12': 2, '2027-01': 1 });
+    eq(C.collectYearSnippetCounts(list, { byDueDate: true }), { '2026': 2, '2027': 1 });
+    eq(
+      C.filterSnippetsByDayKey(list, '2026-12-12', { byDueDate: true }).map(function (s) { return s.id; }),
+      ['t1', 't2']
+    );
+  });
+
   // ---------------------------------------------------------------------------
   // Timezone formatting
   // ---------------------------------------------------------------------------

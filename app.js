@@ -1143,11 +1143,26 @@
     };
   }
 
-  function collectTimestampBucketCounts(snippets, getKeyFn) {
+  /**
+   * Returns the effective timestamp used for day-bucketing a snippet.
+   * When options.byDueDate is true, uses the task's due date (and due time, defaulting to 00:00).
+   */
+  function getSnippetTimelineTimestamp(snippet, options) {
+    if (options && options.byDueDate) {
+      if (!snippet || !snippet.isTask || !snippet.task || !snippet.task.dueDate) {
+        return NaN;
+      }
+      var dueMs = getTaskDueTimestamp(snippet.task.dueDate, snippet.task.dueTime, 0);
+      return dueMs !== null ? dueMs : NaN;
+    }
+    return getSnippetTimestamp(snippet);
+  }
+
+  function collectTimestampBucketCounts(snippets, getKeyFn, options) {
     var counts = Object.create(null);
     var list = Array.isArray(snippets) ? snippets : [];
     for (var i = 0; i < list.length; i++) {
-      var ts = getSnippetTimestamp(list[i]);
+      var ts = getSnippetTimelineTimestamp(list[i], options);
       if (!Number.isFinite(ts)) {
         continue;
       }
@@ -1157,21 +1172,29 @@
     return counts;
   }
 
-  function collectDaySnippetCounts(snippets) {
-    return collectTimestampBucketCounts(snippets, getLocalDayKey);
+  function collectDaySnippetCounts(snippets, options) {
+    return collectTimestampBucketCounts(snippets, getLocalDayKey, options);
   }
 
-  function collectMonthSnippetCounts(snippets) {
-    return collectTimestampBucketCounts(snippets, function (ts) {
-      var d = new Date(ts);
-      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
-    });
+  function collectMonthSnippetCounts(snippets, options) {
+    return collectTimestampBucketCounts(
+      snippets,
+      function (ts) {
+        var d = new Date(ts);
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+      },
+      options
+    );
   }
 
-  function collectYearSnippetCounts(snippets) {
-    return collectTimestampBucketCounts(snippets, function (ts) {
-      return String(new Date(ts).getFullYear());
-    });
+  function collectYearSnippetCounts(snippets, options) {
+    return collectTimestampBucketCounts(
+      snippets,
+      function (ts) {
+        return String(new Date(ts).getFullYear());
+      },
+      options
+    );
   }
 
   function buildCalendarYearRange(year) {
@@ -1244,6 +1267,58 @@
     return remMinutes > 0 ? hours + 'h ' + remMinutes + 'm gap' : hours + 'h gap';
   }
 
+  function buildGapMetadata(currTs, prevTs, gapThresholdMs, enabled) {
+    if (!enabled || !Number.isFinite(currTs) || !Number.isFinite(prevTs)) {
+      return {
+        gapMsBefore: 0,
+        showGapBefore: false,
+        gapMinutesBefore: 0,
+        gapLabel: ''
+      };
+    }
+    var gapMs = Math.abs(currTs - prevTs);
+    var showGap = gapMs >= gapThresholdMs;
+    return {
+      gapMsBefore: gapMs,
+      showGapBefore: showGap,
+      gapMinutesBefore: showGap ? Math.round(gapMs / 60000) : 0,
+      gapLabel: showGap ? formatElapsedGap(gapMs) : ''
+    };
+  }
+
+  function buildTimelineDayGroups(dayMap, sortOrder, compareItems, buildEntry) {
+    var dayKeys = Object.keys(dayMap).sort(function (a, b) {
+      return sortOrder === 'asc'
+        ? dayMap[a].dayStartMs - dayMap[b].dayStartMs
+        : dayMap[b].dayStartMs - dayMap[a].dayStartMs;
+    });
+
+    var result = [];
+    for (var d = 0; d < dayKeys.length; d++) {
+      var day = dayMap[dayKeys[d]];
+      day.items.sort(compareItems);
+
+      var entries = [];
+      for (var idx = 0; idx < day.items.length; idx++) {
+        var prevItem = idx > 0 ? day.items[idx - 1] : null;
+        entries.push(buildEntry(day.items[idx], prevItem));
+      }
+
+      var group = {
+        dayKey: day.dayKey,
+        dayStartMs: day.dayStartMs,
+        snippetCount: day.items.length,
+        entries: entries
+      };
+      if (day.isDueTimeline) {
+        group.isDueTimeline = true;
+      }
+      result.push(group);
+    }
+
+    return result;
+  }
+
   function groupByDynamicTimeline(snippets, options) {
     var opts = options || {};
     var sortOrder = opts.sortOrder === 'asc' ? 'asc' : 'desc';
@@ -1280,17 +1355,10 @@
       });
     }
 
-    var dayKeys = Object.keys(dayMap).sort(function (a, b) {
-      return sortOrder === 'asc'
-        ? dayMap[a].dayStartMs - dayMap[b].dayStartMs
-        : dayMap[b].dayStartMs - dayMap[a].dayStartMs;
-    });
-
-    var result = [];
-
-    for (var d = 0; d < dayKeys.length; d++) {
-      var day = dayMap[dayKeys[d]];
-      day.items.sort(function (a, b) {
+    return buildTimelineDayGroups(
+      dayMap,
+      sortOrder,
+      function (a, b) {
         if (a.timestampMs !== b.timestampMs) {
           return timeSortOrder === 'asc'
             ? a.timestampMs - b.timestampMs
@@ -1302,47 +1370,32 @@
             : b.createdAtMs - a.createdAtMs;
         }
         return a.index - b.index;
-      });
-
-      var entries = [];
-      for (var idx = 0; idx < day.items.length; idx++) {
-        var entryItem = day.items[idx];
-        var ts = entryItem.timestampMs;
-        var gapMs = 0;
-        var showGap = false;
-        if (idx > 0) {
-          var prevTs = day.items[idx - 1].timestampMs;
-          gapMs = Math.abs(ts - prevTs);
-          showGap = gapMs >= gapThresholdMs;
-        }
-        entries.push({
-          snippet: entryItem.snippet,
-          timestampMs: ts,
-          timestampSource: getSnippetTimestampSource(entryItem.snippet),
-          gapMsBefore: gapMs,
-          showGapBefore: showGap,
-          gapMinutesBefore: showGap ? Math.round(gapMs / 60000) : 0,
-          gapLabel: showGap ? formatElapsedGap(gapMs) : ''
-        });
+      },
+      function (entryItem, prevItem) {
+        var gap = buildGapMetadata(
+          entryItem.timestampMs,
+          prevItem ? prevItem.timestampMs : NaN,
+          gapThresholdMs,
+          Boolean(prevItem)
+        );
+        return Object.assign(
+          {
+            snippet: entryItem.snippet,
+            timestampMs: entryItem.timestampMs,
+            timestampSource: getSnippetTimestampSource(entryItem.snippet)
+          },
+          gap
+        );
       }
-
-      result.push({
-        dayKey: day.dayKey,
-        dayStartMs: day.dayStartMs,
-        snippetCount: day.items.length,
-        entries: entries
-      });
-    }
-
-    return result;
+    );
   }
 
   /** Returns sorted ascending unique YYYY-MM-DD day keys for snippets with valid timestamps. */
-  function getAvailableDayKeys(snippets) {
+  function getAvailableDayKeys(snippets, options) {
     var list = Array.isArray(snippets) ? snippets : [];
     var seen = Object.create(null);
     for (var i = 0; i < list.length; i++) {
-      var ts = getSnippetTimestamp(list[i]);
+      var ts = getSnippetTimelineTimestamp(list[i], options);
       if (!Number.isFinite(ts)) {
         continue;
       }
@@ -1402,13 +1455,13 @@
   }
 
   /** Filters snippets to those whose effective timestamp falls on the given YYYY-MM-DD dayKey. */
-  function filterSnippetsByDayKey(snippets, dayKey) {
+  function filterSnippetsByDayKey(snippets, dayKey, options) {
     if (!dayKey) {
       return [];
     }
     var list = Array.isArray(snippets) ? snippets : [];
     return list.filter(function (snippet) {
-      var ts = getSnippetTimestamp(snippet);
+      var ts = getSnippetTimelineTimestamp(snippet, options);
       return Number.isFinite(ts) && getLocalDayKey(ts) === dayKey;
     });
   }
@@ -2086,6 +2139,8 @@
     return freqText + ' · ' + modeText;
   }
 
+  var TASK_PRIORITY_RANK = { high: 0, medium: 1, normal: 2, low: 3 };
+
   function groupTasksByDueAgenda(snippets, nowMs) {
     var now = Number.isFinite(nowMs) ? nowMs : Date.now();
     var list = Array.isArray(snippets) ? snippets : [];
@@ -2107,7 +2162,6 @@
       buckets[key].push(item);
     }
 
-    var priorityRank = { high: 0, medium: 1, normal: 2, low: 3 };
     function sortOpen(a, b) {
       var ta = a.task;
       var tb = b.task;
@@ -2118,8 +2172,8 @@
       }
       if (dueA !== null && dueB === null) return -1;
       if (dueA === null && dueB !== null) return 1;
-      var rankA = priorityRank[ta.priority] !== undefined ? priorityRank[ta.priority] : 2;
-      var rankB = priorityRank[tb.priority] !== undefined ? priorityRank[tb.priority] : 2;
+      var rankA = TASK_PRIORITY_RANK[ta.priority] !== undefined ? TASK_PRIORITY_RANK[ta.priority] : 2;
+      var rankB = TASK_PRIORITY_RANK[tb.priority] !== undefined ? TASK_PRIORITY_RANK[tb.priority] : 2;
       if (rankA !== rankB) return rankA - rankB;
       return getSnippetTimestamp(b) - getSnippetTimestamp(a);
     }
@@ -2169,6 +2223,105 @@
       }
     }
     return sections;
+  }
+
+  /**
+   * Groups tasks by their local dueDate (YYYY-MM-DD) for dynamic timeline / list / day rendering.
+   * Defaults to ascending order (soonest due date first).
+   */
+  function groupTasksByDueTimeline(snippets, options) {
+    var opts = options || {};
+    var sortOrder = opts.sortOrder === 'desc' ? 'desc' : 'asc';
+    var timeSortOrder = resolveTimeSortOrder(sortOrder, opts.timeSortOrder);
+    var gapThresholdMs =
+      Number.isFinite(Number(opts.gapThresholdMs)) && Number(opts.gapThresholdMs) >= 0
+        ? Number(opts.gapThresholdMs)
+        : FIVE_MIN_MS;
+    var list = Array.isArray(snippets) ? snippets : [];
+
+    var dayMap = Object.create(null);
+
+    for (var i = 0; i < list.length; i++) {
+      var item = list[i];
+      if (!item || !item.isTask || !item.task || !item.task.dueDate) {
+        continue;
+      }
+      var parts = parseLocalDateKey(item.task.dueDate);
+      if (!parts) {
+        continue;
+      }
+      var dayStartMs = new Date(parts.year, parts.monthIndex, parts.day, 0, 0, 0, 0).getTime();
+      var dayKey = getLocalDayKey(dayStartMs);
+      var parsedTime = item.task.dueTime ? parseLocalTime(item.task.dueTime) : null;
+      var hasDueTime = Boolean(parsedTime);
+      var dueTimestampMs = hasDueTime
+        ? new Date(parts.year, parts.monthIndex, parts.day, parsedTime.hour, parsedTime.minute, 0, 0).getTime()
+        : dayStartMs;
+      var normTask = normalizeTask(item.task);
+      var prio = normTask && normTask.priority ? normTask.priority : 'normal';
+      var prioRank = TASK_PRIORITY_RANK[prio] !== undefined ? TASK_PRIORITY_RANK[prio] : 2;
+      var snippetTs = getSnippetTimestamp(item);
+
+      if (!dayMap[dayKey]) {
+        dayMap[dayKey] = {
+          dayKey: dayKey,
+          dayStartMs: dayStartMs,
+          isDueTimeline: true,
+          items: []
+        };
+      }
+      dayMap[dayKey].items.push({
+        snippet: item,
+        timestampMs: dueTimestampMs,
+        hasDueTime: hasDueTime,
+        prioRank: prioRank,
+        snippetTs: snippetTs,
+        index: i
+      });
+    }
+
+    return buildTimelineDayGroups(
+      dayMap,
+      sortOrder,
+      function (a, b) {
+        if (a.hasDueTime !== b.hasDueTime) {
+          if (timeSortOrder === 'asc') {
+            return a.hasDueTime ? 1 : -1;
+          }
+          return a.hasDueTime ? -1 : 1;
+        }
+        if (a.hasDueTime && a.timestampMs !== b.timestampMs) {
+          return timeSortOrder === 'asc'
+            ? a.timestampMs - b.timestampMs
+            : b.timestampMs - a.timestampMs;
+        }
+        if (a.prioRank !== b.prioRank) {
+          return a.prioRank - b.prioRank;
+        }
+        if (Number.isFinite(a.snippetTs) && Number.isFinite(b.snippetTs) && a.snippetTs !== b.snippetTs) {
+          return b.snippetTs - a.snippetTs;
+        }
+        return a.index - b.index;
+      },
+      function (entryItem, prevItem) {
+        var gap = buildGapMetadata(
+          entryItem.timestampMs,
+          prevItem ? prevItem.timestampMs : NaN,
+          gapThresholdMs,
+          Boolean(prevItem && entryItem.hasDueTime && prevItem.hasDueTime)
+        );
+        return Object.assign(
+          {
+            snippet: entryItem.snippet,
+            timestampMs: entryItem.timestampMs,
+            hasDueTime: entryItem.hasDueTime,
+            isDueTimeline: true,
+            timestampSource: 'due'
+          },
+          gap
+        );
+      }
+    );
   }
 
   // =========================================================================
@@ -3249,6 +3402,7 @@
     getTaskDueBucket: getTaskDueBucket,
     formatRecurrenceSummary: formatRecurrenceSummary,
     groupTasksByDueAgenda: groupTasksByDueAgenda,
+    groupTasksByDueTimeline: groupTasksByDueTimeline,
     COLOR_PALETTES: COLOR_PALETTES,
     resolveColorPalette: resolveColorPalette,
     normalizeThemePref: normalizeThemePref,
@@ -3455,6 +3609,7 @@
     var defaults = {
       viewMode: 'timeline',
       sortOrder: 'desc',
+      upcomingSortOrder: 'asc',
       timeSortOrder: 'match',
       clockFormat: '12h',
       dayArrowNav: true,
@@ -3478,6 +3633,7 @@
                 ? 'day'
                 : 'timeline',
         sortOrder: parsed.sortOrder === 'asc' ? 'asc' : 'desc',
+        upcomingSortOrder: parsed.upcomingSortOrder === 'desc' ? 'desc' : 'asc',
         timeSortOrder:
           parsed.timeSortOrder === 'asc' || parsed.timeSortOrder === 'desc'
             ? parsed.timeSortOrder
@@ -3728,7 +3884,25 @@
 
   function formatDayHeading(dayStartMs) {
     var todayStart = getLocalDayStart(Date.now());
-    var yesterdayStart = todayStart - 24 * 60 * 60 * 1000;
+    var todayDate = new Date(todayStart);
+    var yesterdayStart = new Date(
+      todayDate.getFullYear(),
+      todayDate.getMonth(),
+      todayDate.getDate() - 1,
+      0,
+      0,
+      0,
+      0
+    ).getTime();
+    var tomorrowStart = new Date(
+      todayDate.getFullYear(),
+      todayDate.getMonth(),
+      todayDate.getDate() + 1,
+      0,
+      0,
+      0,
+      0
+    ).getTime();
     var dateStr = new Date(dayStartMs).toLocaleDateString([], {
       weekday: 'short',
       month: 'short',
@@ -3737,6 +3911,9 @@
     });
     if (dayStartMs === todayStart) {
       return 'Today — ' + dateStr;
+    }
+    if (dayStartMs === tomorrowStart) {
+      return 'Tomorrow — ' + dateStr;
     }
     if (dayStartMs === yesterdayStart) {
       return 'Yesterday — ' + dateStr;
@@ -4164,6 +4341,22 @@
   // Filtering
   // =========================================================================
 
+  function isUpcomingDueTimelineFilter() {
+    return state.filter.type === 'tasks-upcoming';
+  }
+
+  function getActiveSortOrder() {
+    return isUpcomingDueTimelineFilter()
+      ? state.prefs.upcomingSortOrder
+      : state.prefs.sortOrder;
+  }
+
+  function isUpcomingTaskSnippet(snippet, nowMs) {
+    if (!snippet || !snippet.isTask || !snippet.task) return false;
+    var upBucket = getTaskDueBucket(snippet.task, nowMs);
+    return upBucket === 'tomorrow' || upBucket === 'upcoming';
+  }
+
   function getFilteredSnippets() {
     var query = state.searchQuery.trim().toLowerCase();
     var nowMs = Date.now();
@@ -4183,9 +4376,7 @@
         var todayBucket = getTaskDueBucket(snippet.task, nowMs);
         if (todayBucket !== 'overdue' && todayBucket !== 'today') return false;
       } else if (state.filter.type === 'tasks-upcoming') {
-        if (!snippet.isTask || !snippet.task) return false;
-        var upBucket = getTaskDueBucket(snippet.task, nowMs);
-        if (upBucket !== 'tomorrow' && upBucket !== 'upcoming') return false;
+        if (!isUpcomingTaskSnippet(snippet, nowMs)) return false;
       } else if (state.filter.type === 'tasks-completed') {
         if (!snippet.isTask || !snippet.task || snippet.task.status !== 'completed') return false;
       } else if (state.filter.type === 'tasks-cancelled') {
@@ -4224,6 +4415,7 @@
     state.editingTagKey = null;
     state.editingTagsId = null;
     state.editingCardTagOldPath = null;
+    state.dayViewAllowEmpty = false;
     state.filter = { type: filterType, tagKey: null, tagDisplay: null };
     renderAll();
     closeMobileDrawer();
@@ -4249,6 +4441,7 @@
     state.editingTagKey = null;
     state.editingTagsId = null;
     state.editingCardTagOldPath = null;
+    state.dayViewAllowEmpty = false;
     state.filter = { type: 'tag', tagKey: key, tagDisplay: tagPath };
     renderAll();
     closeMobileDrawer();
@@ -6374,11 +6567,15 @@
     var mode = state.prefs.viewMode;
     appendToolbarChip(VIEW_MODE_LABELS[mode] || 'Timeline', false, 'View mode');
     if (mode !== 'agenda') {
-      appendToolbarChip(
-        state.prefs.sortOrder === 'asc' ? 'Oldest first' : 'Newest first',
-        false,
-        'Order'
-      );
+      var activeSort = getActiveSortOrder();
+      var sortLabel = isUpcomingDueTimelineFilter()
+        ? activeSort === 'asc'
+          ? 'Soonest first'
+          : 'Furthest first'
+        : activeSort === 'asc'
+          ? 'Oldest first'
+          : 'Newest first';
+      appendToolbarChip(sortLabel, false, 'Order');
     }
   }
 
@@ -8445,12 +8642,27 @@
 
     dom.sortControls.hidden = isAgenda;
 
-    dom.sortOrder.value = state.prefs.sortOrder;
+    var isUpcomingDue = isUpcomingDueTimelineFilter();
+    var activeSortOrder = getActiveSortOrder();
+    if (dom.sortOrder.options && dom.sortOrder.options.length >= 2) {
+      for (var optIdx = 0; optIdx < dom.sortOrder.options.length; optIdx++) {
+        var opt = dom.sortOrder.options[optIdx];
+        if (opt.value === 'desc') {
+          opt.textContent = isUpcomingDue ? 'Furthest first' : 'Newest first';
+        } else if (opt.value === 'asc') {
+          opt.textContent = isUpcomingDue ? 'Soonest first' : 'Oldest first';
+        }
+      }
+    }
+    dom.sortOrder.title = isUpcomingDue
+      ? 'Order due dates across the upcoming timeline'
+      : 'Order dates across the whole timeline';
+    dom.sortOrder.value = activeSortOrder;
     dom.dayTimeSort.value = state.prefs.timeSortOrder;
     dom.dayTimeSort.classList.toggle('is-active', state.prefs.timeSortOrder !== 'match');
     if (state.prefs.timeSortOrder === 'match') {
       var matchedLabel =
-        state.prefs.sortOrder === 'asc' ? 'Earliest → Latest' : 'Latest → Earliest';
+        activeSortOrder === 'asc' ? 'Earliest → Latest' : 'Latest → Earliest';
       dom.dayTimeSort.title =
         'Order times inside each date (currently matching timeline: ' + matchedLabel + ')';
     } else {
@@ -9455,6 +9667,8 @@
     closeCalendarPopover();
     closeStatusPopover();
     clearTimelineNav();
+    var byDueDate = isUpcomingDueTimelineFilter();
+    var activeSortOrder = getActiveSortOrder();
     var filtered = getFilteredSnippets();
     dom.snippetsContainer.textContent = '';
 
@@ -9464,15 +9678,23 @@
 
       var title = document.createElement('div');
       title.className = 'empty-state-title';
+      var isEmptyUpcoming =
+        byDueDate && state.priorityFilter.length === 0 && !state.searchQuery.trim();
       title.textContent =
-        state.snippets.length === 0 ? 'No snippets yet' : 'No matching snippets';
+        state.snippets.length === 0
+          ? 'No snippets yet'
+          : isEmptyUpcoming
+            ? 'No upcoming tasks'
+            : 'No matching snippets';
 
       var desc = document.createElement('div');
       desc.className = 'empty-state-desc';
       desc.textContent =
         state.snippets.length === 0
           ? 'Type a thought above and press Save Snippet (or ⌘/Ctrl + Enter) to timestamp it immediately.'
-          : 'Try clearing the active tag, priority filter, or search query.';
+          : isEmptyUpcoming
+            ? 'Tasks with a due date of tomorrow or later will appear here organized by due date.'
+            : 'Try clearing the active tag, priority filter, or search query.';
 
       empty.appendChild(title);
       empty.appendChild(desc);
@@ -9545,9 +9767,19 @@
     }
 
     var effectiveTimeSortOrder = resolveTimeSortOrder(
-      state.prefs.sortOrder,
+      activeSortOrder,
       state.prefs.timeSortOrder
     );
+
+    function groupForTimeline(list) {
+      var groupOpts = {
+        sortOrder: activeSortOrder,
+        timeSortOrder: effectiveTimeSortOrder
+      };
+      return byDueDate
+        ? groupTasksByDueTimeline(list, groupOpts)
+        : groupByDynamicTimeline(list, groupOpts);
+    }
 
     function renderDynamicDaySection(dayGroup, dayHeaderOptions) {
       var daySection = document.createElement('section');
@@ -9582,31 +9814,55 @@
         var rail = document.createElement('div');
         rail.className = 'slot-rail';
 
-        var sourceMod =
-          entry.timestampSource === 'updated'
+        var isDueEntry = Boolean(entry.isDueTimeline);
+        var sourceMod = isDueEntry
+          ? entry.hasDueTime
+            ? ' is-due'
+            : ' is-due is-all-day'
+          : entry.timestampSource === 'updated'
             ? ' is-updated'
             : entry.timestampSource === 'manual'
               ? ' is-manual'
               : '';
 
         var node = document.createElement('span');
-        node.className = 'slot-node' + sourceMod;
+        node.className =
+          'slot-node' +
+          (isDueEntry
+            ? entry.hasDueTime
+              ? ' is-due'
+              : ' is-due-allday'
+            : sourceMod);
         rail.appendChild(node);
 
         var timeBadge = document.createElement('span');
         timeBadge.className = 'slot-time-badge' + sourceMod;
-        timeBadge.textContent = formatTime(entry.timestampMs, true);
-        timeBadge.title = buildSnippetTimestampTooltip(
-          entry.snippet,
-          entry.timestampMs,
-          entry.timestampSource
-        );
+        if (isDueEntry) {
+          timeBadge.textContent = entry.hasDueTime
+            ? formatSlotBoundary(entry.timestampMs)
+            : 'All day';
+          timeBadge.title =
+            'Due ' +
+            formatDayShortLabel(dayGroup.dayKey) +
+            (entry.hasDueTime
+              ? ' at ' + formatSlotBoundary(entry.timestampMs)
+              : ' (no specific time)') +
+            ' · Created ' +
+            formatTooltipDateTime(entry.snippet.createdAt);
+        } else {
+          timeBadge.textContent = formatTime(entry.timestampMs, true);
+          timeBadge.title = buildSnippetTimestampTooltip(
+            entry.snippet,
+            entry.timestampMs,
+            entry.timestampSource
+          );
+        }
         rail.appendChild(timeBadge);
 
-        if (entry.timestampSource === 'updated' || entry.timestampSource === 'manual') {
+        if (isDueEntry || entry.timestampSource === 'updated' || entry.timestampSource === 'manual') {
           var sourceLabel = document.createElement('span');
           sourceLabel.className = 'slot-time-source';
-          sourceLabel.textContent = entry.timestampSource;
+          sourceLabel.textContent = isDueEntry ? 'due' : entry.timestampSource;
           rail.appendChild(sourceLabel);
         }
 
@@ -9646,7 +9902,7 @@
     function buildSectionNavOptions(groups, idx) {
       var upGroup = idx > 0 ? groups[idx - 1] : null;
       var downGroup = idx < groups.length - 1 ? groups[idx + 1] : null;
-      var isAsc = state.prefs.sortOrder === 'asc';
+      var isAsc = activeSortOrder === 'asc';
       return {
         showNav: true,
         upDayKey: upGroup ? upGroup.dayKey : null,
@@ -9658,7 +9914,7 @@
     }
 
     if (state.prefs.viewMode === 'day') {
-      var availableDayKeys = getAvailableDayKeys(filtered);
+      var availableDayKeys = getAvailableDayKeys(filtered, { byDueDate: byDueDate });
       var todayKey = getLocalDayKey(Date.now());
       if (
         !state.activeDayKey ||
@@ -9678,7 +9934,7 @@
         nextDayKey: nextDayKey,
         prevDayKey: prevDayKey
       };
-      var daySnippets = filterSnippetsByDayKey(filtered, currentDayKey);
+      var daySnippets = filterSnippetsByDayKey(filtered, currentDayKey, { byDueDate: byDueDate });
 
       if (daySnippets.length === 0) {
         var emptyDaySection = document.createElement('section');
@@ -9690,6 +9946,7 @@
               dayKey: currentDayKey,
               dayStartMs: getDayStartMsFromKey(currentDayKey),
               snippetCount: 0,
+              isDueTimeline: byDueDate,
               entries: []
             },
             dayHeaderOpts
@@ -9699,7 +9956,9 @@
         dayEmpty.className = 'empty-state day-empty-state';
         var dayEmptyTitle = document.createElement('div');
         dayEmptyTitle.className = 'empty-state-title';
-        dayEmptyTitle.textContent = 'No snippets on ' + formatDayShortLabel(currentDayKey);
+        dayEmptyTitle.textContent =
+          (byDueDate ? 'No upcoming tasks due on ' : 'No snippets on ') +
+          formatDayShortLabel(currentDayKey);
         var dayEmptyDesc = document.createElement('div');
         dayEmptyDesc.className = 'empty-state-desc';
         dayEmptyDesc.textContent = state.prefs.dayArrowNav
@@ -9710,10 +9969,7 @@
         emptyDaySection.appendChild(dayEmpty);
         dom.snippetsContainer.appendChild(emptyDaySection);
       } else {
-        var dayGroups = groupByDynamicTimeline(daySnippets, {
-          sortOrder: state.prefs.sortOrder,
-          timeSortOrder: effectiveTimeSortOrder
-        });
+        var dayGroups = groupForTimeline(daySnippets);
         var singleDaySection = renderDynamicDaySection(dayGroups[0], dayHeaderOpts);
         singleDaySection.classList.add('day-section-single');
         dom.snippetsContainer.appendChild(singleDaySection);
@@ -9731,10 +9987,7 @@
       dayFooter.appendChild(createDayFooterNavButton(prevDayKey, 'prev'));
       dom.snippetsContainer.appendChild(dayFooter);
     } else if (state.prefs.viewMode === 'timeline') {
-      var dynamicGroups = groupByDynamicTimeline(filtered, {
-        sortOrder: state.prefs.sortOrder,
-        timeSortOrder: effectiveTimeSortOrder
-      });
+      var dynamicGroups = groupForTimeline(filtered);
 
       dynamicGroups.forEach(function (dayGroup, idx) {
         dom.snippetsContainer.appendChild(
@@ -9743,10 +9996,7 @@
       });
     } else {
       // List View (still grouped cleanly by day)
-      var listGroups = groupByDynamicTimeline(filtered, {
-        sortOrder: state.prefs.sortOrder,
-        timeSortOrder: effectiveTimeSortOrder
-      });
+      var listGroups = groupForTimeline(filtered);
 
       listGroups.forEach(function (dayGroup, idx) {
         var daySection = document.createElement('section');
@@ -9945,7 +10195,9 @@
       cancelPendingDayScroll(false);
     }
 
-    var availableDayKeys = getAvailableDayKeys(getFilteredSnippets());
+    var availableDayKeys = getAvailableDayKeys(getFilteredSnippets(), {
+      byDueDate: isUpcomingDueTimelineFilter()
+    });
     var targetDayKey = getAdjacentDayKey(availableDayKeys, state.activeDayKey, direction);
     if (!targetDayKey) {
       if (now >= state.dayScroll.boundaryCooldownUntil) {
@@ -10063,7 +10315,9 @@
   }
 
   function handleDayArrowKeydown(e) {
-    var availableDayKeys = getAvailableDayKeys(getFilteredSnippets());
+    var availableDayKeys = getAvailableDayKeys(getFilteredSnippets(), {
+      byDueDate: isUpcomingDueTimelineFilter()
+    });
     if (availableDayKeys.length === 0) {
       return false;
     }
@@ -10192,8 +10446,11 @@
 
   function jumpToDay(dayKey) {
     closeCalendarPopover();
+    var byDueDate = isUpcomingDueTimelineFilter();
     if (state.prefs.viewMode === 'day') {
-      var filteredMatches = filterSnippetsByDayKey(getFilteredSnippets(), dayKey);
+      var filteredMatches = filterSnippetsByDayKey(getFilteredSnippets(), dayKey, {
+        byDueDate: byDueDate
+      });
       if (filteredMatches.length > 0) {
         switchDayViewTo(dayKey, { scrollToTop: true, highlight: true });
         return true;
@@ -10232,6 +10489,29 @@
           year: 'numeric'
         })
       : dayKey;
+
+    if (byDueDate) {
+      var nowMs = Date.now();
+      var upcomingOnly = state.snippets.filter(function (s) {
+        return isUpcomingTaskSnippet(s, nowMs);
+      });
+      var upcomingCounts = collectDaySnippetCounts(upcomingOnly, { byDueDate: true });
+      if (upcomingCounts[dayKey] > 0) {
+        showToast('No matching upcoming tasks due on ' + label, {
+          actionLabel: 'Clear Filters',
+          onAction: function () {
+            state.searchQuery = '';
+            dom.searchInput.value = '';
+            state.priorityFilter = [];
+            renderAll();
+            jumpToDay(dayKey);
+          }
+        });
+      } else {
+        showToast('No upcoming tasks due on ' + label);
+      }
+      return false;
+    }
 
     var allCounts = collectDaySnippetCounts(state.snippets);
     if (allCounts[dayKey] > 0) {
@@ -10296,7 +10576,7 @@
     return btn;
   }
 
-  function renderCalendarDaysGrid(grid, dayCounts, todayKey) {
+  function renderCalendarDaysGrid(grid, dayCounts, todayKey, byDueDate) {
     var weekdaysRow = document.createElement('div');
     weekdaysRow.className = 'calendar-weekdays';
     ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].forEach(function (wd) {
@@ -10308,6 +10588,8 @@
 
     var gridEl = document.createElement('div');
     gridEl.className = 'calendar-grid';
+    var unitSingular = byDueDate ? ' task' : ' snippet';
+    var unitPlural = byDueDate ? ' tasks' : ' snippets';
 
     grid.cells.forEach(function (cell) {
       var count = dayCounts[cell.dateKey] || 0;
@@ -10331,7 +10613,7 @@
       ).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
       var labelText =
         count > 0
-          ? fullDateText + ' (' + count + (count === 1 ? ' snippet' : ' snippets') + ')'
+          ? fullDateText + ' (' + count + (count === 1 ? unitSingular : unitPlural) + ')'
           : fullDateText;
       btn.setAttribute('aria-label', labelText);
       btn.title = labelText;
@@ -10355,11 +10637,13 @@
     dom.dateCalendarPopover.appendChild(gridEl);
   }
 
-  function renderCalendarMonthsGrid(viewYear, viewMonth, filteredSnippets) {
-    var monthCounts = collectMonthSnippetCounts(filteredSnippets);
+  function renderCalendarMonthsGrid(viewYear, viewMonth, filteredSnippets, byDueDate) {
+    var monthCounts = collectMonthSnippetCounts(filteredSnippets, { byDueDate: byDueDate });
     var now = new Date();
     var currentYear = now.getFullYear();
     var currentMonth = now.getMonth();
+    var unitSingular = byDueDate ? ' task' : ' snippet';
+    var unitPlural = byDueDate ? ' tasks' : ' snippets';
 
     var gridEl = document.createElement('div');
     gridEl.className = 'calendar-period-grid';
@@ -10373,7 +10657,7 @@
         var fullLabel = monthDate.toLocaleDateString([], { month: 'long', year: 'numeric' });
         var labelText =
           count > 0
-            ? fullLabel + ' (' + count + (count === 1 ? ' snippet' : ' snippets') + ')'
+            ? fullLabel + ' (' + count + (count === 1 ? unitSingular : unitPlural) + ')'
             : fullLabel;
 
         var btn = document.createElement('button');
@@ -10407,9 +10691,11 @@
     dom.dateCalendarPopover.appendChild(gridEl);
   }
 
-  function renderCalendarYearsGrid(range, viewYear, filteredSnippets) {
-    var yearCounts = collectYearSnippetCounts(filteredSnippets);
+  function renderCalendarYearsGrid(range, viewYear, filteredSnippets, byDueDate) {
+    var yearCounts = collectYearSnippetCounts(filteredSnippets, { byDueDate: byDueDate });
     var currentYear = new Date().getFullYear();
+    var unitSingular = byDueDate ? ' task' : ' snippet';
+    var unitPlural = byDueDate ? ' tasks' : ' snippets';
 
     var gridEl = document.createElement('div');
     gridEl.className = 'calendar-period-grid';
@@ -10418,7 +10704,7 @@
       var count = yearCounts[String(item.year)] || 0;
       var labelText =
         count > 0
-          ? item.year + ' (' + count + (count === 1 ? ' snippet' : ' snippets') + ')'
+          ? item.year + ' (' + count + (count === 1 ? unitSingular : unitPlural) + ')'
           : String(item.year);
 
       var btn = document.createElement('button');
@@ -10475,8 +10761,9 @@
     }
     var yearRange = buildCalendarYearRange(state.calendar.decadeAnchorYear);
 
+    var byDueDate = isUpcomingDueTimelineFilter();
     var filteredSnippets = getFilteredSnippets();
-    var dayCounts = collectDaySnippetCounts(filteredSnippets);
+    var dayCounts = collectDaySnippetCounts(filteredSnippets, { byDueDate: byDueDate });
     var todayKey = getLocalDayKey(Date.now());
 
     var header = document.createElement('div');
@@ -10583,11 +10870,11 @@
     dom.dateCalendarPopover.appendChild(header);
 
     if (viewMode === 'months') {
-      renderCalendarMonthsGrid(grid.year, grid.monthIndex, filteredSnippets);
+      renderCalendarMonthsGrid(grid.year, grid.monthIndex, filteredSnippets, byDueDate);
     } else if (viewMode === 'years') {
-      renderCalendarYearsGrid(yearRange, grid.year, filteredSnippets);
+      renderCalendarYearsGrid(yearRange, grid.year, filteredSnippets, byDueDate);
     } else {
-      renderCalendarDaysGrid(grid, dayCounts, todayKey);
+      renderCalendarDaysGrid(grid, dayCounts, todayKey, byDueDate);
     }
 
     var footer = document.createElement('div');
@@ -10599,7 +10886,7 @@
     legendDot.className = 'calendar-legend-dot';
     legendDot.setAttribute('aria-hidden', 'true');
     var legendText = document.createElement('span');
-    legendText.textContent = 'Has notes';
+    legendText.textContent = byDueDate ? 'Has tasks' : 'Has notes';
     legend.appendChild(legendDot);
     legend.appendChild(legendText);
 
@@ -10623,7 +10910,7 @@
       state.calendar.decadeAnchorYear = now.getFullYear();
       renderCalendarPopover();
       if (alreadyOnTodayMonth) {
-        showToast('No snippets today');
+        showToast(byDueDate ? 'No upcoming tasks today' : 'No snippets today');
       }
     });
 
@@ -10751,8 +11038,14 @@
 
     var dayCount = document.createElement('div');
     dayCount.className = 'day-count';
-    dayCount.textContent =
-      dayGroup.snippetCount + (dayGroup.snippetCount === 1 ? ' snippet' : ' snippets');
+    var countUnit = dayGroup.isDueTimeline
+      ? dayGroup.snippetCount === 1
+        ? ' task'
+        : ' tasks'
+      : dayGroup.snippetCount === 1
+        ? ' snippet'
+        : ' snippets';
+    dayCount.textContent = dayGroup.snippetCount + countUnit;
 
     function createDayHeaderNavButton(symbol, targetDayKey, dir, isDayView, onNavigate) {
       var btn = document.createElement('button');
@@ -11115,7 +11408,12 @@
     });
 
     dom.sortOrder.addEventListener('change', function () {
-      state.prefs.sortOrder = dom.sortOrder.value === 'asc' ? 'asc' : 'desc';
+      var val = dom.sortOrder.value === 'asc' ? 'asc' : 'desc';
+      if (isUpcomingDueTimelineFilter()) {
+        state.prefs.upcomingSortOrder = val;
+      } else {
+        state.prefs.sortOrder = val;
+      }
       persistPrefs();
       renderToolbar();
       renderSnippets();

@@ -1777,9 +1777,15 @@ button {
   border-color: var(--success);
 }
 
-.slot-node.is-manual {
+.slot-node.is-manual,
+.slot-node.is-due {
   border-color: var(--accent);
   background: var(--accent-soft);
+}
+
+.slot-node.is-due-allday {
+  border-color: var(--border-strong);
+  background: var(--bg-page);
 }
 
 .slot-row.is-dynamic-entry .slot-cards {
@@ -1812,9 +1818,17 @@ button {
   background: transparent;
 }
 
-.slot-time-badge.is-manual {
+.slot-time-badge.is-manual,
+.slot-time-badge.is-due {
   background: var(--accent-soft);
   color: var(--accent-text);
+}
+
+.slot-time-badge.is-due.is-all-day {
+  background: var(--bg-muted);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-weight: 500;
 }
 
 .slot-time-badge.is-updated {
