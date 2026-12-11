@@ -24,6 +24,13 @@
 
   const COLOR_PALETTES = [
     {
+      id: 'standard',
+      name: 'Standard',
+      description: 'Original white & charcoal dark',
+      light: { bg: '#faf9f6', surface: '#ffffff', accent: '#3b5bdb', text: '#1c1917' },
+      dark: { bg: '#141413', surface: '#1d1d1b', accent: '#748ffc', text: '#f2f0ec' }
+    },
+    {
       id: 'default',
       name: 'Classic Slate',
       description: 'Crisp slate & royal blue',
@@ -2163,6 +2170,61 @@
     var isDark = themeMode === 'dark';
     var t = isDark ? palette.dark : palette.light;
 
+    if (palette.id === 'standard') {
+      if (isDark) {
+        return {
+          '--bg-page': '#141413',
+          '--bg-sidebar': '#191917',
+          '--bg-surface': '#1d1d1b',
+          '--bg-surface-hover': '#242421',
+          '--bg-surface-alpha': 'rgba(29, 29, 27, 0.92)',
+          '--bg-muted': '#262522',
+          '--border': '#2d2c29',
+          '--border-strong': '#3e3c38',
+          '--text-primary': '#f2f0ec',
+          '--text-secondary': '#c2beb6',
+          '--text-muted': '#938e86',
+          '--text-faint': '#67625b',
+          '--accent': '#748ffc',
+          '--accent-hover': '#91a7ff',
+          '--accent-soft': 'rgba(116, 143, 252, 0.14)',
+          '--accent-tint': 'rgba(116, 143, 252, 0.12)',
+          '--accent-border': 'rgba(116, 143, 252, 0.4)',
+          '--accent-badge-bg': 'rgba(116, 143, 252, 0.16)',
+          '--accent-text': '#a5b4fc',
+          '--accent-fg': pickContrastForeground('#748ffc', '#141413', '#ffffff'),
+          '--shadow-sm': '0 1px 2px rgba(0, 0, 0, 0.25)',
+          '--shadow-md': '0 6px 20px rgba(0, 0, 0, 0.35), 0 1px 3px rgba(0, 0, 0, 0.2)',
+          '--shadow-lg': '0 12px 32px rgba(0, 0, 0, 0.5)'
+        };
+      }
+      return {
+        '--bg-page': '#faf9f6',
+        '--bg-sidebar': '#f4f2ed',
+        '--bg-surface': '#ffffff',
+        '--bg-surface-hover': '#f7f6f2',
+        '--bg-surface-alpha': 'rgba(255, 255, 255, 0.94)',
+        '--bg-muted': '#eeece6',
+        '--border': '#e7e5e0',
+        '--border-strong': '#d6d3cc',
+        '--text-primary': '#1c1917',
+        '--text-secondary': '#57534e',
+        '--text-muted': '#6b655e',
+        '--text-faint': '#9c958c',
+        '--accent': '#3b5bdb',
+        '--accent-hover': '#314ec4',
+        '--accent-soft': '#edf2ff',
+        '--accent-tint': 'rgba(59, 91, 219, 0.08)',
+        '--accent-border': 'rgba(59, 91, 219, 0.35)',
+        '--accent-badge-bg': 'rgba(59, 91, 219, 0.14)',
+        '--accent-text': '#2b47b8',
+        '--accent-fg': '#ffffff',
+        '--shadow-sm': '0 1px 2px rgba(28, 25, 23, 0.05)',
+        '--shadow-md': '0 4px 16px rgba(28, 25, 23, 0.06), 0 1px 3px rgba(28, 25, 23, 0.04)',
+        '--shadow-lg': '0 10px 30px rgba(28, 25, 23, 0.12)'
+      };
+    }
+
     if (isDark) {
       return {
         '--bg-page': t.bg,
@@ -2479,7 +2541,7 @@
       clockFormat: '12h',
       dayArrowNav: true,
       theme: 'light',
-      palette: 'default',
+      palette: 'standard',
       sidebarCollapsed: false
     };
     var raw = safeStorageGet(PREFS_KEY);
