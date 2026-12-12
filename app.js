@@ -3798,6 +3798,36 @@
     return result;
   }
 
+  /**
+   * Create a data-revision-keyed cache for buildTagTree and collectAllTagPaths.
+   */
+  function createTagTreeCache() {
+    var cachedTreeVersion = -1;
+    var cachedTree = null;
+    var cachedPathsVersion = -1;
+    var cachedPaths = null;
+
+    return {
+      getTree: function (version, snippets, customTags) {
+        if (cachedTree && cachedTreeVersion === version) {
+          return cachedTree;
+        }
+        cachedTree = buildTagTree(snippets, customTags);
+        cachedTreeVersion = version;
+        return cachedTree;
+      },
+      getKnownPaths: function (version, snippets, customTags) {
+        if (cachedPaths && cachedPathsVersion === version) {
+          return cachedPaths;
+        }
+        var tree = this.getTree(version, snippets, customTags);
+        cachedPaths = collectAllTagPaths(tree);
+        cachedPathsVersion = version;
+        return cachedPaths;
+      }
+    };
+  }
+
   var coreApi = {
     generateId: generateId,
     parseHeader: parseHeader,
@@ -3895,7 +3925,8 @@
     buildSnippetSearchHaystack: buildSnippetSearchHaystack,
     getCachedSearchHaystack: getCachedSearchHaystack,
     buildSnippetBuckets: buildSnippetBuckets,
-    filterSnippetsWithIndex: filterSnippetsWithIndex
+    filterSnippetsWithIndex: filterSnippetsWithIndex,
+    createTagTreeCache: createTagTreeCache
   };
 
   if (typeof globalThis !== 'undefined') {
@@ -4231,12 +4262,21 @@
   };
 
   var snippetsVersion = 1;
+  var customTagsVersion = 1;
+  var dataVersion = 1;
   var cachedBucketsVersion = -1;
   var cachedSnippetBuckets = null;
+  var tagTreeCache = createTagTreeCache();
   var searchHaystackCache = typeof WeakMap === 'function' ? new WeakMap() : null;
 
   function markSnippetsDirty() {
     snippetsVersion++;
+    dataVersion++;
+  }
+
+  function markCustomTagsDirty() {
+    customTagsVersion++;
+    dataVersion++;
   }
 
   function getSnippetBuckets() {
@@ -4248,12 +4288,17 @@
     return cachedSnippetBuckets;
   }
 
+  function getCachedTagTree() {
+    return tagTreeCache.getTree(dataVersion, state.snippets, state.customTags);
+  }
+
   function persistSnippets() {
     markSnippetsDirty();
     safeStorageSet(STORAGE_KEY, JSON.stringify(state.snippets));
   }
 
   function persistCustomTags() {
+    markCustomTagsDirty();
     safeStorageSet(TAGS_KEY, JSON.stringify(state.customTags));
   }
 
@@ -5073,7 +5118,22 @@
     );
   }
 
+  function renderAfterFilterChange(needsSidebarRebuild) {
+    if (needsSidebarRebuild) {
+      renderSidebar();
+    } else {
+      updateSidebarActiveState();
+    }
+    renderToolbar();
+    renderComposerPreview();
+    updateComposerMinifiedBar();
+    renderSnippets();
+    syncComposerFloatingState();
+  }
+
   function setFilterMode(filterType) {
+    var needsSidebarRebuild =
+      state.editingTagKey !== null || state.creatingTagParent !== null;
     state.editingTagKey = null;
     state.creatingTagParent = null;
     state.editingTagsId = null;
@@ -5081,7 +5141,7 @@
     state.dayViewAllowEmpty = false;
     state.timelineDayLimit = DEFAULT_DAY_PAGE_SIZE;
     state.filter = { type: filterType, tagKey: null, tagDisplay: null };
-    renderAll();
+    renderAfterFilterChange(needsSidebarRebuild);
     closeMobileDrawer();
   }
 
@@ -5095,13 +5155,22 @@
 
   function setFilterTag(tagPath) {
     var key = tagPath.toLowerCase();
+    var expandedChanged = false;
     // Expand parent paths so selected node stays visible in the tree
     var segments = tagPath.split('/');
     var acc = [];
     for (var i = 0; i < segments.length - 1; i++) {
       acc.push(segments[i]);
-      state.expandedTags[acc.join('/').toLowerCase()] = true;
+      var parentKey = acc.join('/').toLowerCase();
+      if (state.expandedTags[parentKey] === false) {
+        expandedChanged = true;
+      }
+      state.expandedTags[parentKey] = true;
     }
+    var needsSidebarRebuild =
+      expandedChanged ||
+      state.editingTagKey !== null ||
+      state.creatingTagParent !== null;
     state.editingTagKey = null;
     state.creatingTagParent = null;
     state.editingTagsId = null;
@@ -5109,7 +5178,7 @@
     state.dayViewAllowEmpty = false;
     state.timelineDayLimit = DEFAULT_DAY_PAGE_SIZE;
     state.filter = { type: 'tag', tagKey: key, tagDisplay: tagPath };
-    renderAll();
+    renderAfterFilterChange(needsSidebarRebuild);
     closeMobileDrawer();
   }
 
@@ -7398,7 +7467,7 @@
   }
 
   function getKnownTagPaths() {
-    return collectAllTagPaths(buildTagTree(state.snippets, state.customTags));
+    return tagTreeCache.getKnownPaths(dataVersion, state.snippets, state.customTags);
   }
 
   function getActiveInheritedTag() {
@@ -8933,6 +9002,10 @@
           addedCount++;
         });
 
+        if (addedCount > 0) {
+          markSnippetsDirty();
+        }
+
         var tagOutcome = addCustomTags(state.customTags, incomingTags, getKnownTagPaths());
         if (tagOutcome.changed) {
           state.customTags = tagOutcome.customTags;
@@ -9044,6 +9117,35 @@
     return pill;
   }
 
+  var sidebarTagRowByKey = typeof Map === 'function' ? new Map() : Object.create(null);
+
+  function updateSidebarActiveState() {
+    dom.navAll.classList.toggle('is-active', state.filter.type === 'all');
+    dom.navUntagged.classList.toggle('is-active', state.filter.type === 'untagged');
+    dom.navTasksAll.classList.toggle('is-active', state.filter.type === 'tasks-all');
+    dom.navTasksToday.classList.toggle('is-active', state.filter.type === 'tasks-today');
+    dom.navTasksUpcoming.classList.toggle('is-active', state.filter.type === 'tasks-upcoming');
+    dom.navTasksCompleted.classList.toggle('is-active', state.filter.type === 'tasks-completed');
+    dom.navTasksCancelled.classList.toggle('is-active', state.filter.type === 'tasks-cancelled');
+    dom.navTasksWontDo.classList.toggle('is-active', state.filter.type === 'tasks-wont-do');
+
+    if (dom.tagTree) {
+      var activeRows = dom.tagTree.querySelectorAll('.tag-row.is-active');
+      for (var i = 0; i < activeRows.length; i++) {
+        activeRows[i].classList.remove('is-active');
+      }
+      if (state.filter.type === 'tag' && state.filter.tagKey) {
+        var nextRow =
+          typeof sidebarTagRowByKey.get === 'function'
+            ? sidebarTagRowByKey.get(state.filter.tagKey)
+            : sidebarTagRowByKey[state.filter.tagKey];
+        if (nextRow) {
+          nextRow.classList.add('is-active');
+        }
+      }
+    }
+  }
+
   function renderSidebar() {
     var buckets = getSnippetBuckets();
     var allCount = state.snippets.length;
@@ -9088,17 +9190,15 @@
     dom.countTasksWontDo.textContent = String(tasksWontDoCount);
     dom.countTasksWontDo.classList.toggle('is-wont-do', tasksWontDoCount > 0);
 
-    dom.navAll.classList.toggle('is-active', state.filter.type === 'all');
-    dom.navUntagged.classList.toggle('is-active', state.filter.type === 'untagged');
-    dom.navTasksAll.classList.toggle('is-active', state.filter.type === 'tasks-all');
-    dom.navTasksToday.classList.toggle('is-active', state.filter.type === 'tasks-today');
-    dom.navTasksUpcoming.classList.toggle('is-active', state.filter.type === 'tasks-upcoming');
-    dom.navTasksCompleted.classList.toggle('is-active', state.filter.type === 'tasks-completed');
-    dom.navTasksCancelled.classList.toggle('is-active', state.filter.type === 'tasks-cancelled');
-    dom.navTasksWontDo.classList.toggle('is-active', state.filter.type === 'tasks-wont-do');
+    updateSidebarActiveState();
 
-    var tree = buildTagTree(state.snippets, state.customTags);
+    var tree = getCachedTagTree();
     dom.tagTree.textContent = '';
+    if (typeof sidebarTagRowByKey.clear === 'function') {
+      sidebarTagRowByKey.clear();
+    } else {
+      sidebarTagRowByKey = Object.create(null);
+    }
 
     var isCreatingAtRoot = state.creatingTagParent === '';
     if (dom.btnNewTag) {
@@ -9264,6 +9364,12 @@
           'tag-row' +
           (isActive ? ' is-active' : '') +
           (isEditingThisTag ? ' is-editing' : '');
+        row.setAttribute('data-tag-key', node.key);
+        if (typeof sidebarTagRowByKey.set === 'function') {
+          sidebarTagRowByKey.set(node.key, row);
+        } else {
+          sidebarTagRowByKey[node.key] = row;
+        }
 
         if (isEditingThisTag) {
           row.style.setProperty('--tag-depth', String(depth));

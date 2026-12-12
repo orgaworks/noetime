@@ -1174,6 +1174,28 @@
     );
   });
 
+  test('tree: createTagTreeCache returns cached tree and paths until dataVersion bumps', function () {
+    var cache = C.createTagTreeCache();
+    var snippets = [{ id: '1', tags: ['work/a'] }];
+    var customTags = ['personal'];
+
+    var tree1 = cache.getTree(1, snippets, customTags);
+    var tree2 = cache.getTree(1, snippets, customTags);
+    assert(tree1 === tree2, 'same version returns identical tree reference');
+
+    var paths1 = cache.getKnownPaths(1, snippets, customTags);
+    var paths2 = cache.getKnownPaths(1, snippets, customTags);
+    assert(paths1 === paths2, 'same version returns identical paths reference');
+    eq(paths1, ['personal', 'work', 'work/a']);
+
+    var nextSnippets = [{ id: '1', tags: ['work/a'] }, { id: '2', tags: ['work/b'] }];
+    var tree3 = cache.getTree(2, nextSnippets, customTags);
+    var paths3 = cache.getKnownPaths(2, nextSnippets, customTags);
+    assert(tree3 !== tree1, 'bumped version rebuilds tree');
+    assert(paths3 !== paths1, 'bumped version rebuilds paths');
+    eq(paths3, ['personal', 'work', 'work/a', 'work/b']);
+  });
+
   print((failed ? 'FAILED' : 'PASSED') + ': ' + passed + ' passed, ' + failed + ' failed' +
     (skipped ? ', ' + skipped + ' skipped' : ''));
   if (failed) throw new Error(failed + ' test(s) failed');
