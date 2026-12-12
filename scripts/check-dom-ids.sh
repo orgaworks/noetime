@@ -5,9 +5,11 @@ cd "$(dirname "$0")/.."
 missing=0
 total=0
 targets="index.html"
-if [ -f "index-demo.html" ]; then
-  targets="$targets index-demo.html"
-fi
+for demo_html in index-demo*.html; do
+  if [ -f "$demo_html" ]; then
+    targets="$targets $demo_html"
+  fi
+done
 for id in $(grep -oE "getElementById\(['\"][^'\"]+['\"]\)" app.js | sed -E "s/getElementById\(['\"]([^'\"]+)['\"]\)/\1/" | sort -u); do
   total=$((total + 1))
   for html in $targets; do

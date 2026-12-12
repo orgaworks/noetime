@@ -8,7 +8,7 @@ scripts/test.sh -q || fail=1
 scripts/check-dom-ids.sh || fail=1
 
 # file:// compatibility: no ES modules or local fetch().
-if grep -nE '<script[^>]*type=["'"'"']module' index.html index-demo.html; then
+if grep -nE '<script[^>]*type=["'"'"']module' index.html index-demo*.html; then
   echo "FAILED: <script type=module> breaks file:// usage"; fail=1
 fi
 if grep -nE '\bfetch\(' app.js; then
