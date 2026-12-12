@@ -27,10 +27,11 @@ To delete and randomly regenerate the demo dataset (`demo-data.js` spanning 15 d
 scripts/gen-demo-data.sh
 ```
 
-Or regenerate the 864-combination task demo (`index-demo-combinations.html` + `demo-combinations-data.js`):
+Or regenerate the 864-combination task demo (`index-demo-combinations.html` + `demo-combinations-data.js`) or the full 4,608-combination demo (`index-demo-4608.html` + `demo-4608-data.js`):
 
 ```sh
 scripts/gen-demo-combinations.sh
+scripts/gen-demo-4608.sh
 ```
 
 ## Project Structure
@@ -42,6 +43,8 @@ scripts/gen-demo-combinations.sh
 | `demo-data.js` | Generated demo dataset loaded by `index-demo.html` |
 | `index-demo-combinations.html` | Standalone demo page showing all 864 task combinations (status × priority × reminder × repeat) |
 | `demo-combinations-data.js` | Generated 864-combination dataset loaded by `index-demo-combinations.html` |
+| `index-demo-4608.html` | Standalone demo page showing all 4,608 task combinations ((scheduled 864 + unscheduled 288) × 4 tag placements) |
+| `demo-4608-data.js` | Generated 4,608-combination dataset loaded by `index-demo-4608.html` |
 | `styles.css` | Styling, light/dark themes, and responsive layout |
 | `app.js` | Pure core logic (`globalThis.NoetimeCore`) and DOM application |
 | `tests/core.test.js` | Pure-logic unit tests executed in JavaScriptCore (`jsc`) |
@@ -49,6 +52,7 @@ scripts/gen-demo-combinations.sh
 | `scripts/check-dom-ids.sh` | Verify every `getElementById` in `app.js` exists in `index.html` and demo HTML pages |
 | `scripts/gen-demo-data.sh` | Delete and randomly regenerate `demo-data.js` |
 | `scripts/gen-demo-combinations.sh` | Delete and regenerate `demo-combinations-data.js` (864 combinations) |
+| `scripts/gen-demo-4608.sh` | Delete and regenerate `demo-4608-data.js` (4,608 combinations) |
 | `scripts/gen-codebase-map.sh` | Regenerate `docs/CODEBASE_MAP.md` |
 | `scripts/verify.sh` | Full pre-commit validation suite |
 | `docs/CODEBASE_MAP.md` | Generated line-number index for `app.js`, `styles.css`, and `index.html` |
