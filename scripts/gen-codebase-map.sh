@@ -20,6 +20,8 @@ mkdir -p docs
   echo "| demo-data.js | — | Generated demo bundle (NOETIME_DEMO_BUNDLE) |"
   echo "| index-demo-combinations.html | $(wc -l < index-demo-combinations.html | tr -d ' ') | Separate demo page loading all 864 task combinations in isolated storage |"
   echo "| demo-combinations-data.js | — | Generated 864-combination demo bundle (NOETIME_DEMO_BUNDLE) |"
+  echo "| index-demo-4608.html | $(wc -l < index-demo-4608.html | tr -d ' ') | Separate demo page loading all 4,608 task combinations in isolated storage |"
+  echo "| demo-4608-data.js | — | Generated 4,608-combination demo bundle (NOETIME_DEMO_BUNDLE) |"
   echo "| styles.css | $(wc -l < styles.css | tr -d ' ') | All styling |"
   echo "| app.js | $(wc -l < app.js | tr -d ' ') | IIFE: pure core (NoetimeCore) then DOM app |"
   echo "| tests/core.test.js | $(wc -l < tests/core.test.js | tr -d ' ') | jsc unit tests for NoetimeCore |"
@@ -27,6 +29,7 @@ mkdir -p docs
   echo "| scripts/check-dom-ids.sh | — | Verify getElementById ids exist in index.html and demo HTML pages |"
   echo "| scripts/gen-demo-data.sh | — | Delete and randomly regenerate demo-data.js |"
   echo "| scripts/gen-demo-combinations.sh | — | Delete and regenerate demo-combinations-data.js (864 combinations) |"
+  echo "| scripts/gen-demo-4608.sh | — | Delete and regenerate demo-4608-data.js (4,608 combinations) |"
   echo "| scripts/gen-codebase-map.sh | — | Regenerate this file |"
   echo "| scripts/verify.sh | — | Full pre-commit suite (tests, ids, file:// safety, map freshness) |"
   echo
