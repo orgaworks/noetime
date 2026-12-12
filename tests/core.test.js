@@ -457,6 +457,35 @@
     );
   });
 
+  test('tasks: formatClosedTaskStatusBadge includes date and timestamp for completed, cancelled, and wont_do', function () {
+    var ts = new Date(2026, 11, 7, 14, 35, 18).getTime();
+    var expectedDate = new Date(ts).toLocaleDateString([], { month: 'short', day: 'numeric' });
+    var expected12h = expectedDate + ' · ' + C.formatClockTime(ts, '12h', false);
+    var expected24h = expectedDate + ' · ' + C.formatClockTime(ts, '24h', false);
+
+    assert(C.formatClockTime(ts, '12h', false) !== C.formatClockTime(ts, '24h', false), '12h and 24h should differ for afternoon time');
+
+    var done12 = C.formatClosedTaskStatusBadge({ status: 'completed', completedAt: ts }, '12h');
+    eq(done12.className, 'task-badge is-history');
+    eq(done12.timestampMs, ts);
+    eq(done12.text, 'Done ' + expected12h);
+
+    var cancelled24 = C.formatClosedTaskStatusBadge({ status: 'cancelled', closedAt: ts }, '24h');
+    eq(cancelled24.className, 'task-badge is-status-cancelled');
+    eq(cancelled24.timestampMs, ts);
+    eq(cancelled24.text, 'Cancelled ' + expected24h);
+
+    var wontDo12 = C.formatClosedTaskStatusBadge({ status: 'wont_do', closedAt: ts }, '12h');
+    eq(wontDo12.className, 'task-badge is-status-wont-do');
+    eq(wontDo12.timestampMs, ts);
+    eq(wontDo12.text, "Won't do " + expected12h);
+
+    eq(C.formatClosedTaskStatusBadge({ status: 'cancelled', closedAt: null }, '12h').text, 'Cancelled');
+    eq(C.formatClosedTaskStatusBadge({ status: 'wont_do', closedAt: null }, '12h').text, "Won't do");
+    eq(C.formatClosedTaskStatusBadge({ status: 'completed', completedAt: null }, '12h'), null);
+    eq(C.formatClosedTaskStatusBadge({ status: 'open', completedAt: ts, closedAt: ts }, '12h'), null);
+  });
+
   // ---------------------------------------------------------------------------
   // Timezone formatting
   // ---------------------------------------------------------------------------

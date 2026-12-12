@@ -2266,6 +2266,56 @@
     return freqText + ' · ' + modeText;
   }
 
+  function formatClockTime(ms, clockFormat, includeSeconds) {
+    var d = new Date(ms);
+    var use12h = clockFormat !== '24h';
+    var options = {
+      hour: use12h ? 'numeric' : '2-digit',
+      minute: '2-digit',
+      hour12: use12h
+    };
+    if (includeSeconds) {
+      options.second = '2-digit';
+    }
+    return d.toLocaleTimeString([], options);
+  }
+
+  function formatShortDateTime(ms, clockFormat) {
+    var dateText = new Date(ms).toLocaleDateString([], { month: 'short', day: 'numeric' });
+    return dateText + ' · ' + formatClockTime(ms, clockFormat, false);
+  }
+
+  var CLOSED_TASK_BADGE_CONFIG = {
+    completed: { label: 'Done', className: 'task-badge is-history', field: 'completedAt' },
+    cancelled: { label: 'Cancelled', className: 'task-badge is-status-cancelled', field: 'closedAt' },
+    wont_do: { label: "Won't do", className: 'task-badge is-status-wont-do', field: 'closedAt' }
+  };
+
+  function formatClosedTaskStatusBadge(task, clockFormat) {
+    if (!task || typeof task !== 'object') {
+      return null;
+    }
+    var status = normalizeTaskStatus(task.status);
+    var cfg = CLOSED_TASK_BADGE_CONFIG[status];
+    if (!cfg) {
+      return null;
+    }
+    var rawTs = task[cfg.field];
+    var ts =
+      rawTs !== null && rawTs !== undefined && rawTs !== '' && Number.isFinite(Number(rawTs))
+        ? Number(rawTs)
+        : null;
+    if (status === 'completed' && ts === null) {
+      return null;
+    }
+    return {
+      status: status,
+      className: cfg.className,
+      timestampMs: ts,
+      text: ts !== null ? cfg.label + ' ' + formatShortDateTime(ts, clockFormat) : cfg.label
+    };
+  }
+
   var TASK_PRIORITY_RANK = { high: 0, medium: 1, normal: 2, low: 3 };
 
   /**
@@ -3509,6 +3559,9 @@
     completeTaskState: completeTaskState,
     getTaskDueBucket: getTaskDueBucket,
     formatRecurrenceSummary: formatRecurrenceSummary,
+    formatClockTime: formatClockTime,
+    formatShortDateTime: formatShortDateTime,
+    formatClosedTaskStatusBadge: formatClosedTaskStatusBadge,
     groupTasksByDueTimeline: groupTasksByDueTimeline,
     COLOR_PALETTES: COLOR_PALETTES,
     resolveColorPalette: resolveColorPalette,
@@ -3975,27 +4028,11 @@
   // =========================================================================
 
   function formatTime(ms, includeSeconds) {
-    var d = new Date(ms);
-    var use12h = state.prefs.clockFormat === '12h';
-    var options = {
-      hour: use12h ? 'numeric' : '2-digit',
-      minute: '2-digit',
-      hour12: use12h
-    };
-    if (includeSeconds) {
-      options.second = '2-digit';
-    }
-    return d.toLocaleTimeString([], options);
+    return formatClockTime(ms, state.prefs.clockFormat, includeSeconds);
   }
 
   function formatSlotBoundary(ms) {
-    var d = new Date(ms);
-    var use12h = state.prefs.clockFormat === '12h';
-    return d.toLocaleTimeString([], {
-      hour: use12h ? 'numeric' : '2-digit',
-      minute: '2-digit',
-      hour12: use12h
-    });
+    return formatClockTime(ms, state.prefs.clockFormat, false);
   }
 
   function getDayStartMsFromKey(dayKey) {
@@ -10189,29 +10226,15 @@
         taskMetaRow.appendChild(recBadge);
       }
 
-      if (t.status === 'completed' && Number.isFinite(t.completedAt)) {
-        var doneBadge = document.createElement('span');
-        doneBadge.className = 'task-badge is-history';
-        doneBadge.textContent =
-          'Done ' +
-          new Date(t.completedAt).toLocaleDateString([], { month: 'short', day: 'numeric' });
-        taskMetaRow.appendChild(doneBadge);
-      } else if (t.status === 'cancelled') {
-        var cancelBadge = document.createElement('span');
-        cancelBadge.className = 'task-badge is-status-cancelled';
-        cancelBadge.textContent = Number.isFinite(t.closedAt)
-          ? 'Cancelled ' +
-            new Date(t.closedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })
-          : 'Cancelled';
-        taskMetaRow.appendChild(cancelBadge);
-      } else if (t.status === 'wont_do') {
-        var wontDoBadge = document.createElement('span');
-        wontDoBadge.className = 'task-badge is-status-wont-do';
-        wontDoBadge.textContent = Number.isFinite(t.closedAt)
-          ? "Won't do " +
-            new Date(t.closedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })
-          : "Won't do";
-        taskMetaRow.appendChild(wontDoBadge);
+      var closedBadgeInfo = formatClosedTaskStatusBadge(t, state.prefs.clockFormat);
+      if (closedBadgeInfo) {
+        var closedBadge = document.createElement('span');
+        closedBadge.className = closedBadgeInfo.className;
+        closedBadge.textContent = closedBadgeInfo.text;
+        if (closedBadgeInfo.timestampMs !== null) {
+          closedBadge.title = formatTooltipDateTime(closedBadgeInfo.timestampMs);
+        }
+        taskMetaRow.appendChild(closedBadge);
       }
 
       if (t.status !== 'completed' && Array.isArray(t.completionHistory) && t.completionHistory.length > 0) {
