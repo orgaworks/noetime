@@ -20,6 +20,7 @@
   };
   var FIVE_MIN_MS = 5 * 60 * 1000;
   var DAY_MS = 24 * 60 * 60 * 1000;
+  var SEARCH_DEBOUNCE_MS = 140;
   // Reminders banner hidden pending integration redesign
   var SHOW_REMINDER_BANNER = false;
 
@@ -10307,6 +10308,7 @@
         resetBtn.className = 'btn btn-subtle btn-sm';
         resetBtn.textContent = 'Show All Snippets';
         resetBtn.addEventListener('click', function () {
+          cancelPendingSearchDebounce();
           state.searchQuery = '';
           dom.searchInput.value = '';
           state.priorityFilter = [];
@@ -11053,6 +11055,7 @@
           onAction: function () {
             state.searchQuery = '';
             dom.searchInput.value = '';
+            cancelPendingSearchDebounce();
             state.priorityFilter = [];
             renderAll();
             jumpToDay(dayKey);
@@ -11071,6 +11074,7 @@
         onAction: function () {
           state.searchQuery = '';
           dom.searchInput.value = '';
+          cancelPendingSearchDebounce();
           state.priorityFilter = [];
           state.filter = { type: 'all', tagKey: null, tagDisplay: null };
           renderAll();
@@ -11692,6 +11696,26 @@
   // Event Binding & Boot
   // =========================================================================
 
+  var searchDebounceTimer = null;
+
+  function cancelPendingSearchDebounce() {
+    if (searchDebounceTimer !== null) {
+      clearTimeout(searchDebounceTimer);
+      searchDebounceTimer = null;
+    }
+  }
+
+  function applySearchQuery(nextQuery) {
+    cancelPendingSearchDebounce();
+    if (state.searchQuery === nextQuery) {
+      return;
+    }
+    state.searchQuery = nextQuery;
+    renderToolbar();
+    renderSnippets();
+    syncComposerFloatingState();
+  }
+
   function bindEvents() {
     dom.sidebarOpen.addEventListener('click', toggleSidebar);
     dom.sidebarClose.addEventListener('click', closeSidebar);
@@ -11932,10 +11956,22 @@
     });
 
     dom.searchInput.addEventListener('input', function () {
-      state.searchQuery = dom.searchInput.value;
-      renderToolbar();
-      renderSnippets();
-      syncComposerFloatingState();
+      var val = dom.searchInput.value;
+      if (val.trim() === '') {
+        applySearchQuery(val);
+        return;
+      }
+      cancelPendingSearchDebounce();
+      searchDebounceTimer = setTimeout(function () {
+        searchDebounceTimer = null;
+        applySearchQuery(dom.searchInput.value);
+      }, SEARCH_DEBOUNCE_MS);
+    });
+
+    dom.searchInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && searchDebounceTimer !== null) {
+        applySearchQuery(dom.searchInput.value);
+      }
     });
 
     dom.priorityFilter.addEventListener('click', function (e) {
