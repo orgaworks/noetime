@@ -6,11 +6,11 @@ Use these line numbers with bounded reads (StartLine/EndLine) instead of opening
 
 | File | Lines | Purpose |
 |---|---|---|
-| index.html | 465 | Markup; every element id referenced by app.js |
-| index-demo.html | 467 | Separate demo page loading demo-data.js in isolated storage |
+| index.html | 473 | Markup; every element id referenced by app.js |
+| index-demo.html | 475 | Separate demo page loading demo-data.js in isolated storage |
 | demo-data.js | — | Generated demo bundle (NOETIME_DEMO_BUNDLE) |
-| styles.css | 3616 | All styling |
-| app.js | 11508 | IIFE: pure core (NoetimeCore) then DOM app |
+| styles.css | 3654 | All styling |
+| app.js | 11757 | IIFE: pure core (NoetimeCore) then DOM app |
 | tests/core.test.js | 913 | jsc unit tests for NoetimeCore |
 | scripts/test.sh | — | Run unit tests: `scripts/test.sh [-q] [filter]` |
 | scripts/check-dom-ids.sh | — | Verify getElementById ids exist in index.html and index-demo.html |
@@ -21,324 +21,327 @@ Use these line numbers with bounded reads (StartLine/EndLine) instead of opening
 ## app.js
 
 Sections are delimited by `// ====` banners. Code before the `typeof document === 'undefined'` guard
-(line 3475) is pure and runs under jsc.
+(line 3476) is pure and runs under jsc.
 
-### Constants & Setup (L1–L76)
-
-_(no top-level functions)_
-
-### Core Pure Logic (exposed on globalThis.NoetimeCore for unit testing) (L77–L1747)
-
-- `generateId` L81
-- `normalizeSegment` L97
-- `parseHeader` L101
-- `isHexColorToken` L161
-- `getMarkdownCodeRanges` L165
-- `isIndexInRanges` L244
-- `parseInlineTags` L256
-- `extractSnippetMeta` L371
-- `snippetMatchesTag` L397
-- `applyInheritedTag` L412
-- `compareNatural` L463
-- `buildTagTree` L470
-- `collectAllTagPaths` L553
-- `normalizeTagPath` L568
-- `parseTagInputList` L583
-- `tagMatchesTarget` L626
-- `mapRenamedTagPath` L633
-- `formatInlineTagToken` L645
-- `getSnippetHeaderParts` L660
-- `buildHeaderRawFromParts` L684
-- `removeInlineTagMatchesFromBody` L704
-- `cloneSnippetWithMeta` L746
-- `addTagsToSnippet` L762
-- `removeTagFromSnippet` L815
-- `renameTagInSnippet` L852
-- `renameTagInSnippets` L914
-- `deleteTagFromSnippets` L939
-- `normalizeCustomTagsList` L962
-- `addCustomTags` L978
-- `renameTagInCustomTags` L1030
-- `deleteTagFromCustomTags` L1055
-- `getLocalDayStart` L1077
-- `getLocalDayKey` L1083
-- `normalizeManualTimestamp` L1091
-- `getSnippetTimestampSource` L1117
-- `getSnippetTimestamp` L1145
-- `hasManualTimestamp` L1159
-- `hasUpdatedTimestamp` L1163
-- `resolveManualTimestampEdit` L1167
-- `applySnippetTimestampEdit` L1195
-- `getSnippetTimelineTimestamp` L1276
-- `collectTimestampBucketCounts` L1287
-- `collectDaySnippetCounts` L1301
-- `collectMonthSnippetCounts` L1305
-- `collectYearSnippetCounts` L1316
-- `buildCalendarYearRange` L1326
-- `buildCalendarMonthGrid` L1346
-- `resolveTimeSortOrder` L1373
-- `formatElapsedGap` L1380
-- `buildGapMetadata` L1396
-- `buildTimelineDayGroups` L1415
-- `groupByDynamicTimeline` L1448
-- `getAvailableDayKeys` L1520
-- `resolveDefaultDayKey` L1538
-- `getAdjacentDayKey` L1559
-- `filterSnippetsByDayKey` L1584
-- `resolveDayArrowNavigation` L1601
-- `resolveVisibleDayKey` L1630
-- `formatUtcOffset` L1650
-- `formatTimezoneParts` L1667
-- `extractIntlTimezonePart` L1704
-- `getLocalTimezoneInfo` L1725
-
-### Task Management Pure Logic (Dates, Reminders, Recurrence, Due Timeline) (L1748–L2368)
-
-- `parseLocalDateKey` L1752
-- `formatLocalDateKey` L1770
-- `parseLocalTime` L1778
-- `parseLocalDateTime` L1788
-- `formatLocalDateTimeInput` L1810
-- `addCalendarInterval` L1824
-- `getTaskDueTimestamp` L1847
-- `computeReminderTimestamp` L1861
-- `normalizeTaskStatus` L1879
-- `isTaskClosedStatus` L1890
-- `normalizeTask` L1894
-- `normalizePriorityFilter` L1983
-- `snippetMatchesPriority` L2011
-- `computeNextRecurrence` L2024
-- `setTaskStatusState` L2123
-- `completeTaskState` L2186
-- `getTaskDueBucket` L2199
-- `formatRecurrenceSummary` L2246
-- `groupTasksByDueTimeline` L2274
-
-### Color Palettes & Theme Tokens (L2369–L2593)
-
-- `parseHexColor` L2373
-- `clampByte` L2388
-- `toHexByte` L2392
-- `formatHexColor` L2397
-- `mixHexColors` L2401
-- `rgbaFromHex` L2412
-- `srgbChannelToLinear` L2417
-- `getRelativeLuminance` L2422
-- `getContrastRatio` L2431
-- `pickContrastForeground` L2439
-- `resolveColorPalette` L2447
-- `normalizeThemePref` L2456
-- `resolveEffectiveTheme` L2463
-- `getNextThemePref` L2471
-- `buildPaletteCssVariables` L2478
-
-### Markdown Pure Logic (Block & Inline Parser, Live Triggers, Task Toggle) (L2594–L3487)
-
-- `sanitizeMarkdownUrl` L2598
-- `pushMergedTextToken` L2618
-- `tokenizePlainTextWithTags` L2627
-- `findClosingDelimiter` L2654
-- `parseMarkdownInline` L2688
-- `parseListMarker` L2894
-- `isMarkdownBlockStarter` L2922
-- `parseMarkdownBlocks` L2932
-- `toggleMarkdownTaskAtIndex` L3143
-- `detectLiveBlockTrigger` L3183
-- `detectLiveInlineTrigger` L3235
-- `inlineTokensToPlainText` L3339
-- `blocksToPlainText` L3356
-- `markdownToPlainText` L3381
-
-### Browser Storage & Preferences (L3488–L3694)
-
-- `safeStorageGet` L3492
-- `safeStorageSet` L3500
-- `safeStorageRemove` L3509
-- `resetStorageOnce` L3518
-- `migrateLegacyStorageKeys` L3526
-- `normalizeSnippetRecord` L3541
-- `loadSnippets` L3611
-- `loadPrefs` L3653
-
-### Application State (L3695–L3777)
-
-- `persistSnippets` L3770
-- `persistPrefs` L3774
-
-### DOM References (L3778–L3868)
+### Constants & Setup (L1–L77)
 
 _(no top-level functions)_
 
-### Formatting Helpers (L3869–L4057)
+### Core Pure Logic (exposed on globalThis.NoetimeCore for unit testing) (L78–L1748)
 
-- `formatTime` L3873
-- `formatSlotBoundary` L3887
-- `getDayStartMsFromKey` L3897
-- `formatDayShortLabel` L3905
-- `formatDayHeading` L3925
-- `formatShortDueDate` L3964
-- `formatReminderLabel` L4014
-- `formatHeaderFromSnippet` L4033
+- `generateId` L82
+- `normalizeSegment` L98
+- `parseHeader` L102
+- `isHexColorToken` L162
+- `getMarkdownCodeRanges` L166
+- `isIndexInRanges` L245
+- `parseInlineTags` L257
+- `extractSnippetMeta` L372
+- `snippetMatchesTag` L398
+- `applyInheritedTag` L413
+- `compareNatural` L464
+- `buildTagTree` L471
+- `collectAllTagPaths` L554
+- `normalizeTagPath` L569
+- `parseTagInputList` L584
+- `tagMatchesTarget` L627
+- `mapRenamedTagPath` L634
+- `formatInlineTagToken` L646
+- `getSnippetHeaderParts` L661
+- `buildHeaderRawFromParts` L685
+- `removeInlineTagMatchesFromBody` L705
+- `cloneSnippetWithMeta` L747
+- `addTagsToSnippet` L763
+- `removeTagFromSnippet` L816
+- `renameTagInSnippet` L853
+- `renameTagInSnippets` L915
+- `deleteTagFromSnippets` L940
+- `normalizeCustomTagsList` L963
+- `addCustomTags` L979
+- `renameTagInCustomTags` L1031
+- `deleteTagFromCustomTags` L1056
+- `getLocalDayStart` L1078
+- `getLocalDayKey` L1084
+- `normalizeManualTimestamp` L1092
+- `getSnippetTimestampSource` L1118
+- `getSnippetTimestamp` L1146
+- `hasManualTimestamp` L1160
+- `hasUpdatedTimestamp` L1164
+- `resolveManualTimestampEdit` L1168
+- `applySnippetTimestampEdit` L1196
+- `getSnippetTimelineTimestamp` L1277
+- `collectTimestampBucketCounts` L1288
+- `collectDaySnippetCounts` L1302
+- `collectMonthSnippetCounts` L1306
+- `collectYearSnippetCounts` L1317
+- `buildCalendarYearRange` L1327
+- `buildCalendarMonthGrid` L1347
+- `resolveTimeSortOrder` L1374
+- `formatElapsedGap` L1381
+- `buildGapMetadata` L1397
+- `buildTimelineDayGroups` L1416
+- `groupByDynamicTimeline` L1449
+- `getAvailableDayKeys` L1521
+- `resolveDefaultDayKey` L1539
+- `getAdjacentDayKey` L1560
+- `filterSnippetsByDayKey` L1585
+- `resolveDayArrowNavigation` L1602
+- `resolveVisibleDayKey` L1631
+- `formatUtcOffset` L1651
+- `formatTimezoneParts` L1668
+- `extractIntlTimezonePart` L1705
+- `getLocalTimezoneInfo` L1726
 
-### Theme & Mobile Drawer (L4058–L4379)
+### Task Management Pure Logic (Dates, Reminders, Recurrence, Due Timeline) (L1749–L2369)
 
-- `getSystemPrefersDark` L4062
-- `applyTheme` L4070
-- `closePalettePopover` L4108
-- `positionPalettePopover` L4120
-- `renderPalettePopover` L4140
-- `openPalettePopover` L4296
-- `isMobileViewport` L4311
-- `applySidebarState` L4315
-- `closeMobileDrawer` L4332
-- `toggleSidebar` L4344
-- `closeSidebar` L4365
+- `parseLocalDateKey` L1753
+- `formatLocalDateKey` L1771
+- `parseLocalTime` L1779
+- `parseLocalDateTime` L1789
+- `formatLocalDateTimeInput` L1811
+- `addCalendarInterval` L1825
+- `getTaskDueTimestamp` L1848
+- `computeReminderTimestamp` L1862
+- `normalizeTaskStatus` L1880
+- `isTaskClosedStatus` L1891
+- `normalizeTask` L1895
+- `normalizePriorityFilter` L1984
+- `snippetMatchesPriority` L2012
+- `computeNextRecurrence` L2025
+- `setTaskStatusState` L2124
+- `completeTaskState` L2187
+- `getTaskDueBucket` L2200
+- `formatRecurrenceSummary` L2247
+- `groupTasksByDueTimeline` L2275
 
-### Filtering (L4380–L4517)
+### Color Palettes & Theme Tokens (L2370–L2594)
 
-- `isUpcomingDueTimelineFilter` L4384
-- `getActiveSortOrder` L4388
-- `isUpcomingTaskSnippet` L4394
-- `getFilteredSnippets` L4400
-- `setFilterMode` L4454
-- `setFilterAll` L4464
-- `setFilterUntagged` L4468
-- `setFilterTag` L4472
-- `setPriorityFilter` L4490
-- `togglePriorityFilter` L4497
+- `parseHexColor` L2374
+- `clampByte` L2389
+- `toHexByte` L2393
+- `formatHexColor` L2398
+- `mixHexColors` L2402
+- `rgbaFromHex` L2413
+- `srgbChannelToLinear` L2418
+- `getRelativeLuminance` L2423
+- `getContrastRatio` L2432
+- `pickContrastForeground` L2440
+- `resolveColorPalette` L2448
+- `normalizeThemePref` L2457
+- `resolveEffectiveTheme` L2464
+- `getNextThemePref` L2472
+- `buildPaletteCssVariables` L2479
 
-### Markdown DOM Renderer, Serializer & Live Input Editor (L4518–L6457)
+### Markdown Pure Logic (Block & Inline Parser, Live Triggers, Task Toggle) (L2595–L3489)
 
-- `stripZws` L4524
-- `renderInlineTokensToFragment` L4528
-- `renderMarkdownBlocksToFragment` L4578
-- `renderMarkdownIntoElement` L4737
-- `wrapSerializedDelim` L4765
-- `serializeInlineNodeList` L4772
-- `serializeBlockInlineContent` L4814
-- `serializeCodeBlockElement` L4830
-- `serializeListElement` L4863
-- `serializeBlocksContainer` L4896
-- `serializeEditorToMarkdown` L4949
-- `createMarkdownEditor` L4953
+- `sanitizeMarkdownUrl` L2599
+- `pushMergedTextToken` L2619
+- `tokenizePlainTextWithTags` L2628
+- `findClosingDelimiter` L2655
+- `parseMarkdownInline` L2689
+- `parseListMarker` L2895
+- `isMarkdownBlockStarter` L2923
+- `parseMarkdownBlocks` L2933
+- `toggleMarkdownTaskAtIndex` L3144
+- `detectLiveBlockTrigger` L3184
+- `detectLiveInlineTrigger` L3236
+- `inlineTokensToPlainText` L3340
+- `blocksToPlainText` L3357
+- `markdownToPlainText` L3382
 
-### Composer Live Clock, Preview & Tag Autocomplete (L6458–L7013)
+### Browser Storage & Preferences (L3490–L3713)
 
-- `updateComposerClock` L6462
-- `updateComposerMinifiedBar` L6477
-- `updateStickyOffsets` L6508
-- `formatPriorityFilterSummary` L6545
-- `appendToolbarChip` L6575
-- `updateToolbarMinifiedBar` L6583
-- `applyToolbarFloatingClasses` L6620
-- `expandFloatingToolbar` L6637
-- `collapseFloatingToolbar` L6647
-- `syncToolbarFloatingState` L6652
-- `applyComposerFloatingClasses` L6679
-- `expandFloatingComposer` L6697
-- `collapseFloatingComposer` L6712
-- `syncComposerFloatingState` L6718
-- `autoResizeTextarea` L6746
-- `getKnownTagPaths` L6753
-- `getActiveInheritedTag` L6757
-- `renderComposerPreview` L6763
-- `getActiveTagToken` L6823
-- `hideAutocomplete` L6851
-- `updateAutocomplete` L6867
-- `renderAutocomplete` L6907
-- `acceptAutocomplete` L6945
-- `handleAutocompleteKeydown` L6976
+- `safeStorageGet` L3494
+- `safeStorageSet` L3502
+- `safeStorageRemove` L3511
+- `resetStorageOnce` L3520
+- `migrateLegacyStorageKeys` L3528
+- `normalizeSnippetRecord` L3543
+- `loadSnippets` L3613
+- `loadPrefs` L3660
+- `loadCustomTags` L3702
 
-### Task Controls & CRUD Helpers (L7014–L7447)
+### Application State (L3714–L3802)
 
-- `syncTaskControlsVisibility` L7025
-- `applyTaskValuesToControls` L7037
-- `wireTaskFormControls` L7064
-- `readTaskFromControls` L7112
-- `getComposerTaskControlEls` L7189
-- `setComposerTaskActive` L7208
-- `buildInlineTaskEditor` L7217
+- `persistSnippets` L3791
+- `persistCustomTags` L3795
+- `persistPrefs` L3799
 
-### Snippet CRUD (L7448–L8111)
+### DOM References (L3803–L3894)
 
-- `handleSaveSnippet` L7452
-- `setTaskStatus` L7541
-- `toggleTaskCompletion` L7597
-- `convertSnippetTaskMode` L7610
-- `deleteSnippet` L7659
-- `createSmallSvgIcon` L7696
-- `expandTagParents` L7747
-- `renameGlobalTag` L7756
-- `deleteGlobalTag` L7832
-- `applyCardSnippetMutation` L7879
-- `restoreSnippetSnapshot` L7917
-- `addCardTags` L7928
-- `removeCardTag` L7948
-- `renameCardTag` L7965
-- `saveEditedSnippet` L7995
-- `copySnippet` L8066
-- `fallbackCopy` L8096
+_(no top-level functions)_
 
-### Export / Import (L8112–L8194)
+### Formatting Helpers (L3895–L4083)
 
-- `exportSnippets` L8116
-- `importSnippetsFromFile` L8139
+- `formatTime` L3899
+- `formatSlotBoundary` L3913
+- `getDayStartMsFromKey` L3923
+- `formatDayShortLabel` L3931
+- `formatDayHeading` L3951
+- `formatShortDueDate` L3990
+- `formatReminderLabel` L4040
+- `formatHeaderFromSnippet` L4059
 
-### Toast Notifications (L8195–L8238)
+### Theme & Mobile Drawer (L4084–L4405)
 
-- `showToast` L8201
+- `getSystemPrefersDark` L4088
+- `applyTheme` L4096
+- `closePalettePopover` L4134
+- `positionPalettePopover` L4146
+- `renderPalettePopover` L4166
+- `openPalettePopover` L4322
+- `isMobileViewport` L4337
+- `applySidebarState` L4341
+- `closeMobileDrawer` L4358
+- `toggleSidebar` L4370
+- `closeSidebar` L4391
 
-### Rendering (L8239–L11123)
+### Filtering (L4406–L4545)
 
-- `createTagPillElement` L8243
-- `renderSidebar` L8284
-- `toggleSnippetMarkdownTask` L8527
-- `renderBodyWithInlineTags` L8539
-- `renderReminders` L8555
-- `renderToolbar` L8660
-- `createTaskStatusIconSvg` L8716
-- `closeStatusPopover` L8758
-- `positionStatusPopover` L8771
-- `renderStatusPopover` L8791
-- `openStatusPopover` L8868
-- `formatTooltipDateTime` L8889
-- `buildSnippetTimestampTooltip` L8893
-- `buildCardTagEditor` L8917
-- `createSnippetCard` L9211
-- `renderSnippets` L9699
-- `highlightDayHeader` L10007
-- `ensureDayScrollIndicator` L10029
-- `showDayScrollIndicator` L10065
-- `cancelPendingDayScroll` L10091
-- `switchDayViewTo` L10109
-- `getDayScrollBounds` L10126
-- `shouldIgnoreDayScrollTarget` L10140
-- `scheduleDayScrollSwitch` L10166
-- `handleDayWheel` L10226
-- `isEditableKeyboardTarget` L10254
-- `clearTimelineNav` L10269
-- `getCurrentTimelineDayKey` L10275
-- `handleDayArrowKeydown` L10301
-- `handleDayTouchStart` L10361
-- `handleDayTouchMove` L10376
-- `closeCalendarPopover` L10394
-- `positionCalendarPopover` L10411
-- `jumpToDay` L10431
-- `createCalendarChevronSvg` L10519
-- `appendCalendarDot` L10538
-- `createCalendarHeaderButton` L10545
-- `renderCalendarDaysGrid` L10563
-- `renderCalendarMonthsGrid` L10624
-- `renderCalendarYearsGrid` L10678
-- `renderCalendarPopover` L10726
-- `openCalendarPopover` L10918
-- `createDayHeader` L10944
-- `setViewMode` L11098
-- `renderAll` L11112
+- `isUpcomingDueTimelineFilter` L4410
+- `getActiveSortOrder` L4414
+- `isUpcomingTaskSnippet` L4420
+- `getFilteredSnippets` L4426
+- `setFilterMode` L4480
+- `setFilterAll` L4491
+- `setFilterUntagged` L4495
+- `setFilterTag` L4499
+- `setPriorityFilter` L4518
+- `togglePriorityFilter` L4525
 
-### Event Binding & Boot (L11124–L11508)
+### Markdown DOM Renderer, Serializer & Live Input Editor (L4546–L6485)
 
-- `bindEvents` L11128
+- `stripZws` L4552
+- `renderInlineTokensToFragment` L4556
+- `renderMarkdownBlocksToFragment` L4606
+- `renderMarkdownIntoElement` L4765
+- `wrapSerializedDelim` L4793
+- `serializeInlineNodeList` L4800
+- `serializeBlockInlineContent` L4842
+- `serializeCodeBlockElement` L4858
+- `serializeListElement` L4891
+- `serializeBlocksContainer` L4924
+- `serializeEditorToMarkdown` L4977
+- `createMarkdownEditor` L4981
+
+### Composer Live Clock, Preview & Tag Autocomplete (L6486–L7041)
+
+- `updateComposerClock` L6490
+- `updateComposerMinifiedBar` L6505
+- `updateStickyOffsets` L6536
+- `formatPriorityFilterSummary` L6573
+- `appendToolbarChip` L6603
+- `updateToolbarMinifiedBar` L6611
+- `applyToolbarFloatingClasses` L6648
+- `expandFloatingToolbar` L6665
+- `collapseFloatingToolbar` L6675
+- `syncToolbarFloatingState` L6680
+- `applyComposerFloatingClasses` L6707
+- `expandFloatingComposer` L6725
+- `collapseFloatingComposer` L6740
+- `syncComposerFloatingState` L6746
+- `autoResizeTextarea` L6774
+- `getKnownTagPaths` L6781
+- `getActiveInheritedTag` L6785
+- `renderComposerPreview` L6791
+- `getActiveTagToken` L6851
+- `hideAutocomplete` L6879
+- `updateAutocomplete` L6895
+- `renderAutocomplete` L6935
+- `acceptAutocomplete` L6973
+- `handleAutocompleteKeydown` L7004
+
+### Task Controls & CRUD Helpers (L7042–L7475)
+
+- `syncTaskControlsVisibility` L7053
+- `applyTaskValuesToControls` L7065
+- `wireTaskFormControls` L7092
+- `readTaskFromControls` L7140
+- `getComposerTaskControlEls` L7217
+- `setComposerTaskActive` L7236
+- `buildInlineTaskEditor` L7245
+
+### Snippet CRUD (L7476–L8230)
+
+- `handleSaveSnippet` L7480
+- `setTaskStatus` L7569
+- `toggleTaskCompletion` L7625
+- `convertSnippetTaskMode` L7638
+- `deleteSnippet` L7687
+- `createSmallSvgIcon` L7724
+- `expandTagParents` L7788
+- `createCustomTags` L7797
+- `renameGlobalTag` L7850
+- `deleteGlobalTag` L7939
+- `applyCardSnippetMutation` L7998
+- `restoreSnippetSnapshot` L8036
+- `addCardTags` L8047
+- `removeCardTag` L8067
+- `renameCardTag` L8084
+- `saveEditedSnippet` L8114
+- `copySnippet` L8185
+- `fallbackCopy` L8215
+
+### Export / Import (L8231–L8333)
+
+- `exportSnippets` L8235
+- `importSnippetsFromFile` L8263
+
+### Toast Notifications (L8334–L8377)
+
+- `showToast` L8340
+
+### Rendering (L8378–L11364)
+
+- `createTagPillElement` L8382
+- `renderSidebar` L8423
+- `toggleSnippetMarkdownTask` L8759
+- `renderBodyWithInlineTags` L8771
+- `renderReminders` L8787
+- `renderToolbar` L8892
+- `createTaskStatusIconSvg` L8948
+- `closeStatusPopover` L8990
+- `positionStatusPopover` L9003
+- `renderStatusPopover` L9023
+- `openStatusPopover` L9100
+- `formatTooltipDateTime` L9121
+- `buildSnippetTimestampTooltip` L9125
+- `buildCardTagEditor` L9149
+- `createSnippetCard` L9443
+- `renderSnippets` L9931
+- `highlightDayHeader` L10248
+- `ensureDayScrollIndicator` L10270
+- `showDayScrollIndicator` L10306
+- `cancelPendingDayScroll` L10332
+- `switchDayViewTo` L10350
+- `getDayScrollBounds` L10367
+- `shouldIgnoreDayScrollTarget` L10381
+- `scheduleDayScrollSwitch` L10407
+- `handleDayWheel` L10467
+- `isEditableKeyboardTarget` L10495
+- `clearTimelineNav` L10510
+- `getCurrentTimelineDayKey` L10516
+- `handleDayArrowKeydown` L10542
+- `handleDayTouchStart` L10602
+- `handleDayTouchMove` L10617
+- `closeCalendarPopover` L10635
+- `positionCalendarPopover` L10652
+- `jumpToDay` L10672
+- `createCalendarChevronSvg` L10760
+- `appendCalendarDot` L10779
+- `createCalendarHeaderButton` L10786
+- `renderCalendarDaysGrid` L10804
+- `renderCalendarMonthsGrid` L10865
+- `renderCalendarYearsGrid` L10919
+- `renderCalendarPopover` L10967
+- `openCalendarPopover` L11159
+- `createDayHeader` L11185
+- `setViewMode` L11339
+- `renderAll` L11353
+
+### Event Binding & Boot (L11365–L11757)
+
+- `bindEvents` L11369
 
 ### NoetimeCore exports
 
@@ -348,40 +351,40 @@ _(no top-level functions)_
 
 - App Shell — L134
 - Sidebar — L140
-- Buttons & Controls — L518
-- Main Workspace — L631
-- Timeline Filters & Ordering Toolbar — L802
-- Sticky Floating / Minified Toolbar (mirrors the composer) — L831
-- Sticky Floating / Minified Composer — L1072
-- Composer Card — L1100
-- Snippets Container & Day Sections — L1435
-- Day View Scroll Delay Indicator — L1595
-- Timeline — L1679
-- Dynamic Timeline — L1762
-- List View — L1851
-- Snippet Card — L1859
-- Markdown Typography (shared by live .md-editor and saved .md-rendered) — L2185
-- Inline Edit Form — L2442
-- Empty State — L2509
-- Toast — L2531
-- Tasks Sidebar & Alert Badge — L2567
-- Reminder Banner — L2584
-- Composer Task Controls — L2666
-- Task Card Elements — L2771
-- Inline Task Editor inside Card — L2978
-- Responsive — L2999
-- Wider timeline workspace on desktop screens — L3009
-- Date Calendar Popover — L3117
-- Task Status Popover — L3359
-- Color Palette Popover — L3452
+- Buttons & Controls — L556
+- Main Workspace — L669
+- Timeline Filters & Ordering Toolbar — L840
+- Sticky Floating / Minified Toolbar (mirrors the composer) — L869
+- Sticky Floating / Minified Composer — L1110
+- Composer Card — L1138
+- Snippets Container & Day Sections — L1473
+- Day View Scroll Delay Indicator — L1633
+- Timeline — L1717
+- Dynamic Timeline — L1800
+- List View — L1889
+- Snippet Card — L1897
+- Markdown Typography (shared by live .md-editor and saved .md-rendered) — L2223
+- Inline Edit Form — L2480
+- Empty State — L2547
+- Toast — L2569
+- Tasks Sidebar & Alert Badge — L2605
+- Reminder Banner — L2622
+- Composer Task Controls — L2704
+- Task Card Elements — L2809
+- Inline Task Editor inside Card — L3016
+- Responsive — L3037
+- Wider timeline workspace on desktop screens — L3047
+- Date Calendar Popover — L3155
+- Task Status Popover — L3397
+- Color Palette Popover — L3490
 
 ## index.html landmarks
 
 - L13 `<aside>` sidebar Navigation and Nested Tags
 - L57 `<nav>`  Snippet filters
 - L87 `<nav>`  Task filters
-- L177 `<main>`
-- L188 `<section>` reminder-banner
-- L192 `<section>` composer-card Create snippet
-- L350 `<section>` timeline-toolbar Filter and order timeline
-- L448 `<section>` snippets-container
+- L185 `<main>`
+- L196 `<section>` reminder-banner
+- L200 `<section>` composer-card Create snippet
+- L358 `<section>` timeline-toolbar Filter and order timeline
+- L456 `<section>` snippets-container

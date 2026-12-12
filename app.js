@@ -3,6 +3,7 @@
 
   var STORAGE_KEY = 'noetime.snippets.v1';
   var PREFS_KEY = 'noetime.prefs.v1';
+  var TAGS_KEY = 'noetime.tags.v1';
   var RESET_KEY = 'noetime.reset.v1';
   var RESET_KEYS_TO_CLEAR = [
     STORAGE_KEY,
@@ -3483,6 +3484,7 @@
   if (IS_DEMO_MODE) {
     STORAGE_KEY = 'noetime.demo.snippets.v1';
     PREFS_KEY = 'noetime.demo.prefs.v1';
+    TAGS_KEY = 'noetime.demo.tags.v1';
   }
 
   // =========================================================================
@@ -3614,6 +3616,7 @@
         typeof globalThis !== 'undefined' ? globalThis.NOETIME_DEMO_BUNDLE : null;
       if (!bundle || !Array.isArray(bundle.snippets)) {
         safeStorageRemove(STORAGE_KEY);
+        safeStorageRemove(TAGS_KEY);
         safeStorageRemove(DEMO_BUNDLE_KEY);
         return [];
       }
@@ -3626,7 +3629,11 @@
             return s && typeof s.body === 'string' && Number.isFinite(Number(s.createdAt));
           })
           .map(normalizeSnippetRecord);
+        var seededTags = Array.isArray(bundle.tags)
+          ? normalizeCustomTagsList(bundle.tags)
+          : [];
         safeStorageSet(STORAGE_KEY, JSON.stringify(seeded));
+        safeStorageSet(TAGS_KEY, JSON.stringify(seededTags));
         safeStorageSet(DEMO_BUNDLE_KEY, bundleVersion);
         return seeded;
       }
@@ -3692,12 +3699,25 @@
     }
   }
 
+  function loadCustomTags() {
+    var raw = safeStorageGet(TAGS_KEY);
+    if (!raw) {
+      return [];
+    }
+    try {
+      return normalizeCustomTagsList(JSON.parse(raw));
+    } catch (_err) {
+      return [];
+    }
+  }
+
   // =========================================================================
   // Application State
   // =========================================================================
 
   var state = {
     snippets: loadSnippets(),
+    customTags: loadCustomTags(),
     prefs: loadPrefs(),
     filter: {
       type: 'all', // 'all' | 'untagged' | 'tag' | 'tasks-all' | 'tasks-today' | 'tasks-upcoming' | 'tasks-completed' | 'tasks-cancelled' | 'tasks-wont-do'
@@ -3718,6 +3738,7 @@
     editingTagsId: null,
     editingCardTagOldPath: null,
     editingTagKey: null,
+    creatingTagParent: null,
     activeDayKey: null,
     dayViewAllowEmpty: false,
     timelineNav: {
@@ -3771,6 +3792,10 @@
     safeStorageSet(STORAGE_KEY, JSON.stringify(state.snippets));
   }
 
+  function persistCustomTags() {
+    safeStorageSet(TAGS_KEY, JSON.stringify(state.customTags));
+  }
+
   function persistPrefs() {
     safeStorageSet(PREFS_KEY, JSON.stringify(state.prefs));
   }
@@ -3803,6 +3828,7 @@
     countTasksCancelled: document.getElementById('count-tasks-cancelled'),
     countTasksWontDo: document.getElementById('count-tasks-wont-do'),
     tagTree: document.getElementById('tag-tree'),
+    btnNewTag: document.getElementById('btn-new-tag'),
     btnExport: document.getElementById('btn-export'),
     btnImport: document.getElementById('btn-import'),
     importFile: document.getElementById('import-file'),
@@ -4453,6 +4479,7 @@
 
   function setFilterMode(filterType) {
     state.editingTagKey = null;
+    state.creatingTagParent = null;
     state.editingTagsId = null;
     state.editingCardTagOldPath = null;
     state.dayViewAllowEmpty = false;
@@ -4479,6 +4506,7 @@
       state.expandedTags[acc.join('/').toLowerCase()] = true;
     }
     state.editingTagKey = null;
+    state.creatingTagParent = null;
     state.editingTagsId = null;
     state.editingCardTagOldPath = null;
     state.dayViewAllowEmpty = false;
@@ -6751,7 +6779,7 @@
   }
 
   function getKnownTagPaths() {
-    return collectAllTagPaths(buildTagTree(state.snippets));
+    return collectAllTagPaths(buildTagTree(state.snippets, state.customTags));
   }
 
   function getActiveInheritedTag() {
@@ -7727,6 +7755,19 @@
       var chk = document.createElementNS(svgNs, 'polyline');
       chk.setAttribute('points', '20 6 9 17 4 12');
       svg.appendChild(chk);
+    } else if (kind === 'plus') {
+      var hLine = document.createElementNS(svgNs, 'line');
+      hLine.setAttribute('x1', '5');
+      hLine.setAttribute('y1', '12');
+      hLine.setAttribute('x2', '19');
+      hLine.setAttribute('y2', '12');
+      var vLine = document.createElementNS(svgNs, 'line');
+      vLine.setAttribute('x1', '12');
+      vLine.setAttribute('y1', '5');
+      vLine.setAttribute('x2', '12');
+      vLine.setAttribute('y2', '19');
+      svg.appendChild(hLine);
+      svg.appendChild(vLine);
     } else {
       var l1 = document.createElementNS(svgNs, 'line');
       l1.setAttribute('x1', '18');
@@ -7753,6 +7794,59 @@
     }
   }
 
+  function createCustomTags(rawInput, parentPath) {
+    var trimmed = typeof rawInput === 'string' ? rawInput.trim() : '';
+    if (parentPath) {
+      var cleanedParentCheck = trimmed.replace(/^#+/, '').replace(/\/+$/, '').trim();
+      if (cleanedParentCheck.toLowerCase() === parentPath.toLowerCase()) {
+        showToast('Enter a subtag name after ' + parentPath + '/');
+        return false;
+      }
+    }
+
+    var prevCustomTags = state.customTags.slice();
+    var prevExpanded = Object.assign({}, state.expandedTags);
+    var outcome = addCustomTags(state.customTags, rawInput, getKnownTagPaths());
+
+    if (outcome.parsedTags.length === 0) {
+      showToast('Enter a valid tag path (e.g. work/project 1)');
+      return false;
+    }
+
+    state.creatingTagParent = null;
+
+    if (!outcome.changed) {
+      expandTagParents(outcome.existingTags[0]);
+      renderSidebar();
+      var dupLabel =
+        outcome.existingTags.length === 1
+          ? 'Tag #' + outcome.existingTags[0] + ' already exists'
+          : 'Tags already exist: #' + outcome.existingTags.join(', #');
+      showToast(dupLabel);
+      return true;
+    }
+
+    state.customTags = outcome.customTags;
+    outcome.addedTags.forEach(expandTagParents);
+    persistCustomTags();
+    renderAll();
+
+    var createdMsg =
+      outcome.addedTags.length === 1
+        ? 'Created tag #' + outcome.addedTags[0]
+        : 'Created ' + outcome.addedTags.length + ' tags: #' + outcome.addedTags.join(', #');
+    showToast(createdMsg, {
+      actionLabel: 'Undo',
+      onAction: function () {
+        state.customTags = prevCustomTags;
+        state.expandedTags = prevExpanded;
+        persistCustomTags();
+        renderAll();
+      }
+    });
+    return true;
+  }
+
   function renameGlobalTag(oldPath, rawNewPath) {
     var newPath = normalizeTagPath(rawNewPath);
     if (!newPath) {
@@ -7766,6 +7860,7 @@
     }
 
     var prevSnippets = state.snippets;
+    var prevCustomTags = state.customTags.slice();
     var prevFilter = {
       type: state.filter.type,
       tagKey: state.filter.tagKey,
@@ -7773,15 +7868,18 @@
     };
     var prevExpanded = Object.assign({}, state.expandedTags);
 
-    var outcome = renameTagInSnippets(state.snippets, oldPath, newPath, getKnownTagPaths());
+    var knownPaths = getKnownTagPaths();
+    var outcome = renameTagInSnippets(state.snippets, oldPath, newPath, knownPaths);
+    var customOutcome = renameTagInCustomTags(state.customTags, oldPath, newPath);
     state.editingTagKey = null;
 
-    if (outcome.changedCount === 0) {
+    if (outcome.changedCount === 0 && customOutcome.changedCount === 0) {
       renderSidebar();
       return true;
     }
 
     state.snippets = outcome.snippets;
+    state.customTags = customOutcome.customTags;
     var oldKey = oldPath.toLowerCase();
     if (state.filter.type === 'tag' && state.filter.tagKey) {
       if (state.filter.tagKey === oldKey) {
@@ -7804,33 +7902,43 @@
     }
     expandTagParents(newPath);
 
-    persistSnippets();
+    if (outcome.changedCount > 0) {
+      persistSnippets();
+    }
+    if (customOutcome.changedCount > 0) {
+      persistCustomTags();
+    }
     renderAll();
 
-    showToast(
-      'Renamed #' +
-        oldPath +
-        ' to #' +
-        newPath +
-        ' (' +
-        outcome.changedCount +
-        (outcome.changedCount === 1 ? ' snippet)' : ' snippets)'),
-      {
-        actionLabel: 'Undo',
-        onAction: function () {
-          state.snippets = prevSnippets;
-          state.filter = prevFilter;
-          state.expandedTags = prevExpanded;
-          persistSnippets();
-          renderAll();
-        }
+    var renameToast =
+      outcome.changedCount > 0
+        ? 'Renamed #' +
+          oldPath +
+          ' to #' +
+          newPath +
+          ' (' +
+          outcome.changedCount +
+          (outcome.changedCount === 1 ? ' snippet)' : ' snippets)')
+        : 'Renamed #' + oldPath + ' to #' + newPath;
+
+    showToast(renameToast, {
+      actionLabel: 'Undo',
+      onAction: function () {
+        state.snippets = prevSnippets;
+        state.customTags = prevCustomTags;
+        state.filter = prevFilter;
+        state.expandedTags = prevExpanded;
+        persistSnippets();
+        persistCustomTags();
+        renderAll();
       }
-    );
+    });
     return true;
   }
 
   function deleteGlobalTag(targetPath) {
     var prevSnippets = state.snippets;
+    var prevCustomTags = state.customTags.slice();
     var prevFilter = {
       type: state.filter.type,
       tagKey: state.filter.tagKey,
@@ -7838,14 +7946,16 @@
     };
 
     var outcome = deleteTagFromSnippets(state.snippets, targetPath, getKnownTagPaths());
+    var customOutcome = deleteTagFromCustomTags(state.customTags, targetPath);
     state.editingTagKey = null;
 
-    if (outcome.changedCount === 0) {
+    if (outcome.changedCount === 0 && customOutcome.changedCount === 0) {
       renderSidebar();
       return;
     }
 
     state.snippets = outcome.snippets;
+    state.customTags = customOutcome.customTags;
     var targetKey = targetPath.toLowerCase();
     if (
       state.filter.type === 'tag' &&
@@ -7855,25 +7965,34 @@
       state.filter = { type: 'all', tagKey: null, tagDisplay: null };
     }
 
-    persistSnippets();
+    if (outcome.changedCount > 0) {
+      persistSnippets();
+    }
+    if (customOutcome.changedCount > 0) {
+      persistCustomTags();
+    }
     renderAll();
 
-    showToast(
-      'Removed #' +
-        targetPath +
-        ' from ' +
-        outcome.changedCount +
-        (outcome.changedCount === 1 ? ' snippet' : ' snippets'),
-      {
-        actionLabel: 'Undo',
-        onAction: function () {
-          state.snippets = prevSnippets;
-          state.filter = prevFilter;
-          persistSnippets();
-          renderAll();
-        }
+    var deleteToast =
+      outcome.changedCount > 0
+        ? 'Removed #' +
+          targetPath +
+          ' from ' +
+          outcome.changedCount +
+          (outcome.changedCount === 1 ? ' snippet' : ' snippets')
+        : 'Deleted tag #' + targetPath;
+
+    showToast(deleteToast, {
+      actionLabel: 'Undo',
+      onAction: function () {
+        state.snippets = prevSnippets;
+        state.customTags = prevCustomTags;
+        state.filter = prevFilter;
+        persistSnippets();
+        persistCustomTags();
+        renderAll();
       }
-    );
+    });
   }
 
   function applyCardSnippetMutation(snippetId, mutatorFn, toastFn) {
@@ -8119,7 +8238,8 @@
         app: 'noetime',
         version: 1,
         exportedAt: new Date().toISOString(),
-        snippets: state.snippets
+        snippets: state.snippets,
+        tags: state.customTags
       },
       null,
       2
@@ -8133,7 +8253,11 @@
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    showToast('Exported ' + state.snippets.length + ' snippet(s)');
+    var exportSummary = 'Exported ' + state.snippets.length + ' snippet(s)';
+    if (state.customTags.length > 0) {
+      exportSummary += ' and ' + state.customTags.length + ' saved tag(s)';
+    }
+    showToast(exportSummary);
   }
 
   function importSnippetsFromFile(file) {
@@ -8142,11 +8266,14 @@
     reader.onload = function () {
       try {
         var data = JSON.parse(String(reader.result));
-        var incoming = Array.isArray(data) ? data : data && Array.isArray(data.snippets) ? data.snippets : null;
-        if (!incoming) {
+        var hasSnippetsArray = Array.isArray(data) || (data && Array.isArray(data.snippets));
+        var hasTagsArray = Boolean(data && !Array.isArray(data) && Array.isArray(data.tags));
+        if (!hasSnippetsArray && !hasTagsArray) {
           showToast('Invalid JSON format');
           return;
         }
+        var incoming = Array.isArray(data) ? data : hasSnippetsArray ? data.snippets : [];
+        var incomingTags = hasTagsArray ? data.tags : [];
 
         var existingIds = Object.create(null);
         state.snippets.forEach(function (s) {
@@ -8182,9 +8309,21 @@
           addedCount++;
         });
 
+        var tagOutcome = addCustomTags(state.customTags, incomingTags, getKnownTagPaths());
+        if (tagOutcome.changed) {
+          state.customTags = tagOutcome.customTags;
+          persistCustomTags();
+        }
+
         persistSnippets();
         renderAll();
-        showToast('Imported ' + addedCount + ' snippet(s)');
+        var importedMsg =
+          addedCount === 0 && tagOutcome.addedTags.length > 0
+            ? 'Imported ' + tagOutcome.addedTags.length + ' tag(s)'
+            : tagOutcome.addedTags.length > 0
+              ? 'Imported ' + addedCount + ' snippet(s) and ' + tagOutcome.addedTags.length + ' tag(s)'
+              : 'Imported ' + addedCount + ' snippet(s)';
+        showToast(importedMsg);
       } catch (_err) {
         showToast('Failed to parse JSON file');
       }
@@ -8335,14 +8474,124 @@
     dom.navTasksCancelled.classList.toggle('is-active', state.filter.type === 'tasks-cancelled');
     dom.navTasksWontDo.classList.toggle('is-active', state.filter.type === 'tasks-wont-do');
 
-    var tree = buildTagTree(state.snippets);
+    var tree = buildTagTree(state.snippets, state.customTags);
     dom.tagTree.textContent = '';
 
+    var isCreatingAtRoot = state.creatingTagParent === '';
+    if (dom.btnNewTag) {
+      dom.btnNewTag.classList.toggle('is-active', isCreatingAtRoot);
+      dom.btnNewTag.setAttribute('aria-expanded', isCreatingAtRoot ? 'true' : 'false');
+    }
+
+    function createSidebarTagForm(opts) {
+      var form = document.createElement('form');
+      form.className = 'tag-rename-form';
+
+      var input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'tag-rename-input';
+      input.value = opts.initialValue || '';
+      if (opts.placeholder) {
+        input.placeholder = opts.placeholder;
+      }
+      input.setAttribute('aria-label', opts.ariaLabel);
+      input.title = opts.title;
+
+      var confirmBtn = document.createElement('button');
+      confirmBtn.type = 'submit';
+      confirmBtn.className = 'tag-row-action-btn is-confirm';
+      confirmBtn.title = opts.confirmTitle;
+      confirmBtn.setAttribute('aria-label', opts.confirmTitle);
+      confirmBtn.appendChild(createSmallSvgIcon('check'));
+
+      var cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'tag-row-action-btn';
+      cancelBtn.title = opts.cancelTitle;
+      cancelBtn.setAttribute('aria-label', opts.cancelTitle);
+      cancelBtn.appendChild(createSmallSvgIcon('close'));
+
+      cancelBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        opts.onCancel();
+      });
+
+      input.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          opts.onCancel();
+        }
+      });
+
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!opts.onSubmit(input.value)) {
+          input.focus();
+        }
+      });
+
+      form.appendChild(input);
+      form.appendChild(confirmBtn);
+      form.appendChild(cancelBtn);
+
+      setTimeout(function () {
+        if (!document.body.contains(input)) return;
+        input.focus();
+        if (opts.selectFromLastSlash) {
+          var slashIdx = input.value.lastIndexOf('/');
+          var selStart = slashIdx !== -1 ? slashIdx + 1 : 0;
+          input.setSelectionRange(selStart, input.value.length);
+        } else {
+          var pos = input.value.length;
+          input.setSelectionRange(pos, pos);
+        }
+      }, 0);
+
+      return form;
+    }
+
+    function buildCreateTagRow(parentPath) {
+      var createRow = document.createElement('div');
+      createRow.className = 'tag-row is-editing tag-create-row';
+
+      var createSpacer = document.createElement('span');
+      createSpacer.className = 'tag-chevron-spacer';
+      createRow.appendChild(createSpacer);
+
+      createRow.appendChild(
+        createSidebarTagForm({
+          initialValue: parentPath ? parentPath + '/' : '',
+          placeholder: parentPath ? parentPath + '/subtag' : 'New tag (e.g. work/project 1)',
+          ariaLabel: parentPath ? 'Create subtag under #' + parentPath : 'Create new tag',
+          title: 'Enter tag path (e.g. work/project 1) and press Enter',
+          confirmTitle: 'Create tag',
+          cancelTitle: 'Cancel new tag',
+          selectFromLastSlash: false,
+          onCancel: function () {
+            state.creatingTagParent = null;
+            renderSidebar();
+          },
+          onSubmit: function (val) {
+            return createCustomTags(val, parentPath);
+          }
+        })
+      );
+      return createRow;
+    }
+
+    if (isCreatingAtRoot) {
+      dom.tagTree.appendChild(buildCreateTagRow(''));
+    }
+
     if (tree.length === 0) {
-      var empty = document.createElement('div');
-      empty.className = 'tag-tree-empty';
-      empty.textContent = 'No tags yet. Use #work/project 1/etc in the header or inline in a note.';
-      dom.tagTree.appendChild(empty);
+      if (!isCreatingAtRoot) {
+        var empty = document.createElement('div');
+        empty.className = 'tag-tree-empty';
+        empty.textContent = 'No tags yet. Click + above to create one, or use #tag in a note.';
+        dom.tagTree.appendChild(empty);
+      }
       return;
     }
 
@@ -8353,7 +8602,11 @@
         wrapper.setAttribute('role', 'treeitem');
 
         var hasChildren = node.children && node.children.length > 0;
-        var isExpanded = state.expandedTags[node.key] !== false;
+        var isCreatingChildHere =
+          state.creatingTagParent !== null &&
+          state.creatingTagParent !== '' &&
+          state.creatingTagParent.toLowerCase() === node.key;
+        var isExpanded = state.expandedTags[node.key] !== false || isCreatingChildHere;
         var isActive = state.filter.type === 'tag' && state.filter.tagKey === node.key;
 
         var isEditingThisTag = state.editingTagKey === node.key;
@@ -8383,65 +8636,23 @@
         }
 
         if (isEditingThisTag) {
-          var renameForm = document.createElement('form');
-          renameForm.className = 'tag-rename-form';
-
-          var renameInput = document.createElement('input');
-          renameInput.type = 'text';
-          renameInput.className = 'tag-rename-input';
-          renameInput.value = node.path;
-          renameInput.setAttribute('aria-label', 'Rename tag #' + node.path);
-          renameInput.title = 'Edit full tag path (e.g. work/client alpha) and press Enter';
-
-          var saveRenameBtn = document.createElement('button');
-          saveRenameBtn.type = 'submit';
-          saveRenameBtn.className = 'tag-row-action-btn is-confirm';
-          saveRenameBtn.title = 'Save tag name';
-          saveRenameBtn.setAttribute('aria-label', 'Save tag name');
-          saveRenameBtn.appendChild(createSmallSvgIcon('check'));
-
-          var cancelRenameBtn = document.createElement('button');
-          cancelRenameBtn.type = 'button';
-          cancelRenameBtn.className = 'tag-row-action-btn';
-          cancelRenameBtn.title = 'Cancel rename';
-          cancelRenameBtn.setAttribute('aria-label', 'Cancel rename');
-          cancelRenameBtn.appendChild(createSmallSvgIcon('close'));
-
-          cancelRenameBtn.addEventListener('click', function (e) {
-            e.stopPropagation();
-            state.editingTagKey = null;
-            renderSidebar();
-          });
-
-          renameInput.addEventListener('keydown', function (e) {
-            if (e.key === 'Escape') {
-              e.preventDefault();
-              e.stopPropagation();
-              state.editingTagKey = null;
-              renderSidebar();
-            }
-          });
-
-          renameForm.addEventListener('submit', function (e) {
-            e.preventDefault();
-            e.stopPropagation();
-            if (!renameGlobalTag(node.path, renameInput.value)) {
-              renameInput.focus();
-            }
-          });
-
-          renameForm.appendChild(renameInput);
-          renameForm.appendChild(saveRenameBtn);
-          renameForm.appendChild(cancelRenameBtn);
-          row.appendChild(renameForm);
-
-          setTimeout(function () {
-            if (!document.body.contains(renameInput)) return;
-            renameInput.focus();
-            var slashIdx = renameInput.value.lastIndexOf('/');
-            var selStart = slashIdx !== -1 ? slashIdx + 1 : 0;
-            renameInput.setSelectionRange(selStart, renameInput.value.length);
-          }, 0);
+          row.appendChild(
+            createSidebarTagForm({
+              initialValue: node.path,
+              ariaLabel: 'Rename tag #' + node.path,
+              title: 'Edit full tag path (e.g. work/client alpha) and press Enter',
+              confirmTitle: 'Save tag name',
+              cancelTitle: 'Cancel rename',
+              selectFromLastSlash: true,
+              onCancel: function () {
+                state.editingTagKey = null;
+                renderSidebar();
+              },
+              onSubmit: function (val) {
+                return renameGlobalTag(node.path, val);
+              }
+            })
+          );
         } else {
           var selectBtn = document.createElement('button');
           selectBtn.type = 'button';
@@ -8473,6 +8684,20 @@
           var rowActions = document.createElement('div');
           rowActions.className = 'tag-row-actions';
 
+          var addSubtagBtn = document.createElement('button');
+          addSubtagBtn.type = 'button';
+          addSubtagBtn.className = 'tag-row-action-btn';
+          addSubtagBtn.title = 'Add subtag under #' + node.path;
+          addSubtagBtn.setAttribute('aria-label', 'Add subtag under #' + node.path);
+          addSubtagBtn.appendChild(createSmallSvgIcon('plus'));
+          addSubtagBtn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            state.editingTagKey = null;
+            state.expandedTags[node.key] = true;
+            state.creatingTagParent = node.path;
+            renderSidebar();
+          });
+
           var renameBtn = document.createElement('button');
           renameBtn.type = 'button';
           renameBtn.className = 'tag-row-action-btn';
@@ -8481,6 +8706,7 @@
           renameBtn.appendChild(createSmallSvgIcon('pencil'));
           renameBtn.addEventListener('click', function (e) {
             e.stopPropagation();
+            state.creatingTagParent = null;
             state.editingTagKey = node.key;
             renderSidebar();
           });
@@ -8490,8 +8716,8 @@
           deleteTagBtn.className = 'tag-row-action-btn is-danger';
           deleteTagBtn.title =
             hasChildren
-              ? 'Remove #' + node.path + ' and subtags from all snippets'
-              : 'Remove #' + node.path + ' from all snippets';
+              ? 'Delete #' + node.path + ' and subtags'
+              : 'Delete #' + node.path;
           deleteTagBtn.setAttribute('aria-label', 'Delete tag #' + node.path);
           deleteTagBtn.appendChild(createSmallSvgIcon('trash'));
           deleteTagBtn.addEventListener('click', function (e) {
@@ -8499,6 +8725,7 @@
             deleteGlobalTag(node.path);
           });
 
+          rowActions.appendChild(addSubtagBtn);
           rowActions.appendChild(renameBtn);
           rowActions.appendChild(deleteTagBtn);
 
@@ -8508,12 +8735,17 @@
 
         wrapper.appendChild(row);
 
-        if (hasChildren) {
+        if (hasChildren || isCreatingChildHere) {
           var childContainer = document.createElement('div');
           childContainer.className = 'tag-node-children';
           childContainer.hidden = !isExpanded;
           childContainer.setAttribute('role', 'group');
-          renderNodes(node.children, childContainer);
+          if (isCreatingChildHere) {
+            childContainer.appendChild(buildCreateTagRow(node.path));
+          }
+          if (hasChildren) {
+            renderNodes(node.children, childContainer);
+          }
           wrapper.appendChild(childContainer);
         }
 
@@ -9713,8 +9945,14 @@
       title.className = 'empty-state-title';
       var isEmptyUpcoming =
         byDueDate && state.priorityFilter.length === 0 && !state.searchQuery.trim();
-      title.textContent =
-        state.snippets.length === 0
+      var isEmptyTag =
+        state.filter.type === 'tag' &&
+        state.filter.tagDisplay &&
+        state.priorityFilter.length === 0 &&
+        !state.searchQuery.trim();
+      title.textContent = isEmptyTag
+        ? 'No snippets in #' + state.filter.tagDisplay
+        : state.snippets.length === 0
           ? 'No snippets yet'
           : isEmptyUpcoming
             ? 'No upcoming tasks'
@@ -9722,8 +9960,11 @@
 
       var desc = document.createElement('div');
       desc.className = 'empty-state-desc';
-      desc.textContent =
-        state.snippets.length === 0
+      desc.textContent = isEmptyTag
+        ? 'Type a note above to save it directly under #' +
+          state.filter.tagDisplay +
+          ', or show all snippets.'
+        : state.snippets.length === 0
           ? 'Type a thought above and press Save Snippet (or ⌘/Ctrl + Enter) to timestamp it immediately.'
           : isEmptyUpcoming
             ? 'Tasks with a due date of tomorrow or later will appear here organized by due date.'
@@ -11466,6 +11707,14 @@
     });
 
     dom.btnSave.addEventListener('click', handleSaveSnippet);
+
+    if (dom.btnNewTag) {
+      dom.btnNewTag.addEventListener('click', function () {
+        state.editingTagKey = null;
+        state.creatingTagParent = state.creatingTagParent === '' ? null : '';
+        renderSidebar();
+      });
+    }
 
     dom.btnExport.addEventListener('click', exportSnippets);
     dom.btnImport.addEventListener('click', function () {
