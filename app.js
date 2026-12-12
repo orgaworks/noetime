@@ -3522,11 +3522,18 @@
   var IS_DEMO_MODE =
     Boolean(document.documentElement) &&
     document.documentElement.getAttribute('data-noetime-mode') === 'demo';
-  var DEMO_BUNDLE_KEY = 'noetime.demo.bundleVersion';
+  var DEMO_ID =
+    IS_DEMO_MODE && document.documentElement.getAttribute('data-noetime-demo-id')
+      ? String(document.documentElement.getAttribute('data-noetime-demo-id'))
+          .trim()
+          .replace(/[^a-zA-Z0-9_-]/g, '')
+      : '';
+  var DEMO_PREFIX = DEMO_ID ? 'noetime.demo.' + DEMO_ID : 'noetime.demo';
+  var DEMO_BUNDLE_KEY = DEMO_PREFIX + '.bundleVersion';
   if (IS_DEMO_MODE) {
-    STORAGE_KEY = 'noetime.demo.snippets.v1';
-    PREFS_KEY = 'noetime.demo.prefs.v1';
-    TAGS_KEY = 'noetime.demo.tags.v1';
+    STORAGE_KEY = DEMO_PREFIX + '.snippets.v1';
+    PREFS_KEY = DEMO_PREFIX + '.prefs.v1';
+    TAGS_KEY = DEMO_PREFIX + '.tags.v1';
   }
 
   // =========================================================================
