@@ -3828,6 +3828,88 @@
     };
   }
 
+  /**
+   * Compute incremental snippet changes and order diff against the last persisted snapshot.
+   */
+  function diffSnippetPersistenceState(
+    snippets,
+    prevOrder,
+    prevRefs,
+    explicitChangedIds,
+    explicitRemovedIds
+  ) {
+    var list = Array.isArray(snippets) ? snippets : [];
+    var oldOrder = Array.isArray(prevOrder) ? prevOrder : [];
+    var hasPrevRefs = Boolean(prevRefs && typeof prevRefs.get === 'function');
+
+    var explicitChangedSet = Object.create(null);
+    if (Array.isArray(explicitChangedIds)) {
+      for (var c = 0; c < explicitChangedIds.length; c++) {
+        if (explicitChangedIds[c]) {
+          explicitChangedSet[String(explicitChangedIds[c])] = true;
+        }
+      }
+    }
+
+    var orderedIds = [];
+    var currentById = Object.create(null);
+    var nextRefs = typeof Map === 'function' ? new Map() : null;
+    var changedSnippets = [];
+
+    for (var i = 0; i < list.length; i++) {
+      var snippet = list[i];
+      if (!snippet || !snippet.id) continue;
+      var id = String(snippet.id);
+      orderedIds.push(id);
+      currentById[id] = snippet;
+      if (nextRefs) {
+        nextRefs.set(id, snippet);
+      }
+      var isExplicit = Boolean(explicitChangedSet[id]);
+      var prevRef = hasPrevRefs ? prevRefs.get(id) : undefined;
+      if (isExplicit || prevRef !== snippet) {
+        changedSnippets.push(snippet);
+      }
+    }
+
+    var orderChanged = orderedIds.length !== oldOrder.length;
+    if (!orderChanged) {
+      for (var j = 0; j < orderedIds.length; j++) {
+        if (orderedIds[j] !== oldOrder[j]) {
+          orderChanged = true;
+          break;
+        }
+      }
+    }
+
+    var removedSeen = Object.create(null);
+    var removedIds = [];
+    for (var k = 0; k < oldOrder.length; k++) {
+      var oldId = String(oldOrder[k]);
+      if (!currentById[oldId] && !removedSeen[oldId]) {
+        removedSeen[oldId] = true;
+        removedIds.push(oldId);
+      }
+    }
+    if (Array.isArray(explicitRemovedIds)) {
+      for (var r = 0; r < explicitRemovedIds.length; r++) {
+        var remId = explicitRemovedIds[r] ? String(explicitRemovedIds[r]) : '';
+        if (remId && !currentById[remId] && !removedSeen[remId]) {
+          removedSeen[remId] = true;
+          removedIds.push(remId);
+        }
+      }
+    }
+
+    return {
+      orderedIds: orderedIds,
+      orderChanged: orderChanged,
+      changedSnippets: changedSnippets,
+      removedIds: removedIds,
+      nextRefs: nextRefs
+    };
+  }
+
   var coreApi = {
     generateId: generateId,
     parseHeader: parseHeader,
@@ -3926,7 +4008,8 @@
     getCachedSearchHaystack: getCachedSearchHaystack,
     buildSnippetBuckets: buildSnippetBuckets,
     filterSnippetsWithIndex: filterSnippetsWithIndex,
-    createTagTreeCache: createTagTreeCache
+    createTagTreeCache: createTagTreeCache,
+    diffSnippetPersistenceState: diffSnippetPersistenceState
   };
 
   if (typeof globalThis !== 'undefined') {
@@ -3956,10 +4039,24 @@
     PREFS_KEY = DEMO_PREFIX + '.prefs.v1';
     TAGS_KEY = DEMO_PREFIX + '.tags.v1';
   }
+  var STORAGE_INDEX_KEY = STORAGE_KEY + '.index';
+  var STORAGE_ITEM_PREFIX = STORAGE_KEY + '.item.';
+  var STORAGE_REV_KEY = STORAGE_KEY + '.rev';
+  var IDB_NAME = IS_DEMO_MODE ? 'noetime.demo.' + (DEMO_ID || 'default') : 'noetime.db';
+  var IDB_VERSION = 1;
+  var IDB_SNIPPETS_STORE = 'snippets';
+  var IDB_META_STORE = 'meta';
 
   // =========================================================================
   // Browser Storage & Preferences
   // =========================================================================
+
+  var storageBootstrapState = {
+    forceIdbSeed: false,
+    demoClearIdb: false,
+    demoBundleVersion: null,
+    localStorageComplete: true
+  };
 
   function safeStorageGet(key) {
     try {
@@ -4080,20 +4177,155 @@
     };
   }
 
+  function clearLocalStorageSnippetItems() {
+    safeStorageRemove(STORAGE_KEY);
+    safeStorageRemove(STORAGE_INDEX_KEY);
+    safeStorageRemove(STORAGE_REV_KEY);
+    try {
+      for (var i = window.localStorage.length - 1; i >= 0; i--) {
+        var key = window.localStorage.key(i);
+        if (key && key.indexOf(STORAGE_ITEM_PREFIX) === 0) {
+          window.localStorage.removeItem(key);
+        }
+      }
+    } catch (_err) {
+      /* ignore */
+    }
+  }
+
+  function seedAllLocalStorageItems(snippets, rev) {
+    var list = Array.isArray(snippets) ? snippets : [];
+    var ids = [];
+    for (var i = 0; i < list.length; i++) {
+      var s = list[i];
+      if (!s || !s.id) continue;
+      ids.push(s.id);
+      if (!safeStorageSet(STORAGE_ITEM_PREFIX + s.id, JSON.stringify(s))) {
+        safeStorageRemove(STORAGE_INDEX_KEY);
+        safeStorageRemove(STORAGE_REV_KEY);
+        return false;
+      }
+    }
+    if (!safeStorageSet(STORAGE_INDEX_KEY, JSON.stringify(ids))) {
+      safeStorageRemove(STORAGE_REV_KEY);
+      return false;
+    }
+    if (rev) {
+      safeStorageSet(STORAGE_REV_KEY, rev);
+    }
+    return true;
+  }
+
+  function writeLocalStorageBatch(changedSnippets, removedIds, orderedIds, orderChanged, rev) {
+    if (!storageBootstrapState.localStorageComplete) {
+      // Previous write hit localStorage quota; clear stale rev so IDB stays authoritative.
+      safeStorageRemove(STORAGE_REV_KEY);
+      return false;
+    }
+    for (var r = 0; r < removedIds.length; r++) {
+      safeStorageRemove(STORAGE_ITEM_PREFIX + removedIds[r]);
+    }
+    var ok = true;
+    for (var c = 0; c < changedSnippets.length; c++) {
+      var s = changedSnippets[c];
+      if (!safeStorageSet(STORAGE_ITEM_PREFIX + s.id, JSON.stringify(s))) {
+        ok = false;
+        break;
+      }
+    }
+    if (ok && orderChanged) {
+      if (!safeStorageSet(STORAGE_INDEX_KEY, JSON.stringify(orderedIds))) {
+        ok = false;
+      }
+    }
+    if (ok && rev) {
+      if (!safeStorageSet(STORAGE_REV_KEY, rev)) {
+        ok = false;
+      }
+    }
+    if (!ok) {
+      storageBootstrapState.localStorageComplete = false;
+      safeStorageRemove(STORAGE_REV_KEY);
+    }
+    return ok;
+  }
+
+  function loadSnippetsFromLocalStorage() {
+    var indexRaw = safeStorageGet(STORAGE_INDEX_KEY);
+    if (indexRaw !== null) {
+      try {
+        var ids = JSON.parse(indexRaw);
+        if (!Array.isArray(ids)) {
+          return { found: false, snippets: [] };
+        }
+        var loaded = [];
+        for (var i = 0; i < ids.length; i++) {
+          var id = ids[i];
+          if (!id) continue;
+          var itemRaw = safeStorageGet(STORAGE_ITEM_PREFIX + id);
+          if (itemRaw === null) continue;
+          try {
+            var parsedItem = JSON.parse(itemRaw);
+            if (
+              parsedItem &&
+              typeof parsedItem.body === 'string' &&
+              Number.isFinite(Number(parsedItem.createdAt))
+            ) {
+              loaded.push(normalizeSnippetRecord(parsedItem));
+            }
+          } catch (_itemErr) {
+            /* skip corrupt item */
+          }
+        }
+        return { found: true, snippets: loaded };
+      } catch (_err) {
+        return { found: false, snippets: [] };
+      }
+    }
+
+    var raw = safeStorageGet(STORAGE_KEY);
+    if (raw === null) {
+      return { found: false, snippets: [] };
+    }
+    try {
+      var parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) {
+        return { found: false, snippets: [] };
+      }
+      var migrated = parsed
+        .filter(function (s) {
+          return s && typeof s.body === 'string' && Number.isFinite(Number(s.createdAt));
+        })
+        .map(normalizeSnippetRecord);
+      if (seedAllLocalStorageItems(migrated, null)) {
+        safeStorageRemove(STORAGE_KEY);
+      } else {
+        storageBootstrapState.localStorageComplete = false;
+      }
+      return { found: true, snippets: migrated };
+    } catch (_err) {
+      return { found: false, snippets: [] };
+    }
+  }
+
   function loadSnippets() {
     if (IS_DEMO_MODE) {
       var bundle =
         typeof globalThis !== 'undefined' ? globalThis.NOETIME_DEMO_BUNDLE : null;
       if (!bundle || !Array.isArray(bundle.snippets)) {
-        safeStorageRemove(STORAGE_KEY);
+        clearLocalStorageSnippetItems();
         safeStorageRemove(TAGS_KEY);
         safeStorageRemove(DEMO_BUNDLE_KEY);
+        storageBootstrapState.demoClearIdb = true;
         return [];
       }
       var bundleVersion = String(bundle.version || '');
+      storageBootstrapState.demoBundleVersion = bundleVersion;
       var storedVersion = safeStorageGet(DEMO_BUNDLE_KEY);
-      var demoRaw = safeStorageGet(STORAGE_KEY);
-      if (demoRaw === null || storedVersion !== bundleVersion) {
+      var hasLocalData =
+        safeStorageGet(STORAGE_INDEX_KEY) !== null || safeStorageGet(STORAGE_KEY) !== null;
+      if (storedVersion !== bundleVersion) {
+        clearLocalStorageSnippetItems();
         var seeded = bundle.snippets
           .filter(function (s) {
             return s && typeof s.body === 'string' && Number.isFinite(Number(s.createdAt));
@@ -4102,29 +4334,22 @@
         var seededTags = Array.isArray(bundle.tags)
           ? normalizeCustomTagsList(bundle.tags)
           : [];
-        safeStorageSet(STORAGE_KEY, JSON.stringify(seeded));
+        storageBootstrapState.localStorageComplete = seedAllLocalStorageItems(seeded, null);
+        storageBootstrapState.forceIdbSeed = true;
         safeStorageSet(TAGS_KEY, JSON.stringify(seededTags));
         safeStorageSet(DEMO_BUNDLE_KEY, bundleVersion);
         return seeded;
       }
-    }
-    var raw = safeStorageGet(STORAGE_KEY);
-    if (raw === null) {
-      return [];
-    }
-    try {
-      var parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed)) {
-        return [];
+      if (!hasLocalData) {
+        storageBootstrapState.localStorageComplete = false;
+        return bundle.snippets
+          .filter(function (s) {
+            return s && typeof s.body === 'string' && Number.isFinite(Number(s.createdAt));
+          })
+          .map(normalizeSnippetRecord);
       }
-      return parsed
-        .filter(function (s) {
-          return s && typeof s.body === 'string' && Number.isFinite(Number(s.createdAt));
-        })
-        .map(normalizeSnippetRecord);
-    } catch (_err) {
-      return [];
     }
+    return loadSnippetsFromLocalStorage().snippets;
   }
 
   function loadPrefs() {
@@ -4292,9 +4517,387 @@
     return tagTreeCache.getTree(dataVersion, state.snippets, state.customTags);
   }
 
-  function persistSnippets() {
+  var persistSeq = 0;
+  var persistedOrder = state.snippets.map(function (s) {
+    return s.id;
+  });
+  var persistedRefs = (function () {
+    if (typeof Map !== 'function') return null;
+    var map = new Map();
+    for (var i = 0; i < state.snippets.length; i++) {
+      if (state.snippets[i] && state.snippets[i].id) {
+        map.set(String(state.snippets[i].id), state.snippets[i]);
+      }
+    }
+    return map;
+  })();
+
+  var idbInstance = null;
+  var idbReady = false;
+  var idbDisabled = false;
+  var idbPendingOps = [];
+  var hasPendingLocalChangesBeforeIdb = false;
+
+  function createPersistenceRev() {
+    persistSeq++;
+    return String(Date.now()) + ':' + String(persistSeq);
+  }
+
+  function buildSnippetRefsMap(snippets) {
+    if (typeof Map !== 'function') return null;
+    var map = new Map();
+    var list = Array.isArray(snippets) ? snippets : [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].id) {
+        map.set(String(list[i].id), list[i]);
+      }
+    }
+    return map;
+  }
+
+  function idbWriteDelta(db, op, onDone) {
+    try {
+      var tx = db.transaction([IDB_SNIPPETS_STORE, IDB_META_STORE], 'readwrite');
+      var snippetsStore = tx.objectStore(IDB_SNIPPETS_STORE);
+      var metaStore = tx.objectStore(IDB_META_STORE);
+
+      for (var i = 0; i < op.changedSnippets.length; i++) {
+        snippetsStore.put(op.changedSnippets[i]);
+      }
+      for (var r = 0; r < op.removedIds.length; r++) {
+        snippetsStore.delete(op.removedIds[r]);
+      }
+      if (op.orderChanged) {
+        metaStore.put({ key: 'order', ids: op.orderedIds });
+      }
+      metaStore.put({ key: 'initialized', value: true });
+      if (op.rev) {
+        metaStore.put({ key: 'rev', value: op.rev });
+      }
+      if (IS_DEMO_MODE && storageBootstrapState.demoBundleVersion !== null) {
+        metaStore.put({ key: 'bundleVersion', value: storageBootstrapState.demoBundleVersion });
+      }
+      tx.oncomplete = function () {
+        if (typeof onDone === 'function') onDone(true);
+      };
+      tx.onerror = function () {
+        if (typeof onDone === 'function') onDone(false);
+      };
+    } catch (_err) {
+      if (typeof onDone === 'function') onDone(false);
+    }
+  }
+
+  function idbReplaceAll(db, snippets, rev, onDone) {
+    try {
+      var tx = db.transaction([IDB_SNIPPETS_STORE, IDB_META_STORE], 'readwrite');
+      var snippetsStore = tx.objectStore(IDB_SNIPPETS_STORE);
+      var metaStore = tx.objectStore(IDB_META_STORE);
+      snippetsStore.clear();
+      var orderedIds = [];
+      for (var i = 0; i < snippets.length; i++) {
+        var s = snippets[i];
+        if (!s || !s.id) continue;
+        orderedIds.push(String(s.id));
+        snippetsStore.put(s);
+      }
+      metaStore.put({ key: 'order', ids: orderedIds });
+      metaStore.put({ key: 'initialized', value: true });
+      if (rev) {
+        metaStore.put({ key: 'rev', value: rev });
+      }
+      if (IS_DEMO_MODE && storageBootstrapState.demoBundleVersion !== null) {
+        metaStore.put({ key: 'bundleVersion', value: storageBootstrapState.demoBundleVersion });
+      }
+      tx.oncomplete = function () {
+        if (typeof onDone === 'function') onDone(true);
+      };
+      tx.onerror = function () {
+        if (typeof onDone === 'function') onDone(false);
+      };
+    } catch (_err) {
+      if (typeof onDone === 'function') onDone(false);
+    }
+  }
+
+  function idbClearAll(db, onDone) {
+    try {
+      var tx = db.transaction([IDB_SNIPPETS_STORE, IDB_META_STORE], 'readwrite');
+      tx.objectStore(IDB_SNIPPETS_STORE).clear();
+      tx.objectStore(IDB_META_STORE).clear();
+      tx.oncomplete = function () {
+        if (typeof onDone === 'function') onDone(true);
+      };
+      tx.onerror = function () {
+        if (typeof onDone === 'function') onDone(false);
+      };
+    } catch (_err) {
+      if (typeof onDone === 'function') onDone(false);
+    }
+  }
+
+  function idbReadAll(db, onResult) {
+    try {
+      var tx = db.transaction([IDB_SNIPPETS_STORE, IDB_META_STORE], 'readonly');
+      var snippetsStore = tx.objectStore(IDB_SNIPPETS_STORE);
+      var metaStore = tx.objectStore(IDB_META_STORE);
+
+      var initReq = metaStore.get('initialized');
+      var orderReq = metaStore.get('order');
+      var revReq = metaStore.get('rev');
+      var bundleReq = metaStore.get('bundleVersion');
+      var allReq = snippetsStore.getAll();
+
+      tx.oncomplete = function () {
+        var initialized = Boolean(initReq.result && initReq.result.value);
+        var orderIds =
+          orderReq.result && Array.isArray(orderReq.result.ids)
+            ? orderReq.result.ids
+            : [];
+        var rev = revReq.result ? revReq.result.value : null;
+        var bundleVersion = bundleReq.result ? bundleReq.result.value : null;
+        var records = Array.isArray(allReq.result) ? allReq.result : [];
+
+        var byId = Object.create(null);
+        for (var i = 0; i < records.length; i++) {
+          var rec = records[i];
+          if (rec && rec.id) {
+            byId[String(rec.id)] = rec;
+          }
+        }
+        var ordered = [];
+        var seen = Object.create(null);
+        for (var j = 0; j < orderIds.length; j++) {
+          var id = String(orderIds[j]);
+          if (byId[id] && !seen[id]) {
+            seen[id] = true;
+            ordered.push(normalizeSnippetRecord(byId[id]));
+          }
+        }
+        for (var k = 0; k < records.length; k++) {
+          var extra = records[k];
+          if (extra && extra.id && !seen[String(extra.id)]) {
+            seen[String(extra.id)] = true;
+            ordered.push(normalizeSnippetRecord(extra));
+          }
+        }
+
+        onResult({
+          ok: true,
+          initialized: initialized,
+          rev: rev,
+          bundleVersion: bundleVersion,
+          snippets: ordered
+        });
+      };
+      tx.onerror = function () {
+        onResult({ ok: false });
+      };
+    } catch (_err) {
+      onResult({ ok: false });
+    }
+  }
+
+  function applyPendingOpsToSnippets(baseSnippets, ops) {
+    var byId = Object.create(null);
+    var orderedIds = [];
+    for (var i = 0; i < baseSnippets.length; i++) {
+      var s = baseSnippets[i];
+      if (!s || !s.id) continue;
+      var id = String(s.id);
+      byId[id] = s;
+      orderedIds.push(id);
+    }
+    for (var o = 0; o < ops.length; o++) {
+      var op = ops[o];
+      for (var r = 0; r < op.removedIds.length; r++) {
+        var remId = String(op.removedIds[r]);
+        if (byId[remId]) {
+          delete byId[remId];
+          var idx = orderedIds.indexOf(remId);
+          if (idx !== -1) orderedIds.splice(idx, 1);
+        }
+      }
+      for (var c = 0; c < op.changedSnippets.length; c++) {
+        var changed = op.changedSnippets[c];
+        if (!changed || !changed.id) continue;
+        var chId = String(changed.id);
+        if (!byId[chId]) {
+          orderedIds.push(chId);
+        }
+        byId[chId] = changed;
+      }
+    }
+    var merged = [];
+    for (var m = 0; m < orderedIds.length; m++) {
+      var item = byId[orderedIds[m]];
+      if (item) merged.push(item);
+    }
+    return merged;
+  }
+
+  function flushPendingIdbOps() {
+    if (!idbReady || !idbInstance) return;
+    while (idbPendingOps.length > 0) {
+      var op = idbPendingOps.shift();
+      idbWriteDelta(idbInstance, op);
+    }
+  }
+
+  function initSnippetIndexedDB() {
+    if (typeof window === 'undefined' || !window.indexedDB) {
+      idbDisabled = true;
+      idbPendingOps = [];
+      return;
+    }
+    var req;
+    try {
+      req = window.indexedDB.open(IDB_NAME, IDB_VERSION);
+    } catch (_err) {
+      idbDisabled = true;
+      idbPendingOps = [];
+      return;
+    }
+
+    req.onupgradeneeded = function (e) {
+      var db = e.target.result;
+      if (!db.objectStoreNames.contains(IDB_SNIPPETS_STORE)) {
+        db.createObjectStore(IDB_SNIPPETS_STORE, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(IDB_META_STORE)) {
+        db.createObjectStore(IDB_META_STORE, { keyPath: 'key' });
+      }
+    };
+
+    req.onerror = function () {
+      idbDisabled = true;
+      idbPendingOps = [];
+    };
+
+    req.onsuccess = function (e) {
+      var db = e.target.result;
+      idbInstance = db;
+
+      if (storageBootstrapState.demoClearIdb) {
+        idbClearAll(db, function () {
+          idbReady = true;
+          flushPendingIdbOps();
+        });
+        return;
+      }
+
+      idbReadAll(db, function (res) {
+        if (!res.ok) {
+          idbDisabled = true;
+          idbPendingOps = [];
+          return;
+        }
+
+        var demoMismatch =
+          IS_DEMO_MODE &&
+          storageBootstrapState.demoBundleVersion !== null &&
+          res.bundleVersion !== storageBootstrapState.demoBundleVersion;
+
+        if (storageBootstrapState.forceIdbSeed || !res.initialized || demoMismatch) {
+          var seedRev = createPersistenceRev();
+          idbReplaceAll(db, state.snippets, seedRev, function (ok) {
+            if (ok && storageBootstrapState.localStorageComplete && !hasPendingLocalChangesBeforeIdb) {
+              safeStorageSet(STORAGE_REV_KEY, seedRev);
+            }
+            idbReady = true;
+            flushPendingIdbOps();
+          });
+          return;
+        }
+
+        var localRev = safeStorageGet(STORAGE_REV_KEY);
+        if (localRev !== null && localRev === res.rev) {
+          idbReady = true;
+          flushPendingIdbOps();
+          return;
+        }
+
+        if (hasPendingLocalChangesBeforeIdb) {
+          var merged = applyPendingOpsToSnippets(res.snippets, idbPendingOps);
+          var mergedRev = createPersistenceRev();
+          idbPendingOps = [];
+          state.snippets = merged;
+          persistedOrder = merged.map(function (s) {
+            return s.id;
+          });
+          persistedRefs = buildSnippetRefsMap(merged);
+          markSnippetsDirty();
+          idbReplaceAll(db, merged, mergedRev, function (ok) {
+            if (ok && storageBootstrapState.localStorageComplete) {
+              safeStorageSet(STORAGE_REV_KEY, mergedRev);
+            }
+            idbReady = true;
+            flushPendingIdbOps();
+          });
+          renderAll();
+          return;
+        }
+
+        state.snippets = res.snippets;
+        persistedOrder = res.snippets.map(function (s) {
+          return s.id;
+        });
+        persistedRefs = buildSnippetRefsMap(res.snippets);
+        markSnippetsDirty();
+        if (storageBootstrapState.localStorageComplete && res.rev) {
+          safeStorageSet(STORAGE_REV_KEY, res.rev);
+        }
+        idbReady = true;
+        renderAll();
+      });
+    };
+  }
+
+  function persistSnippets(options) {
     markSnippetsDirty();
-    safeStorageSet(STORAGE_KEY, JSON.stringify(state.snippets));
+    var opts = options || {};
+    var diff = diffSnippetPersistenceState(
+      state.snippets,
+      persistedOrder,
+      persistedRefs,
+      opts.changedIds,
+      opts.removedIds
+    );
+    persistedOrder = diff.orderedIds;
+    persistedRefs = diff.nextRefs;
+
+    if (
+      diff.changedSnippets.length === 0 &&
+      diff.removedIds.length === 0 &&
+      !diff.orderChanged
+    ) {
+      return;
+    }
+
+    var rev = createPersistenceRev();
+    writeLocalStorageBatch(
+      diff.changedSnippets,
+      diff.removedIds,
+      diff.orderedIds,
+      diff.orderChanged,
+      rev
+    );
+
+    if (!idbDisabled) {
+      var op = {
+        changedSnippets: diff.changedSnippets,
+        removedIds: diff.removedIds,
+        orderedIds: diff.orderedIds,
+        orderChanged: diff.orderChanged,
+        rev: rev
+      };
+      if (idbReady && idbInstance) {
+        idbWriteDelta(idbInstance, op);
+      } else {
+        hasPendingLocalChangesBeforeIdb = true;
+        idbPendingOps.push(op);
+      }
+    }
   }
 
   function persistCustomTags() {
@@ -8205,7 +8808,7 @@
     };
 
     state.snippets.push(snippet);
-    persistSnippets();
+    persistSnippets({ changedIds: [snippet.id] });
     if (state.prefs.viewMode === 'day') {
       state.activeDayKey = getLocalDayKey(getSnippetTimestamp(snippet));
       state.dayViewAllowEmpty = false;
@@ -8277,7 +8880,7 @@
     target.updatedAt = now;
     target.timestampSource = 'updated';
 
-    persistSnippets();
+    persistSnippets({ changedIds: [target.id] });
     renderAll();
 
     var undoOpts = {
@@ -8287,7 +8890,7 @@
         target.updated = prevUpdated;
         target.updatedAt = prevUpdatedAt;
         target.timestampSource = prevTimestampSource;
-        persistSnippets();
+        persistSnippets({ changedIds: [target.id] });
         renderAll();
       }
     };
@@ -8346,7 +8949,7 @@
       target.updated = now;
       target.updatedAt = now;
       target.timestampSource = 'updated';
-      persistSnippets();
+      persistSnippets({ changedIds: [target.id] });
       renderAll();
       showToast('Converted task to note', {
         actionLabel: 'Undo',
@@ -8356,7 +8959,7 @@
           target.updated = prevUpdated;
           target.updatedAt = prevUpdatedAt;
           target.timestampSource = prevTimestampSource;
-          persistSnippets();
+          persistSnippets({ changedIds: [target.id] });
           renderAll();
         }
       });
@@ -8366,7 +8969,7 @@
       target.updated = now;
       target.updatedAt = now;
       target.timestampSource = 'updated';
-      persistSnippets();
+      persistSnippets({ changedIds: [target.id] });
       renderAll();
       showToast('Converted note to task');
     }
@@ -8396,14 +8999,14 @@
       state.editingTagsId = null;
       state.editingCardTagOldPath = null;
     }
-    persistSnippets();
+    persistSnippets({ removedIds: [removed.id] });
     renderAll();
 
     showToast('Snippet deleted', {
       actionLabel: 'Undo',
       onAction: function () {
         state.snippets.push(removed);
-        persistSnippets();
+        persistSnippets({ changedIds: [removed.id] });
         renderAll();
       }
     });
@@ -8714,7 +9317,7 @@
     nextSnippet.manualSetAt = tsUpdate.manualSetAt;
 
     state.snippets[idx] = nextSnippet;
-    persistSnippets();
+    persistSnippets({ changedIds: [nextSnippet.id] });
     renderAll();
 
     if (typeof toastFn === 'function') {
@@ -8730,7 +9333,7 @@
         break;
       }
     }
-    persistSnippets();
+    persistSnippets({ changedIds: [snippetId] });
     renderAll();
   }
 
@@ -8871,7 +9474,7 @@
     state.editingId = null;
     state.editingTagsId = null;
     state.editingCardTagOldPath = null;
-    persistSnippets();
+    persistSnippets({ changedIds: [id] });
     renderAll();
   }
 
@@ -9617,7 +10220,7 @@
         btn.addEventListener('click', function () {
           snippet.task.reminderAt = Date.now() + minutes * 60 * 1000;
           snippet.task.reminderDismissedAt = null;
-          persistSnippets();
+          persistSnippets({ changedIds: [snippet.id] });
           renderAll();
           showToast('Snoozed reminder for ' + label.replace('Snooze ', ''));
         });
@@ -9630,7 +10233,7 @@
       dismissBtn.textContent = 'Dismiss';
       dismissBtn.addEventListener('click', function () {
         snippet.task.reminderDismissedAt = snippet.task.reminderAt;
-        persistSnippets();
+        persistSnippets({ changedIds: [snippet.id] });
         renderAll();
       });
 
@@ -12780,6 +13383,7 @@
   });
 
   bindEvents();
+  initSnippetIndexedDB();
   updateComposerClock();
   setInterval(updateComposerClock, 1000);
   if (SHOW_REMINDER_BANNER) {

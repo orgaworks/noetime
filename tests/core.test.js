@@ -1196,6 +1196,71 @@
     eq(paths3, ['personal', 'work', 'work/a', 'work/b']);
   });
 
+  // ---------------------------------------------------------------------------
+  // Incremental persistence diffing
+  // ---------------------------------------------------------------------------
+  test('persistence: diffSnippetPersistenceState detects single edits, adds, deletes, and bulk ref diffs', function () {
+    var s1 = { id: 's1', body: 'one' };
+    var s2 = { id: 's2', body: 'two' };
+    var s3 = { id: 's3', body: 'three' };
+
+    var initial = C.diffSnippetPersistenceState([s1, s2], [], null);
+    eq(initial.orderedIds, ['s1', 's2']);
+    eq(initial.orderChanged, true);
+    eq(initial.changedSnippets.map(function (s) { return s.id; }), ['s1', 's2']);
+    eq(initial.removedIds, []);
+
+    // In-place edit on 1 snippet (explicitChangedIds) -> only that 1 snippet, order unchanged
+    s2.body = 'two-edited';
+    var afterEdit = C.diffSnippetPersistenceState(
+      [s1, s2],
+      initial.orderedIds,
+      initial.nextRefs,
+      ['s2'],
+      null
+    );
+    eq(afterEdit.orderChanged, false);
+    eq(afterEdit.changedSnippets.map(function (s) { return s.id; }), ['s2']);
+    eq(afterEdit.removedIds, []);
+
+    // Adding 1 snippet -> only new snippet changed, orderChanged = true
+    var afterAdd = C.diffSnippetPersistenceState(
+      [s1, s2, s3],
+      afterEdit.orderedIds,
+      afterEdit.nextRefs,
+      ['s3'],
+      null
+    );
+    eq(afterAdd.orderChanged, true);
+    eq(afterAdd.orderedIds, ['s1', 's2', 's3']);
+    eq(afterAdd.changedSnippets.map(function (s) { return s.id; }), ['s3']);
+    eq(afterAdd.removedIds, []);
+
+    // Replacing 1 snippet reference (like renameTagInSnippets) without explicit ids -> only replaced ref changed
+    var s2Replaced = { id: 's2', body: 'two-renamed' };
+    var afterBulkReplace = C.diffSnippetPersistenceState(
+      [s1, s2Replaced, s3],
+      afterAdd.orderedIds,
+      afterAdd.nextRefs
+    );
+    eq(afterBulkReplace.orderChanged, false);
+    eq(afterBulkReplace.changedSnippets.map(function (s) { return s.id; }), ['s2']);
+    eq(afterBulkReplace.removedIds, []);
+
+    // Deleting 1 snippet -> 0 changedSnippets, 1 removedId, orderChanged = true
+    var afterDelete = C.diffSnippetPersistenceState(
+      [s1, s3],
+      afterBulkReplace.orderedIds,
+      afterBulkReplace.nextRefs,
+      null,
+      ['s2']
+    );
+    eq(afterDelete.orderChanged, true);
+    eq(afterDelete.orderedIds, ['s1', 's3']);
+    eq(afterDelete.changedSnippets, []);
+    eq(afterDelete.removedIds, ['s2']);
+  });
+
   print((failed ? 'FAILED' : 'PASSED') + ': ' + passed + ' passed, ' + failed + ' failed' +
     (skipped ? ', ' + skipped + ' skipped' : ''));
   if (failed) throw new Error(failed + ' test(s) failed');
