@@ -7795,21 +7795,23 @@
   }
 
   function createCustomTags(rawInput, parentPath) {
-    var trimmed = typeof rawInput === 'string' ? rawInput.trim() : '';
-    if (parentPath) {
-      var cleanedParentCheck = trimmed.replace(/^#+/, '').replace(/\/+$/, '').trim();
-      if (cleanedParentCheck.toLowerCase() === parentPath.toLowerCase()) {
-        showToast('Enter a subtag name after ' + parentPath + '/');
-        return false;
-      }
-    }
+    var parsedItems = parseTagInputList(rawInput);
+    var effectiveInput = parentPath
+      ? parsedItems.map(function (item) {
+          return parentPath + '/' + item;
+        })
+      : parsedItems;
 
     var prevCustomTags = state.customTags.slice();
     var prevExpanded = Object.assign({}, state.expandedTags);
-    var outcome = addCustomTags(state.customTags, rawInput, getKnownTagPaths());
+    var outcome = addCustomTags(state.customTags, effectiveInput, getKnownTagPaths());
 
     if (outcome.parsedTags.length === 0) {
-      showToast('Enter a valid tag path (e.g. work/project 1)');
+      showToast(
+        parentPath
+          ? 'Enter a subtag name (e.g. phase 2)'
+          : 'Enter a valid tag path (e.g. work/project 1)'
+      );
       return false;
     }
 
@@ -8552,20 +8554,46 @@
       return form;
     }
 
-    function buildCreateTagRow(parentPath) {
+    function buildTagFormContext(label, pathValue) {
+      var ctx = document.createElement('div');
+      ctx.className = 'tag-form-context';
+      if (pathValue) {
+        ctx.title = label + ' #' + pathValue;
+      }
+      var lbl = document.createElement('span');
+      lbl.className = 'tag-form-context-label';
+      lbl.textContent = label;
+      ctx.appendChild(lbl);
+      if (pathValue) {
+        var pathEl = document.createElement('span');
+        pathEl.className = 'tag-form-context-path';
+        var displayPath =
+          pathValue.length > 22 && pathValue.indexOf('/') !== -1
+            ? '…/' + pathValue.slice(pathValue.lastIndexOf('/') + 1)
+            : pathValue;
+        pathEl.textContent = '#' + displayPath;
+        ctx.appendChild(pathEl);
+      }
+      return ctx;
+    }
+
+    function buildCreateTagRow(parentPath, depth) {
       var createRow = document.createElement('div');
       createRow.className = 'tag-row is-editing tag-create-row';
+      createRow.style.setProperty('--tag-depth', String(depth || 0));
 
-      var createSpacer = document.createElement('span');
-      createSpacer.className = 'tag-chevron-spacer';
-      createRow.appendChild(createSpacer);
+      if (parentPath) {
+        createRow.appendChild(buildTagFormContext('Subtag of', parentPath));
+      }
 
       createRow.appendChild(
         createSidebarTagForm({
-          initialValue: parentPath ? parentPath + '/' : '',
-          placeholder: parentPath ? parentPath + '/subtag' : 'New tag (e.g. work/project 1)',
+          initialValue: '',
+          placeholder: parentPath ? 'Subtag name (e.g. phase 2)' : 'New tag (e.g. work/project 1)',
           ariaLabel: parentPath ? 'Create subtag under #' + parentPath : 'Create new tag',
-          title: 'Enter tag path (e.g. work/project 1) and press Enter',
+          title: parentPath
+            ? 'Enter subtag name under #' + parentPath + ' and press Enter'
+            : 'Enter tag path (e.g. work/project 1) and press Enter',
           confirmTitle: 'Create tag',
           cancelTitle: 'Cancel new tag',
           selectFromLastSlash: false,
@@ -8582,7 +8610,7 @@
     }
 
     if (isCreatingAtRoot) {
-      dom.tagTree.appendChild(buildCreateTagRow(''));
+      dom.tagTree.appendChild(buildCreateTagRow('', 0));
     }
 
     if (tree.length === 0) {
@@ -8595,7 +8623,7 @@
       return;
     }
 
-    function renderNodes(nodes, container) {
+    function renderNodes(nodes, container, depth) {
       nodes.forEach(function (node) {
         var wrapper = document.createElement('div');
         wrapper.className = 'tag-node';
@@ -8616,26 +8644,9 @@
           (isActive ? ' is-active' : '') +
           (isEditingThisTag ? ' is-editing' : '');
 
-        if (hasChildren) {
-          var chevBtn = document.createElement('button');
-          chevBtn.type = 'button';
-          chevBtn.className = 'tag-chevron' + (isExpanded ? ' is-expanded' : '');
-          chevBtn.setAttribute('aria-label', (isExpanded ? 'Collapse ' : 'Expand ') + node.name);
-          chevBtn.innerHTML =
-            '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>';
-          chevBtn.addEventListener('click', function (e) {
-            e.stopPropagation();
-            state.expandedTags[node.key] = !isExpanded;
-            renderSidebar();
-          });
-          row.appendChild(chevBtn);
-        } else {
-          var spacer = document.createElement('span');
-          spacer.className = 'tag-chevron-spacer';
-          row.appendChild(spacer);
-        }
-
         if (isEditingThisTag) {
+          row.style.setProperty('--tag-depth', String(depth));
+          row.appendChild(buildTagFormContext('Rename', node.path));
           row.appendChild(
             createSidebarTagForm({
               initialValue: node.path,
@@ -8654,6 +8665,25 @@
             })
           );
         } else {
+          if (hasChildren) {
+            var chevBtn = document.createElement('button');
+            chevBtn.type = 'button';
+            chevBtn.className = 'tag-chevron' + (isExpanded ? ' is-expanded' : '');
+            chevBtn.setAttribute('aria-label', (isExpanded ? 'Collapse ' : 'Expand ') + node.name);
+            chevBtn.innerHTML =
+              '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>';
+            chevBtn.addEventListener('click', function (e) {
+              e.stopPropagation();
+              state.expandedTags[node.key] = !isExpanded;
+              renderSidebar();
+            });
+            row.appendChild(chevBtn);
+          } else {
+            var spacer = document.createElement('span');
+            spacer.className = 'tag-chevron-spacer';
+            row.appendChild(spacer);
+          }
+
           var selectBtn = document.createElement('button');
           selectBtn.type = 'button';
           selectBtn.className = 'tag-select-btn';
@@ -8741,10 +8771,10 @@
           childContainer.hidden = !isExpanded;
           childContainer.setAttribute('role', 'group');
           if (isCreatingChildHere) {
-            childContainer.appendChild(buildCreateTagRow(node.path));
+            childContainer.appendChild(buildCreateTagRow(node.path, depth + 1));
           }
           if (hasChildren) {
-            renderNodes(node.children, childContainer);
+            renderNodes(node.children, childContainer, depth + 1);
           }
           wrapper.appendChild(childContainer);
         }
@@ -8753,7 +8783,7 @@
       });
     }
 
-    renderNodes(tree, dom.tagTree);
+    renderNodes(tree, dom.tagTree, 0);
   }
 
   function toggleSnippetMarkdownTask(snippetId, taskIndex) {

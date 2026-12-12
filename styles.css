@@ -368,8 +368,8 @@ button {
 }
 
 .tag-node-children {
-  margin-left: 14px;
-  padding-left: 8px;
+  margin-left: 10px;
+  padding-left: 7px;
   border-left: 1px solid var(--border);
 }
 
@@ -392,6 +392,49 @@ button {
 
 .tag-row.is-active {
   background: var(--accent-soft);
+}
+
+.tag-row.is-editing {
+  position: relative;
+  z-index: 2;
+  margin-left: calc(var(--tag-depth, 0) * -18px);
+  margin-top: 2px;
+  margin-bottom: 2px;
+  padding: 6px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  background: var(--bg-page);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+}
+
+.tag-row.is-editing:hover {
+  background: var(--bg-page);
+}
+
+.tag-form-context {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  line-height: 1.25;
+  color: var(--text-muted);
+  min-width: 0;
+}
+
+.tag-form-context-label {
+  flex-shrink: 0;
+}
+
+.tag-form-context-path {
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
 }
 
 .tag-chevron {
@@ -518,22 +561,22 @@ button {
 }
 
 .tag-rename-form {
-  flex: 1;
+  width: 100%;
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
 }
 
 .tag-rename-input {
   flex: 1;
   min-width: 0;
-  height: 24px;
-  padding: 2px 6px;
+  height: 26px;
+  padding: 2px 7px;
   font-size: 12.5px;
   border: 1px solid var(--accent);
   border-radius: 5px;
-  background: var(--bg-page);
+  background: var(--bg-surface);
   color: var(--text-primary);
   outline: none;
   box-shadow: 0 0 0 2px var(--accent-soft);
