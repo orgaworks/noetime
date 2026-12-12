@@ -23,8 +23,10 @@
   --danger: #c92a2a;
   --danger-soft: #fff5f5;
   --success: #2b8a3e;
+  --success-soft: rgba(43, 138, 62, 0.12);
   --wont-do: #78716c;
   --wont-do-soft: rgba(120, 113, 108, 0.14);
+  --wont-do-text: #57534e;
   --shadow-sm: 0 1px 2px rgba(28, 25, 23, 0.05);
   --shadow-md: 0 4px 16px rgba(28, 25, 23, 0.06), 0 1px 3px rgba(28, 25, 23, 0.04);
   --shadow-lg: 0 10px 30px rgba(28, 25, 23, 0.12);
@@ -60,8 +62,10 @@
   --danger: #ff6b6b;
   --danger-soft: rgba(255, 107, 107, 0.14);
   --success: #51cf66;
+  --success-soft: rgba(81, 207, 102, 0.14);
   --wont-do: #78716c;
   --wont-do-soft: rgba(168, 162, 158, 0.16);
+  --wont-do-text: #a8a29e;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
   --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.35), 0 1px 3px rgba(0, 0, 0, 0.2);
   --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.5);
@@ -93,8 +97,10 @@
     --danger: #ff6b6b;
     --danger-soft: rgba(255, 107, 107, 0.14);
     --success: #51cf66;
+    --success-soft: rgba(81, 207, 102, 0.14);
     --wont-do: #78716c;
     --wont-do-soft: rgba(168, 162, 158, 0.16);
+    --wont-do-text: #a8a29e;
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
     --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.35), 0 1px 3px rgba(0, 0, 0, 0.2);
     --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.5);
@@ -2728,9 +2734,29 @@ body.is-resizing-sidebar {
   padding: 2px 0 6px;
 }
 
-.count-badge.is-alert {
+.count-badge.is-alert,
+.count-badge.is-cancelled {
   background: var(--danger-soft);
   color: var(--danger);
+  font-weight: 600;
+}
+
+.count-badge.is-today,
+.count-badge.is-upcoming {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.count-badge.is-completed {
+  background: var(--success-soft);
+  color: var(--success);
+  font-weight: 600;
+}
+
+.count-badge.is-wont-do {
+  background: var(--wont-do-soft);
+  color: var(--wont-do-text);
   font-weight: 600;
 }
 

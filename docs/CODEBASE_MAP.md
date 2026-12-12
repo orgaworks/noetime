@@ -9,8 +9,8 @@ Use these line numbers with bounded reads (StartLine/EndLine) instead of opening
 | index.html | 485 | Markup; every element id referenced by app.js |
 | index-demo.html | 487 | Separate demo page loading demo-data.js in isolated storage |
 | demo-data.js | — | Generated demo bundle (NOETIME_DEMO_BUNDLE) |
-| styles.css | 3775 | All styling |
-| app.js | 11975 | IIFE: pure core (NoetimeCore) then DOM app |
+| styles.css | 3801 | All styling |
+| app.js | 11983 | IIFE: pure core (NoetimeCore) then DOM app |
 | tests/core.test.js | 939 | jsc unit tests for NoetimeCore |
 | scripts/test.sh | — | Run unit tests: `scripts/test.sh [-q] [filter]` |
 | scripts/check-dom-ids.sh | — | Verify getElementById ids exist in index.html and index-demo.html |
@@ -297,57 +297,57 @@ _(no top-level functions)_
 
 - `showToast` L8529
 
-### Rendering (L8567–L11581)
+### Rendering (L8567–L11589)
 
 - `createTagPillElement` L8571
 - `renderSidebar` L8612
-- `toggleSnippetMarkdownTask` L8976
-- `renderBodyWithInlineTags` L8988
-- `renderReminders` L9004
-- `renderToolbar` L9109
-- `createTaskStatusIconSvg` L9165
-- `closeStatusPopover` L9207
-- `positionStatusPopover` L9220
-- `renderStatusPopover` L9240
-- `openStatusPopover` L9317
-- `formatTooltipDateTime` L9338
-- `buildSnippetTimestampTooltip` L9342
-- `buildCardTagEditor` L9366
-- `createSnippetCard` L9660
-- `renderSnippets` L10148
-- `highlightDayHeader` L10465
-- `ensureDayScrollIndicator` L10487
-- `showDayScrollIndicator` L10523
-- `cancelPendingDayScroll` L10549
-- `switchDayViewTo` L10567
-- `getDayScrollBounds` L10584
-- `shouldIgnoreDayScrollTarget` L10598
-- `scheduleDayScrollSwitch` L10624
-- `handleDayWheel` L10684
-- `isEditableKeyboardTarget` L10712
-- `clearTimelineNav` L10727
-- `getCurrentTimelineDayKey` L10733
-- `handleDayArrowKeydown` L10759
-- `handleDayTouchStart` L10819
-- `handleDayTouchMove` L10834
-- `closeCalendarPopover` L10852
-- `positionCalendarPopover` L10869
-- `jumpToDay` L10889
-- `createCalendarChevronSvg` L10977
-- `appendCalendarDot` L10996
-- `createCalendarHeaderButton` L11003
-- `renderCalendarDaysGrid` L11021
-- `renderCalendarMonthsGrid` L11082
-- `renderCalendarYearsGrid` L11136
-- `renderCalendarPopover` L11184
-- `openCalendarPopover` L11376
-- `createDayHeader` L11402
-- `setViewMode` L11556
-- `renderAll` L11570
+- `toggleSnippetMarkdownTask` L8984
+- `renderBodyWithInlineTags` L8996
+- `renderReminders` L9012
+- `renderToolbar` L9117
+- `createTaskStatusIconSvg` L9173
+- `closeStatusPopover` L9215
+- `positionStatusPopover` L9228
+- `renderStatusPopover` L9248
+- `openStatusPopover` L9325
+- `formatTooltipDateTime` L9346
+- `buildSnippetTimestampTooltip` L9350
+- `buildCardTagEditor` L9374
+- `createSnippetCard` L9668
+- `renderSnippets` L10156
+- `highlightDayHeader` L10473
+- `ensureDayScrollIndicator` L10495
+- `showDayScrollIndicator` L10531
+- `cancelPendingDayScroll` L10557
+- `switchDayViewTo` L10575
+- `getDayScrollBounds` L10592
+- `shouldIgnoreDayScrollTarget` L10606
+- `scheduleDayScrollSwitch` L10632
+- `handleDayWheel` L10692
+- `isEditableKeyboardTarget` L10720
+- `clearTimelineNav` L10735
+- `getCurrentTimelineDayKey` L10741
+- `handleDayArrowKeydown` L10767
+- `handleDayTouchStart` L10827
+- `handleDayTouchMove` L10842
+- `closeCalendarPopover` L10860
+- `positionCalendarPopover` L10877
+- `jumpToDay` L10897
+- `createCalendarChevronSvg` L10985
+- `appendCalendarDot` L11004
+- `createCalendarHeaderButton` L11011
+- `renderCalendarDaysGrid` L11029
+- `renderCalendarMonthsGrid` L11090
+- `renderCalendarYearsGrid` L11144
+- `renderCalendarPopover` L11192
+- `openCalendarPopover` L11384
+- `createDayHeader` L11410
+- `setViewMode` L11564
+- `renderAll` L11578
 
-### Event Binding & Boot (L11582–L11975)
+### Event Binding & Boot (L11590–L11983)
 
-- `bindEvents` L11586
+- `bindEvents` L11594
 
 ### NoetimeCore exports
 
@@ -355,34 +355,34 @@ _(no top-level functions)_
 
 ## styles.css
 
-- App Shell — L134
-- Sidebar — L140
-- Buttons & Controls — L671
-- Main Workspace — L784
-- Timeline Filters & Ordering Toolbar — L955
-- Sticky Floating / Minified Toolbar (mirrors the composer) — L984
-- Sticky Floating / Minified Composer — L1225
-- Composer Card — L1253
-- Snippets Container & Day Sections — L1588
-- Day View Scroll Delay Indicator — L1748
-- Timeline — L1832
-- Dynamic Timeline — L1915
-- List View — L2004
-- Snippet Card — L2012
-- Markdown Typography (shared by live .md-editor and saved .md-rendered) — L2338
-- Inline Edit Form — L2595
-- Empty State — L2662
-- Toast — L2684
-- Tasks Sidebar & Alert Badge — L2720
-- Reminder Banner — L2737
-- Composer Task Controls — L2819
-- Task Card Elements — L2924
-- Inline Task Editor inside Card — L3131
-- Responsive — L3152
-- Wider timeline workspace on desktop screens — L3162
-- Date Calendar Popover — L3276
-- Task Status Popover — L3518
-- Color Palette Popover — L3611
+- App Shell — L140
+- Sidebar — L146
+- Buttons & Controls — L677
+- Main Workspace — L790
+- Timeline Filters & Ordering Toolbar — L961
+- Sticky Floating / Minified Toolbar (mirrors the composer) — L990
+- Sticky Floating / Minified Composer — L1231
+- Composer Card — L1259
+- Snippets Container & Day Sections — L1594
+- Day View Scroll Delay Indicator — L1754
+- Timeline — L1838
+- Dynamic Timeline — L1921
+- List View — L2010
+- Snippet Card — L2018
+- Markdown Typography (shared by live .md-editor and saved .md-rendered) — L2344
+- Inline Edit Form — L2601
+- Empty State — L2668
+- Toast — L2690
+- Tasks Sidebar & Alert Badge — L2726
+- Reminder Banner — L2763
+- Composer Task Controls — L2845
+- Task Card Elements — L2950
+- Inline Task Editor inside Card — L3157
+- Responsive — L3178
+- Wider timeline workspace on desktop screens — L3188
+- Date Calendar Popover — L3302
+- Task Status Popover — L3544
+- Color Palette Popover — L3637
 
 ## index.html landmarks
 

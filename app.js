@@ -8649,10 +8649,18 @@
     dom.countTasksAll.textContent = String(tasksAllCount);
     dom.countTasksToday.textContent = String(tasksTodayCount);
     dom.countTasksToday.classList.toggle('is-alert', tasksOverdueCount > 0);
+    dom.countTasksToday.classList.toggle(
+      'is-today',
+      tasksOverdueCount === 0 && tasksTodayCount > 0
+    );
     dom.countTasksUpcoming.textContent = String(tasksUpcomingCount);
+    dom.countTasksUpcoming.classList.toggle('is-upcoming', tasksUpcomingCount > 0);
     dom.countTasksCompleted.textContent = String(tasksCompletedCount);
+    dom.countTasksCompleted.classList.toggle('is-completed', tasksCompletedCount > 0);
     dom.countTasksCancelled.textContent = String(tasksCancelledCount);
+    dom.countTasksCancelled.classList.toggle('is-cancelled', tasksCancelledCount > 0);
     dom.countTasksWontDo.textContent = String(tasksWontDoCount);
+    dom.countTasksWontDo.classList.toggle('is-wont-do', tasksWontDoCount > 0);
 
     dom.navAll.classList.toggle('is-active', state.filter.type === 'all');
     dom.navUntagged.classList.toggle('is-active', state.filter.type === 'untagged');
