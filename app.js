@@ -5166,10 +5166,30 @@
     return frag;
   }
 
+  var MD_BLOCKS_CACHE_MAX = 1000;
+  var parsedBlocksCache = typeof Map === 'function' ? new Map() : null;
+
+  function getCachedMarkdownBlocks(markdown) {
+    var src = markdown || '';
+    if (!parsedBlocksCache || src.length > 20000) {
+      return parseMarkdownBlocks(src);
+    }
+    var cached = parsedBlocksCache.get(src);
+    if (cached !== undefined) {
+      return cached;
+    }
+    if (parsedBlocksCache.size >= MD_BLOCKS_CACHE_MAX) {
+      parsedBlocksCache.clear();
+    }
+    var parsed = parseMarkdownBlocks(src);
+    parsedBlocksCache.set(src, parsed);
+    return parsed;
+  }
+
   function renderMarkdownIntoElement(containerEl, markdown, options) {
     containerEl.textContent = '';
     var opts = options || {};
-    var blocks = parseMarkdownBlocks(markdown || '');
+    var blocks = getCachedMarkdownBlocks(markdown);
     var taskCounter = { count: 0 };
 
     if (blocks.length > 0) {
@@ -9647,14 +9667,14 @@
           pillCancelBtn.appendChild(createSmallSvgIcon('close'));
           pillCancelBtn.addEventListener('click', function () {
             state.editingCardTagOldPath = null;
-            renderSnippets();
+            rerenderSnippetCards([snippet.id]);
           });
 
           pillInput.addEventListener('keydown', function (e) {
             if (e.key === 'Escape') {
               e.preventDefault();
               state.editingCardTagOldPath = null;
-              renderSnippets();
+              rerenderSnippetCards([snippet.id]);
             }
           });
 
@@ -9691,7 +9711,7 @@
         labelBtn.title = 'Click to rename #' + item.path + ' on this snippet';
         labelBtn.addEventListener('click', function () {
           state.editingCardTagOldPath = item.path;
-          renderSnippets();
+          rerenderSnippetCards([snippet.id]);
         });
         pill.appendChild(labelBtn);
 
@@ -9842,7 +9862,7 @@
         } else {
           state.editingTagsId = null;
           state.editingCardTagOldPath = null;
-          renderSnippets();
+          rerenderSnippetCards([snippet.id]);
         }
       }
     });
@@ -9863,7 +9883,7 @@
     doneBtn.addEventListener('click', function () {
       state.editingTagsId = null;
       state.editingCardTagOldPath = null;
-      renderSnippets();
+      rerenderSnippetCards([snippet.id]);
     });
 
     addRow.appendChild(inputWrap);
@@ -9994,7 +10014,7 @@
         },
         onEscape: function () {
           state.editingId = null;
-          renderSnippets();
+          rerenderSnippetCards([snippet.id]);
         }
       });
 
@@ -10007,7 +10027,7 @@
       cancelBtn.textContent = 'Cancel';
       cancelBtn.addEventListener('click', function () {
         state.editingId = null;
-        renderSnippets();
+        rerenderSnippetCards([snippet.id]);
       });
 
       var saveBtn = document.createElement('button');
@@ -10037,7 +10057,7 @@
       function handleEditEscape(e) {
         if (e.key === 'Escape') {
           state.editingId = null;
-          renderSnippets();
+          rerenderSnippetCards([snippet.id]);
         }
       }
       dateInput.addEventListener('keydown', handleEditEscape);
@@ -10164,6 +10184,8 @@
     tagsBtn.textContent = isEditingTags ? 'Done' : 'Tags';
     tagsBtn.title = isEditingTags ? 'Finish editing tags' : 'Add, rename, or remove tags';
     tagsBtn.addEventListener('click', function () {
+      var prevEditId = state.editingId;
+      var prevTagsId = state.editingTagsId;
       if (state.editingTagsId === snippet.id) {
         state.editingTagsId = null;
         state.editingCardTagOldPath = null;
@@ -10172,7 +10194,7 @@
         state.editingCardTagOldPath = null;
         state.editingId = null;
       }
-      renderSnippets();
+      rerenderSnippetCards([prevEditId, prevTagsId, snippet.id]);
     });
 
     var editBtn = document.createElement('button');
@@ -10180,10 +10202,12 @@
     editBtn.className = 'card-action-btn';
     editBtn.textContent = 'Edit';
     editBtn.addEventListener('click', function () {
+      var prevEditId = state.editingId;
+      var prevTagsId = state.editingTagsId;
       state.editingId = snippet.id;
       state.editingTagsId = null;
       state.editingCardTagOldPath = null;
-      renderSnippets();
+      rerenderSnippetCards([prevEditId, prevTagsId, snippet.id]);
     });
 
     var copyBtn = document.createElement('button');
@@ -10208,11 +10232,13 @@
     actions.appendChild(copyBtn);
     actions.appendChild(delBtn);
 
-    var knownPaths = getKnownTagPaths();
+    var knownPaths = Array.isArray(opts.knownTagPaths)
+      ? opts.knownTagPaths
+      : getKnownTagPaths();
     var headerTags = Array.isArray(snippet.headerTags)
       ? snippet.headerTags
       : parseHeader(snippet.headerRaw || '').tags;
-    var inlineParsed = parseInlineTags(snippet.body, knownPaths);
+    var inlineParsed = getCachedInlineTags(snippet.body, knownPaths);
     var displayHeaderTags =
       headerTags.length > 0
         ? headerTags
@@ -10356,6 +10382,87 @@
     return card;
   }
 
+  var INLINE_TAGS_CACHE_MAX = 1000;
+  var inlineTagsCache = typeof Map === 'function' ? new Map() : null;
+  var inlineTagsCacheSig = null;
+
+  function getCachedInlineTags(body, knownPaths) {
+    var src = typeof body === 'string' ? body : '';
+    if (!inlineTagsCache || src.length > 20000) {
+      return parseInlineTags(src, knownPaths);
+    }
+    var sig = Array.isArray(knownPaths) ? knownPaths.join('\n') : '';
+    if (sig !== inlineTagsCacheSig) {
+      inlineTagsCache.clear();
+      inlineTagsCacheSig = sig;
+    }
+    var cached = inlineTagsCache.get(src);
+    if (cached !== undefined) {
+      return cached;
+    }
+    if (inlineTagsCache.size >= INLINE_TAGS_CACHE_MAX) {
+      inlineTagsCache.clear();
+    }
+    var parsed = parseInlineTags(src, knownPaths);
+    inlineTagsCache.set(src, parsed);
+    return parsed;
+  }
+
+  function findSnippetById(snippetId) {
+    for (var i = 0; i < state.snippets.length; i++) {
+      if (state.snippets[i].id === snippetId) {
+        return state.snippets[i];
+      }
+    }
+    return null;
+  }
+
+  function findMountedSnippetCard(snippetId) {
+    if (!dom.snippetsContainer || !snippetId) return null;
+    var cards = dom.snippetsContainer.querySelectorAll('.snippet-card[data-id]');
+    for (var i = 0; i < cards.length; i++) {
+      if (cards[i].getAttribute('data-id') === snippetId) {
+        return cards[i];
+      }
+    }
+    return null;
+  }
+
+  function rerenderSnippetCards(snippetIds) {
+    if (!Array.isArray(snippetIds) || snippetIds.length === 0) {
+      return false;
+    }
+    var knownPaths = getKnownTagPaths();
+    var seen = Object.create(null);
+    for (var i = 0; i < snippetIds.length; i++) {
+      var id = snippetIds[i];
+      if (!id || seen[id]) continue;
+      seen[id] = true;
+      var existing = findMountedSnippetCard(id);
+      if (!existing || !existing.parentNode) {
+        renderSnippets();
+        syncComposerFloatingState();
+        return false;
+      }
+      var snippet = findSnippetById(id);
+      if (!snippet) {
+        renderSnippets();
+        syncComposerFloatingState();
+        return false;
+      }
+      var hideTimestamp = Boolean(
+        existing.parentElement && existing.parentElement.classList.contains('slot-cards')
+      );
+      var replacement = createSnippetCard(snippet, {
+        hideTimestamp: hideTimestamp,
+        knownTagPaths: knownPaths
+      });
+      existing.parentNode.replaceChild(replacement, existing);
+    }
+    syncComposerFloatingState();
+    return true;
+  }
+
   var loadMoreObserver = null;
   var activeTimelineWindow = null;
 
@@ -10375,6 +10482,7 @@
     var byDueDate = isUpcomingDueTimelineFilter();
     var activeSortOrder = getActiveSortOrder();
     var filtered = getFilteredSnippets();
+    var sharedKnownTagPaths = filtered.length > 0 ? getKnownTagPaths() : [];
     dom.snippetsContainer.textContent = '';
 
     if (filtered.length === 0) {
@@ -10536,7 +10644,12 @@
 
         var cardsWrap = document.createElement('div');
         cardsWrap.className = 'slot-cards';
-        cardsWrap.appendChild(createSnippetCard(entry.snippet, { hideTimestamp: true }));
+        cardsWrap.appendChild(
+          createSnippetCard(entry.snippet, {
+            hideTimestamp: true,
+            knownTagPaths: sharedKnownTagPaths
+          })
+        );
         slotRow.appendChild(cardsWrap);
 
         slotsWrap.appendChild(slotRow);
@@ -10685,7 +10798,9 @@
         var listWrap = document.createElement('div');
         listWrap.className = 'list-cards';
         dayGroup.entries.forEach(function (entry) {
-          listWrap.appendChild(createSnippetCard(entry.snippet));
+          listWrap.appendChild(
+            createSnippetCard(entry.snippet, { knownTagPaths: sharedKnownTagPaths })
+          );
         });
         daySection.appendChild(listWrap);
         return daySection;
