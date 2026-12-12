@@ -3587,6 +3587,217 @@
     return blocksToPlainText(parseMarkdownBlocks(markdown));
   }
 
+  /**
+   * Build the lowercased search haystack string for a single snippet.
+   */
+  function buildSnippetSearchHaystack(snippet) {
+    if (!snippet) return '';
+    var tags = Array.isArray(snippet.tags) ? snippet.tags : [];
+    var tagParts = [];
+    for (var i = 0; i < tags.length; i++) {
+      var t = tags[i];
+      tagParts.push('#' + t + ' ' + t);
+    }
+    return [snippet.body || '', snippet.title || '', tagParts.join(' ')]
+      .join(' ')
+      .toLowerCase();
+  }
+
+  /**
+   * Retrieve or compute the cached lowercased search haystack for a snippet.
+   */
+  function getCachedSearchHaystack(snippet, cache) {
+    if (!snippet) return '';
+    if (!cache || typeof cache.get !== 'function' || typeof cache.set !== 'function') {
+      return buildSnippetSearchHaystack(snippet);
+    }
+    var body = snippet.body || '';
+    var title = snippet.title || '';
+    var tags = Array.isArray(snippet.tags) ? snippet.tags : null;
+    var cached = cache.get(snippet);
+    if (
+      cached &&
+      cached.body === body &&
+      cached.title === title &&
+      cached.tags === tags
+    ) {
+      return cached.haystack;
+    }
+    var haystack = buildSnippetSearchHaystack(snippet);
+    cache.set(snippet, {
+      body: body,
+      title: title,
+      tags: tags,
+      haystack: haystack
+    });
+    return haystack;
+  }
+
+  /**
+   * Build pre-indexed snippet buckets (untagged, per-tag/ancestor, and task lists).
+   */
+  function buildSnippetBuckets(snippets) {
+    var list = Array.isArray(snippets) ? snippets : [];
+    var untagged = [];
+    var byTag = typeof Map === 'function' ? new Map() : null;
+    var byTagFallback = byTag ? null : Object.create(null);
+    var tasks = [];
+    var tasksOpen = [];
+    var tasksCompleted = [];
+    var tasksCancelled = [];
+    var tasksWontDo = [];
+
+    for (var i = 0; i < list.length; i++) {
+      var snippet = list[i];
+      if (!snippet) continue;
+
+      var tags = Array.isArray(snippet.tags) ? snippet.tags : [];
+      if (tags.length === 0) {
+        untagged.push(snippet);
+      } else {
+        var seenKeys = Object.create(null);
+        for (var t = 0; t < tags.length; t++) {
+          var lower = String(tags[t]).toLowerCase();
+          if (!lower) continue;
+          var parts = lower.split('/');
+          var acc = '';
+          for (var p = 0; p < parts.length; p++) {
+            var seg = parts[p];
+            if (!seg && p === 0 && parts.length === 1) continue;
+            acc = acc ? acc + '/' + seg : seg;
+            if (!acc || seenKeys[acc]) continue;
+            seenKeys[acc] = true;
+            if (byTag) {
+              var bucket = byTag.get(acc);
+              if (!bucket) {
+                bucket = [];
+                byTag.set(acc, bucket);
+              }
+              bucket.push(snippet);
+            } else {
+              if (!byTagFallback[acc]) {
+                byTagFallback[acc] = [];
+              }
+              byTagFallback[acc].push(snippet);
+            }
+          }
+        }
+      }
+
+      if (snippet.isTask && snippet.task) {
+        tasks.push(snippet);
+        var status = normalizeTaskStatus(snippet.task.status);
+        if (status === 'completed') {
+          tasksCompleted.push(snippet);
+        } else if (status === 'cancelled') {
+          tasksCancelled.push(snippet);
+        } else if (status === 'wont_do') {
+          tasksWontDo.push(snippet);
+        } else {
+          tasksOpen.push(snippet);
+        }
+      }
+    }
+
+    return {
+      untagged: untagged,
+      byTag: byTag,
+      byTagFallback: byTagFallback,
+      tasks: tasks,
+      tasksOpen: tasksOpen,
+      tasksCompleted: tasksCompleted,
+      tasksCancelled: tasksCancelled,
+      tasksWontDo: tasksWontDo
+    };
+  }
+
+  /**
+   * Filter snippets using pre-indexed buckets and cached search haystacks.
+   */
+  function filterSnippetsWithIndex(snippets, buckets, options, searchCache) {
+    var list = Array.isArray(snippets) ? snippets : [];
+    var idx = buckets || buildSnippetBuckets(list);
+    var opts = options || {};
+    var filterType = opts.filterType || 'all';
+    var tagKey = typeof opts.tagKey === 'string' ? opts.tagKey.toLowerCase() : '';
+    var priorityTargets = normalizePriorityFilter(opts.priorityFilter);
+    var query = typeof opts.searchQuery === 'string' ? opts.searchQuery.trim().toLowerCase() : '';
+    var cleanQuery = query && query.charAt(0) === '#' ? query.slice(1) : query;
+    var nowMs = Number.isFinite(opts.nowMs) ? opts.nowMs : Date.now();
+
+    var candidates;
+    var checkBucket = null;
+
+    if (filterType === 'untagged') {
+      candidates = idx.untagged;
+    } else if (filterType === 'tag') {
+      if (tagKey) {
+        if (idx.byTag) {
+          candidates = idx.byTag.get(tagKey) || [];
+        } else if (idx.byTagFallback) {
+          candidates = idx.byTagFallback[tagKey] || [];
+        } else {
+          candidates = [];
+        }
+      } else {
+        candidates = list;
+      }
+    } else if (filterType === 'tasks-all') {
+      candidates = idx.tasks;
+    } else if (filterType === 'tasks-today') {
+      candidates = idx.tasksOpen;
+      checkBucket = 'today';
+    } else if (filterType === 'tasks-upcoming') {
+      candidates = idx.tasksOpen;
+      checkBucket = 'upcoming';
+    } else if (filterType === 'tasks-completed') {
+      candidates = idx.tasksCompleted;
+    } else if (filterType === 'tasks-cancelled') {
+      candidates = idx.tasksCancelled;
+    } else if (filterType === 'tasks-wont-do') {
+      candidates = idx.tasksWontDo;
+    } else {
+      candidates = list;
+    }
+
+    if (!checkBucket && priorityTargets.length === 0 && !query) {
+      return candidates.slice();
+    }
+
+    var result = [];
+    for (var i = 0; i < candidates.length; i++) {
+      var snippet = candidates[i];
+      if (!snippet) continue;
+
+      if (checkBucket === 'today') {
+        var todayBucket = getTaskDueBucket(snippet.task, nowMs);
+        if (todayBucket !== 'overdue' && todayBucket !== 'today') {
+          continue;
+        }
+      } else if (checkBucket === 'upcoming') {
+        var upBucket = getTaskDueBucket(snippet.task, nowMs);
+        if (upBucket !== 'tomorrow' && upBucket !== 'upcoming') {
+          continue;
+        }
+      }
+
+      if (priorityTargets.length > 0 && !snippetMatchesPriority(snippet, priorityTargets)) {
+        continue;
+      }
+
+      if (query) {
+        var haystack = getCachedSearchHaystack(snippet, searchCache);
+        if (haystack.indexOf(query) === -1 && (!cleanQuery || haystack.indexOf(cleanQuery) === -1)) {
+          continue;
+        }
+      }
+
+      result.push(snippet);
+    }
+
+    return result;
+  }
+
   var coreApi = {
     generateId: generateId,
     parseHeader: parseHeader,
@@ -3680,7 +3891,11 @@
     toggleMarkdownTaskAtIndex: toggleMarkdownTaskAtIndex,
     detectLiveBlockTrigger: detectLiveBlockTrigger,
     detectLiveInlineTrigger: detectLiveInlineTrigger,
-    markdownToPlainText: markdownToPlainText
+    markdownToPlainText: markdownToPlainText,
+    buildSnippetSearchHaystack: buildSnippetSearchHaystack,
+    getCachedSearchHaystack: getCachedSearchHaystack,
+    buildSnippetBuckets: buildSnippetBuckets,
+    filterSnippetsWithIndex: filterSnippetsWithIndex
   };
 
   if (typeof globalThis !== 'undefined') {
@@ -4015,7 +4230,26 @@
     undoQueue: null
   };
 
+  var snippetsVersion = 1;
+  var cachedBucketsVersion = -1;
+  var cachedSnippetBuckets = null;
+  var searchHaystackCache = typeof WeakMap === 'function' ? new WeakMap() : null;
+
+  function markSnippetsDirty() {
+    snippetsVersion++;
+  }
+
+  function getSnippetBuckets() {
+    if (cachedSnippetBuckets && cachedBucketsVersion === snippetsVersion) {
+      return cachedSnippetBuckets;
+    }
+    cachedSnippetBuckets = buildSnippetBuckets(state.snippets);
+    cachedBucketsVersion = snippetsVersion;
+    return cachedSnippetBuckets;
+  }
+
   function persistSnippets() {
+    markSnippetsDirty();
     safeStorageSet(STORAGE_KEY, JSON.stringify(state.snippets));
   }
 
@@ -4825,57 +5059,18 @@
   }
 
   function getFilteredSnippets() {
-    var query = state.searchQuery.trim().toLowerCase();
-    var nowMs = Date.now();
-    return state.snippets.filter(function (snippet) {
-      if (state.filter.type === 'untagged') {
-        if (Array.isArray(snippet.tags) && snippet.tags.length > 0) {
-          return false;
-        }
-      } else if (state.filter.type === 'tag' && state.filter.tagKey) {
-        if (!snippetMatchesTag(snippet, state.filter.tagKey)) {
-          return false;
-        }
-      } else if (state.filter.type === 'tasks-all') {
-        if (!snippet.isTask || !snippet.task) return false;
-      } else if (state.filter.type === 'tasks-today') {
-        if (!snippet.isTask || !snippet.task) return false;
-        var todayBucket = getTaskDueBucket(snippet.task, nowMs);
-        if (todayBucket !== 'overdue' && todayBucket !== 'today') return false;
-      } else if (state.filter.type === 'tasks-upcoming') {
-        if (!isUpcomingTaskSnippet(snippet, nowMs)) return false;
-      } else if (state.filter.type === 'tasks-completed') {
-        if (!snippet.isTask || !snippet.task || snippet.task.status !== 'completed') return false;
-      } else if (state.filter.type === 'tasks-cancelled') {
-        if (!snippet.isTask || !snippet.task || snippet.task.status !== 'cancelled') return false;
-      } else if (state.filter.type === 'tasks-wont-do') {
-        if (!snippet.isTask || !snippet.task || snippet.task.status !== 'wont_do') return false;
-      }
-
-      if (!snippetMatchesPriority(snippet, state.priorityFilter)) {
-        return false;
-      }
-
-      if (query) {
-        var cleanQuery = query.charAt(0) === '#' ? query.slice(1) : query;
-        var haystack = [
-          snippet.body || '',
-          snippet.title || '',
-          (snippet.tags || [])
-            .map(function (t) {
-              return '#' + t + ' ' + t;
-            })
-            .join(' ')
-        ]
-          .join(' ')
-          .toLowerCase();
-        if (haystack.indexOf(query) === -1 && (!cleanQuery || haystack.indexOf(cleanQuery) === -1)) {
-          return false;
-        }
-      }
-
-      return true;
-    });
+    return filterSnippetsWithIndex(
+      state.snippets,
+      getSnippetBuckets(),
+      {
+        filterType: state.filter.type,
+        tagKey: state.filter.tagKey,
+        priorityFilter: state.priorityFilter,
+        searchQuery: state.searchQuery,
+        nowMs: Date.now()
+      },
+      searchHaystackCache
+    );
   }
 
   function setFilterMode(filterType) {
@@ -8591,6 +8786,9 @@
         existing.updatedAt = tsUpdate.updatedAt;
         existing.timestampSource = tsUpdate.timestampSource;
         existing.manualSetAt = tsUpdate.manualSetAt;
+        if (searchHaystackCache) {
+          searchHaystackCache.delete(existing);
+        }
         if (state.prefs.viewMode === 'day') {
           var editedTs = getSnippetTimestamp(existing);
           if (Number.isFinite(editedTs)) {
@@ -8847,24 +9045,21 @@
   }
 
   function renderSidebar() {
+    var buckets = getSnippetBuckets();
     var allCount = state.snippets.length;
-    var untaggedCount = state.snippets.filter(function (s) {
-      return !Array.isArray(s.tags) || s.tags.length === 0;
-    }).length;
+    var untaggedCount = buckets.untagged.length;
 
     var nowMs = Date.now();
-    var tasksAllCount = 0;
+    var tasksAllCount = buckets.tasks.length;
     var tasksTodayCount = 0;
     var tasksOverdueCount = 0;
     var tasksUpcomingCount = 0;
-    var tasksCompletedCount = 0;
-    var tasksCancelledCount = 0;
-    var tasksWontDoCount = 0;
+    var tasksCompletedCount = buckets.tasksCompleted.length;
+    var tasksCancelledCount = buckets.tasksCancelled.length;
+    var tasksWontDoCount = buckets.tasksWontDo.length;
 
-    state.snippets.forEach(function (s) {
-      if (!s.isTask || !s.task) return;
-      tasksAllCount++;
-      var bucket = getTaskDueBucket(s.task, nowMs);
+    for (var ti = 0; ti < buckets.tasksOpen.length; ti++) {
+      var bucket = getTaskDueBucket(buckets.tasksOpen[ti].task, nowMs);
       if (bucket === 'overdue') {
         tasksOverdueCount++;
         tasksTodayCount++;
@@ -8872,14 +9067,8 @@
         tasksTodayCount++;
       } else if (bucket === 'tomorrow' || bucket === 'upcoming') {
         tasksUpcomingCount++;
-      } else if (bucket === 'completed') {
-        tasksCompletedCount++;
-      } else if (bucket === 'cancelled') {
-        tasksCancelledCount++;
-      } else if (bucket === 'wont_do') {
-        tasksWontDoCount++;
       }
-    });
+    }
 
     dom.countAll.textContent = String(allCount);
     dom.countUntagged.textContent = String(untaggedCount);
@@ -9253,8 +9442,7 @@
       return;
     }
     var nowMs = Date.now();
-    var dueReminders = state.snippets.filter(function (s) {
-      if (!s.isTask || !s.task || s.task.status !== 'open') return false;
+    var dueReminders = getSnippetBuckets().tasksOpen.filter(function (s) {
       if (!Number.isFinite(s.task.reminderAt)) return false;
       if (s.task.reminderAt > nowMs) return false;
       return s.task.reminderDismissedAt !== s.task.reminderAt;

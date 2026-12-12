@@ -1044,6 +1044,136 @@
     eq(C.findDayKeyForSnippetId(groups, null), null);
   });
 
+  // ---------------------------------------------------------------------------
+  // Search haystack cache & pre-indexed snippet buckets
+  // ---------------------------------------------------------------------------
+  test('filtering: getCachedSearchHaystack caches by snippet and refreshes on edit', function () {
+    var cache = new WeakMap();
+    var s1 = { id: 's1', title: 'Alpha Plan', body: 'Meet Bob #work/proj', tags: ['work/proj'] };
+    var first = C.getCachedSearchHaystack(s1, cache);
+    assert(first.indexOf('alpha plan') !== -1, 'title included');
+    assert(first.indexOf('meet bob') !== -1, 'body included');
+    assert(first.indexOf('#work/proj work/proj') !== -1, 'tags included');
+
+    var second = C.getCachedSearchHaystack(s1, cache);
+    eq(second, first);
+
+    // In-place edit invalidates stale cache entry
+    s1.body = 'Updated Agenda';
+    var afterInPlaceEdit = C.getCachedSearchHaystack(s1, cache);
+    assert(afterInPlaceEdit.indexOf('updated agenda') !== -1, 'in-place body update reflected');
+    assert(afterInPlaceEdit.indexOf('meet bob') === -1, 'stale body removed');
+
+    // Replacement object gets its own entry
+    var s1Replaced = { id: 's1', title: 'Beta', body: 'New note', tags: [] };
+    var replacedHaystack = C.getCachedSearchHaystack(s1Replaced, cache);
+    assert(replacedHaystack.indexOf('beta') !== -1, 'replacement object cached');
+  });
+
+  test('filtering: buildSnippetBuckets and filterSnippetsWithIndex partition notes and tasks', function () {
+    var nowMs = new Date(2026, 11, 12, 10, 0, 0, 0).getTime();
+    var untaggedNote = { id: 'n1', title: 'Plain', body: 'Just a note', tags: [], isTask: false, task: null };
+    var taggedNote = {
+      id: 'n2',
+      title: 'Project',
+      body: 'Spec details',
+      tags: ['work/alpha', 'work/beta'],
+      isTask: false,
+      task: null
+    };
+    var openTodayTask = {
+      id: 't1',
+      title: 'Today Task',
+      body: 'Ship fix',
+      tags: ['work/alpha'],
+      isTask: true,
+      task: { status: 'open', priority: 'high', dueDate: '2026-12-12', dueTime: '' }
+    };
+    var openUpcomingTask = {
+      id: 't2',
+      title: 'Tomorrow Task',
+      body: 'Plan sprint',
+      tags: ['personal'],
+      isTask: true,
+      task: { status: 'open', priority: 'normal', dueDate: '2026-12-13', dueTime: '' }
+    };
+    var completedTask = {
+      id: 't3',
+      title: 'Done Task',
+      body: 'Already shipped',
+      tags: [],
+      isTask: true,
+      task: { status: 'completed', priority: 'low', dueDate: '2026-12-11', dueTime: '' }
+    };
+    var cancelledTask = {
+      id: 't4',
+      title: 'Cancelled Task',
+      body: 'Dropped',
+      tags: [],
+      isTask: true,
+      task: { status: 'cancelled', priority: 'none', dueDate: '', dueTime: '' }
+    };
+    var wontDoTask = {
+      id: 't5',
+      title: 'Wont Do Task',
+      body: 'Skipped',
+      tags: [],
+      isTask: true,
+      task: { status: 'wont_do', priority: 'none', dueDate: '', dueTime: '' }
+    };
+
+    var list = [untaggedNote, taggedNote, openTodayTask, openUpcomingTask, completedTask, cancelledTask, wontDoTask];
+    var buckets = C.buildSnippetBuckets(list);
+
+    eq(buckets.untagged.map(function (s) { return s.id; }), ['n1', 't3', 't4', 't5']);
+    eq(buckets.tasks.map(function (s) { return s.id; }), ['t1', 't2', 't3', 't4', 't5']);
+    eq(buckets.tasksOpen.map(function (s) { return s.id; }), ['t1', 't2']);
+    eq(buckets.tasksCompleted.map(function (s) { return s.id; }), ['t3']);
+    eq(buckets.tasksCancelled.map(function (s) { return s.id; }), ['t4']);
+    eq(buckets.tasksWontDo.map(function (s) { return s.id; }), ['t5']);
+
+    // Ancestor tag bucket deduplicates snippet with multiple sibling tags under work/
+    eq(buckets.byTag.get('work').map(function (s) { return s.id; }), ['n2', 't1']);
+    eq(buckets.byTag.get('work/alpha').map(function (s) { return s.id; }), ['n2', 't1']);
+    eq(buckets.byTag.get('work/beta').map(function (s) { return s.id; }), ['n2']);
+
+    var cache = new WeakMap();
+    eq(
+      C.filterSnippetsWithIndex(list, buckets, { filterType: 'tag', tagKey: 'work', nowMs: nowMs }, cache)
+        .map(function (s) { return s.id; }),
+      ['n2', 't1']
+    );
+    eq(
+      C.filterSnippetsWithIndex(list, buckets, { filterType: 'tasks-today', nowMs: nowMs }, cache)
+        .map(function (s) { return s.id; }),
+      ['t1']
+    );
+    eq(
+      C.filterSnippetsWithIndex(list, buckets, { filterType: 'tasks-upcoming', nowMs: nowMs }, cache)
+        .map(function (s) { return s.id; }),
+      ['t2']
+    );
+    eq(
+      C.filterSnippetsWithIndex(list, buckets, { filterType: 'tasks-completed', nowMs: nowMs }, cache)
+        .map(function (s) { return s.id; }),
+      ['t3']
+    );
+    eq(
+      C.filterSnippetsWithIndex(list, buckets, { filterType: 'all', priorityFilter: ['high'], nowMs: nowMs }, cache)
+        .map(function (s) { return s.id; }),
+      ['t1']
+    );
+    eq(
+      C.filterSnippetsWithIndex(list, buckets, { filterType: 'all', searchQuery: '#work/beta', nowMs: nowMs }, cache)
+        .map(function (s) { return s.id; }),
+      ['n2']
+    );
+    eq(
+      C.filterSnippetsWithIndex(list, buckets, { filterType: 'tag', tagKey: 'nonexistent', nowMs: nowMs }, cache),
+      []
+    );
+  });
+
   print((failed ? 'FAILED' : 'PASSED') + ': ' + passed + ' passed, ' + failed + ' failed' +
     (skipped ? ', ' + skipped + ' skipped' : ''));
   if (failed) throw new Error(failed + ' test(s) failed');
