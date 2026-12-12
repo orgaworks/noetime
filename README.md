@@ -27,6 +27,12 @@ To delete and randomly regenerate the demo dataset (`demo-data.js` spanning 15 d
 scripts/gen-demo-data.sh
 ```
 
+Or regenerate the 864-combination task demo (`index-demo-combinations.html` + `demo-combinations-data.js`):
+
+```sh
+scripts/gen-demo-combinations.sh
+```
+
 ## Project Structure
 
 | Path | Description |
@@ -34,12 +40,15 @@ scripts/gen-demo-data.sh
 | `index.html` | Application markup and UI structure |
 | `index-demo.html` | Standalone demo page using isolated `localStorage` keys and `demo-data.js` |
 | `demo-data.js` | Generated demo dataset loaded by `index-demo.html` |
+| `index-demo-combinations.html` | Standalone demo page showing all 864 task combinations (status × priority × reminder × repeat) |
+| `demo-combinations-data.js` | Generated 864-combination dataset loaded by `index-demo-combinations.html` |
 | `styles.css` | Styling, light/dark themes, and responsive layout |
 | `app.js` | Pure core logic (`globalThis.NoetimeCore`) and DOM application |
 | `tests/core.test.js` | Pure-logic unit tests executed in JavaScriptCore (`jsc`) |
 | `scripts/test.sh` | Run `tests/core.test.js` (`scripts/test.sh [-q] [filter]`) |
-| `scripts/check-dom-ids.sh` | Verify every `getElementById` in `app.js` exists in `index.html` and `index-demo.html` |
+| `scripts/check-dom-ids.sh` | Verify every `getElementById` in `app.js` exists in `index.html` and demo HTML pages |
 | `scripts/gen-demo-data.sh` | Delete and randomly regenerate `demo-data.js` |
+| `scripts/gen-demo-combinations.sh` | Delete and regenerate `demo-combinations-data.js` (864 combinations) |
 | `scripts/gen-codebase-map.sh` | Regenerate `docs/CODEBASE_MAP.md` |
 | `scripts/verify.sh` | Full pre-commit validation suite |
 | `docs/CODEBASE_MAP.md` | Generated line-number index for `app.js`, `styles.css`, and `index.html` |

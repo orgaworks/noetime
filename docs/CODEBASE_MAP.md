@@ -9,12 +9,15 @@ Use these line numbers with bounded reads (StartLine/EndLine) instead of opening
 | index.html | 485 | Markup; every element id referenced by app.js |
 | index-demo.html | 487 | Separate demo page loading demo-data.js in isolated storage |
 | demo-data.js | — | Generated demo bundle (NOETIME_DEMO_BUNDLE) |
+| index-demo-combinations.html | 487 | Separate demo page loading all 864 task combinations in isolated storage |
+| demo-combinations-data.js | — | Generated 864-combination demo bundle (NOETIME_DEMO_BUNDLE) |
 | styles.css | 3812 | All styling |
 | app.js | 11990 | IIFE: pure core (NoetimeCore) then DOM app |
 | tests/core.test.js | 939 | jsc unit tests for NoetimeCore |
 | scripts/test.sh | — | Run unit tests: `scripts/test.sh [-q] [filter]` |
-| scripts/check-dom-ids.sh | — | Verify getElementById ids exist in index.html and index-demo.html |
+| scripts/check-dom-ids.sh | — | Verify getElementById ids exist in index.html and demo HTML pages |
 | scripts/gen-demo-data.sh | — | Delete and randomly regenerate demo-data.js |
+| scripts/gen-demo-combinations.sh | — | Delete and regenerate demo-combinations-data.js (864 combinations) |
 | scripts/gen-codebase-map.sh | — | Regenerate this file |
 | scripts/verify.sh | — | Full pre-commit suite (tests, ids, file:// safety, map freshness) |
 
