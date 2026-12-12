@@ -467,9 +467,50 @@
     });
   }
 
-  function buildTagTree(snippets) {
+  function buildTagTree(snippets, customTags) {
     var rootMap = Object.create(null);
     var list = Array.isArray(snippets) ? snippets : [];
+    var extraTags = Array.isArray(customTags) ? customTags : [];
+
+    function ensureTagSegments(rawTag, snippetId) {
+      var segments = String(rawTag)
+        .split('/')
+        .map(normalizeSegment)
+        .filter(Boolean);
+      if (segments.length === 0) {
+        return;
+      }
+
+      var currentMap = rootMap;
+      var pathParts = [];
+
+      for (var s = 0; s < segments.length; s++) {
+        var segName = segments[s];
+        pathParts.push(segName);
+        var fullPath = pathParts.join('/');
+        var key = fullPath.toLowerCase();
+
+        if (!currentMap[key]) {
+          currentMap[key] = {
+            name: segName,
+            path: fullPath,
+            key: key,
+            directIds: Object.create(null),
+            totalIds: Object.create(null),
+            childrenMap: Object.create(null)
+          };
+        }
+
+        var node = currentMap[key];
+        if (snippetId !== null) {
+          node.totalIds[snippetId] = true;
+          if (s === segments.length - 1) {
+            node.directIds[snippetId] = true;
+          }
+        }
+        currentMap = node.childrenMap;
+      }
+    }
 
     for (var i = 0; i < list.length; i++) {
       var snippet = list[i];
@@ -477,43 +518,13 @@
       var tags = Array.isArray(snippet && snippet.tags) ? snippet.tags : [];
 
       for (var t = 0; t < tags.length; t++) {
-        var rawTag = String(tags[t]);
-        var segments = rawTag
-          .split('/')
-          .map(normalizeSegment)
-          .filter(Boolean);
-        if (segments.length === 0) {
-          continue;
-        }
-
-        var currentMap = rootMap;
-        var pathParts = [];
-
-        for (var s = 0; s < segments.length; s++) {
-          var segName = segments[s];
-          pathParts.push(segName);
-          var fullPath = pathParts.join('/');
-          var key = fullPath.toLowerCase();
-
-          if (!currentMap[key]) {
-            currentMap[key] = {
-              name: segName,
-              path: fullPath,
-              key: key,
-              directIds: Object.create(null),
-              totalIds: Object.create(null),
-              childrenMap: Object.create(null)
-            };
-          }
-
-          var node = currentMap[key];
-          node.totalIds[snippetId] = true;
-          if (s === segments.length - 1) {
-            node.directIds[snippetId] = true;
-          }
-          currentMap = node.childrenMap;
-        }
+        ensureTagSegments(tags[t], snippetId);
       }
+    }
+
+    for (var c = 0; c < extraTags.length; c++) {
+      if (typeof extraTags[c] !== 'string') continue;
+      ensureTagSegments(extraTags[c], null);
     }
 
     function finalize(nodeMap) {
@@ -945,6 +956,121 @@
       changedCount: changedCount,
       snippets: nextList,
       deletedPath: targetNorm
+    };
+  }
+
+  function normalizeCustomTagsList(tags) {
+    var list = Array.isArray(tags) ? tags : [];
+    var out = [];
+    var seen = Object.create(null);
+    for (var i = 0; i < list.length; i++) {
+      var norm = normalizeTagPath(list[i]);
+      if (!norm) continue;
+      var key = norm.toLowerCase();
+      if (!seen[key]) {
+        seen[key] = true;
+        out.push(norm);
+      }
+    }
+    return out;
+  }
+
+  function addCustomTags(customTags, rawInput, knownTagPaths) {
+    var base = normalizeCustomTagsList(customTags);
+    var parsed = Array.isArray(rawInput)
+      ? normalizeCustomTagsList(rawInput)
+      : parseTagInputList(rawInput);
+
+    if (parsed.length === 0) {
+      return {
+        changed: false,
+        customTags: base,
+        addedTags: [],
+        existingTags: [],
+        parsedTags: []
+      };
+    }
+
+    var knownSet = Object.create(null);
+    for (var i = 0; i < base.length; i++) {
+      knownSet[base[i].toLowerCase()] = true;
+    }
+    var knownList = Array.isArray(knownTagPaths) ? knownTagPaths : [];
+    for (var k = 0; k < knownList.length; k++) {
+      var normKnown = normalizeTagPath(knownList[k]);
+      if (normKnown) {
+        knownSet[normKnown.toLowerCase()] = true;
+      }
+    }
+
+    var next = base.slice();
+    var added = [];
+    var existing = [];
+    for (var p = 0; p < parsed.length; p++) {
+      var tag = parsed[p];
+      var key = tag.toLowerCase();
+      if (knownSet[key]) {
+        existing.push(tag);
+      } else {
+        knownSet[key] = true;
+        next.push(tag);
+        added.push(tag);
+      }
+    }
+
+    return {
+      changed: added.length > 0,
+      customTags: next,
+      addedTags: added,
+      existingTags: existing,
+      parsedTags: parsed
+    };
+  }
+
+  function renameTagInCustomTags(customTags, oldTagPath, newTagPath) {
+    var base = normalizeCustomTagsList(customTags);
+    var oldNorm = normalizeTagPath(oldTagPath);
+    var newNorm = normalizeTagPath(newTagPath);
+    if (!oldNorm || !newNorm || oldNorm === newNorm) {
+      return { changedCount: 0, customTags: base };
+    }
+    var oldKey = oldNorm.toLowerCase();
+    var changedCount = 0;
+    var mapped = [];
+    for (var i = 0; i < base.length; i++) {
+      var tag = base[i];
+      if (tagMatchesTarget(tag, oldKey, true)) {
+        changedCount++;
+        mapped.push(mapRenamedTagPath(tag, oldNorm, newNorm, true));
+      } else {
+        mapped.push(tag);
+      }
+    }
+    return {
+      changedCount: changedCount,
+      customTags: normalizeCustomTagsList(mapped)
+    };
+  }
+
+  function deleteTagFromCustomTags(customTags, targetTagPath) {
+    var base = normalizeCustomTagsList(customTags);
+    var targetNorm = normalizeTagPath(targetTagPath);
+    if (!targetNorm) {
+      return { changedCount: 0, customTags: base };
+    }
+    var targetKey = targetNorm.toLowerCase();
+    var next = [];
+    var changedCount = 0;
+    for (var i = 0; i < base.length; i++) {
+      if (tagMatchesTarget(base[i], targetKey, true)) {
+        changedCount++;
+      } else {
+        next.push(base[i]);
+      }
+    }
+    return {
+      changedCount: changedCount,
+      customTags: next
     };
   }
 
@@ -3273,6 +3399,10 @@
     renameTagInSnippet: renameTagInSnippet,
     renameTagInSnippets: renameTagInSnippets,
     deleteTagFromSnippets: deleteTagFromSnippets,
+    normalizeCustomTagsList: normalizeCustomTagsList,
+    addCustomTags: addCustomTags,
+    renameTagInCustomTags: renameTagInCustomTags,
+    deleteTagFromCustomTags: deleteTagFromCustomTags,
     getLocalDayStart: getLocalDayStart,
     getLocalDayKey: getLocalDayKey,
     normalizeManualTimestamp: normalizeManualTimestamp,

@@ -215,6 +215,50 @@
     eq(res.snippets[1].tags, ['personal']);
   });
 
+  test('custom-tags: buildTagTree includes standalone tags with zero counts and merges snippet counts', function () {
+    var tree = C.buildTagTree(
+      [{ id: '1', tags: ['work/project 1'] }],
+      ['work/project 2', 'ideas/App Ideas']
+    );
+    eq(tree.map(function (n) { return n.path; }), ['ideas', 'work']);
+    eq(tree[0].totalCount, 0);
+    eq(tree[0].children[0].path, 'ideas/App Ideas');
+    eq(tree[0].children[0].totalCount, 0);
+    eq(tree[1].totalCount, 1);
+    eq(tree[1].children.map(function (n) { return n.path; }), ['work/project 1', 'work/project 2']);
+    eq(tree[1].children[0].totalCount, 1);
+    eq(tree[1].children[1].totalCount, 0);
+  });
+
+  test('custom-tags: addCustomTags normalizes, parses lists, and skips existing tags', function () {
+    var r1 = C.addCustomTags([], '#work/project 2, personal/health; #Work/Project 2', ['ideas']);
+    eq(r1.changed, true);
+    eq(r1.addedTags, ['work/project 2', 'personal/health']);
+    eq(r1.existingTags, []);
+    eq(r1.customTags, ['work/project 2', 'personal/health']);
+
+    var r2 = C.addCustomTags(r1.customTags, '#ideas, #WORK/project 2, #travel', ['ideas']);
+    eq(r2.changed, true);
+    eq(r2.addedTags, ['travel']);
+    eq(r2.existingTags, ['ideas', 'WORK/project 2']);
+    eq(r2.customTags, ['work/project 2', 'personal/health', 'travel']);
+
+    var invalid = C.addCustomTags(r2.customTags, '   ###  ', []);
+    eq(invalid.changed, false);
+    eq(invalid.parsedTags, []);
+  });
+
+  test('custom-tags: renameTagInCustomTags and deleteTagFromCustomTags update subtrees cleanly', function () {
+    var baseTags = ['work', 'work/project 1', 'work/project 2', 'personal'];
+    var renamed = C.renameTagInCustomTags(baseTags, 'work', 'company/core');
+    eq(renamed.changedCount, 3);
+    eq(renamed.customTags, ['company/core', 'company/core/project 1', 'company/core/project 2', 'personal']);
+
+    var deleted = C.deleteTagFromCustomTags(renamed.customTags, 'company/core');
+    eq(deleted.changedCount, 3);
+    eq(deleted.customTags, ['personal']);
+  });
+
   // ---------------------------------------------------------------------------
   // Dynamic timeline grouping
   // ---------------------------------------------------------------------------
