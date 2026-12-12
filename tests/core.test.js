@@ -978,6 +978,72 @@
     eq(C.canScrollVertically(NaN, 400, 800, 10), false);
   });
 
+  // ---------------------------------------------------------------------------
+  // Day-windowed timeline pagination
+  // ---------------------------------------------------------------------------
+  test('pagination: computeDayWindowSlice handles empty and bounded day limits', function () {
+    eq(C.computeDayWindowSlice([]), {
+      visibleGroups: [],
+      visibleDayCount: 0,
+      totalDayCount: 0,
+      remainingDayCount: 0,
+      visibleSnippetCount: 0,
+      totalSnippetCount: 0,
+      remainingSnippetCount: 0,
+      hasMore: false
+    });
+
+    var groups = [];
+    for (var i = 1; i <= 15; i++) {
+      var dd = i < 10 ? '0' + i : String(i);
+      groups.push({
+        dayKey: '2026-12-' + dd,
+        snippetCount: 5,
+        entries: [{ snippet: { id: 's-' + i } }]
+      });
+    }
+
+    var firstPage = C.computeDayWindowSlice(groups, { dayLimit: 4, minSnippets: 0 });
+    eq(firstPage.visibleDayCount, 4);
+    eq(firstPage.remainingDayCount, 11);
+    eq(firstPage.visibleSnippetCount, 20);
+    eq(firstPage.totalSnippetCount, 75);
+    eq(firstPage.remainingSnippetCount, 55);
+    eq(firstPage.hasMore, true);
+    eq(firstPage.visibleGroups[3].dayKey, '2026-12-04');
+
+    var minBudget = C.computeDayWindowSlice(groups, { dayLimit: 2, minSnippets: 18 });
+    eq(minBudget.visibleDayCount, 4);
+    eq(minBudget.visibleSnippetCount, 20);
+    eq(minBudget.hasMore, true);
+
+    var targetExpanded = C.computeDayWindowSlice(groups, {
+      dayLimit: 2,
+      minSnippets: 0,
+      targetDayKey: '2026-12-09'
+    });
+    eq(targetExpanded.visibleDayCount, 9);
+    eq(targetExpanded.visibleSnippetCount, 45);
+    eq(targetExpanded.hasMore, true);
+
+    var showAll = C.computeDayWindowSlice(groups, { dayLimit: Infinity, minSnippets: 0 });
+    eq(showAll.visibleDayCount, 15);
+    eq(showAll.remainingDayCount, 0);
+    eq(showAll.remainingSnippetCount, 0);
+    eq(showAll.hasMore, false);
+  });
+
+  test('pagination: findDayKeyForSnippetId locates matching snippet dayKey', function () {
+    var groups = [
+      { dayKey: '2026-12-12', entries: [{ snippet: { id: 'a' } }, { snippet: { id: 'b' } }] },
+      { dayKey: '2026-12-11', entries: [{ snippet: { id: 'c' } }] }
+    ];
+    eq(C.findDayKeyForSnippetId(groups, 'c'), '2026-12-11');
+    eq(C.findDayKeyForSnippetId(groups, 'a'), '2026-12-12');
+    eq(C.findDayKeyForSnippetId(groups, 'missing'), null);
+    eq(C.findDayKeyForSnippetId(groups, null), null);
+  });
+
   print((failed ? 'FAILED' : 'PASSED') + ': ' + passed + ' passed, ' + failed + ' failed' +
     (skipped ? ', ' + skipped + ' skipped' : ''));
   if (failed) throw new Error(failed + ' test(s) failed');

@@ -1648,6 +1648,97 @@
     return list[list.length - 1].dayKey;
   }
 
+  var DEFAULT_DAY_PAGE_SIZE = 10;
+  var INITIAL_MIN_SNIPPETS = 25;
+
+  /**
+   * Computes a day-windowed slice of timeline/list day groups so large histories
+   * mount progressively rather than rendering every day at once.
+   */
+  function computeDayWindowSlice(groups, options) {
+    var list = Array.isArray(groups) ? groups : [];
+    var opts = options || {};
+    var totalDayCount = list.length;
+    var totalSnippetCount = 0;
+    for (var t = 0; t < totalDayCount; t++) {
+      totalSnippetCount += Number(list[t] && list[t].snippetCount) || 0;
+    }
+    if (totalDayCount === 0) {
+      return {
+        visibleGroups: [],
+        visibleDayCount: 0,
+        totalDayCount: 0,
+        remainingDayCount: 0,
+        visibleSnippetCount: 0,
+        totalSnippetCount: 0,
+        remainingSnippetCount: 0,
+        hasMore: false
+      };
+    }
+
+    var rawLimit = opts.dayLimit;
+    var dayLimit =
+      rawLimit === Infinity
+        ? totalDayCount
+        : Number.isFinite(rawLimit) && rawLimit > 0
+          ? Math.floor(rawLimit)
+          : DEFAULT_DAY_PAGE_SIZE;
+
+    var minSnippets =
+      Number.isFinite(opts.minSnippets) && opts.minSnippets > 0
+        ? Math.floor(opts.minSnippets)
+        : 0;
+
+    var count = Math.min(totalDayCount, dayLimit);
+    var visibleSnippetCount = 0;
+    for (var i = 0; i < count; i++) {
+      visibleSnippetCount += Number(list[i] && list[i].snippetCount) || 0;
+    }
+    while (count < totalDayCount && visibleSnippetCount < minSnippets) {
+      visibleSnippetCount += Number(list[count] && list[count].snippetCount) || 0;
+      count++;
+    }
+
+    if (opts.targetDayKey) {
+      for (var j = 0; j < totalDayCount; j++) {
+        if (list[j] && list[j].dayKey === opts.targetDayKey) {
+          while (count <= j) {
+            visibleSnippetCount += Number(list[count] && list[count].snippetCount) || 0;
+            count++;
+          }
+          break;
+        }
+      }
+    }
+
+    return {
+      visibleGroups: list.slice(0, count),
+      visibleDayCount: count,
+      totalDayCount: totalDayCount,
+      remainingDayCount: totalDayCount - count,
+      visibleSnippetCount: visibleSnippetCount,
+      totalSnippetCount: totalSnippetCount,
+      remainingSnippetCount: totalSnippetCount - visibleSnippetCount,
+      hasMore: count < totalDayCount
+    };
+  }
+
+  /** Finds the dayKey containing the given snippet id across grouped day objects. */
+  function findDayKeyForSnippetId(groups, snippetId) {
+    if (!snippetId || !Array.isArray(groups)) {
+      return null;
+    }
+    for (var i = 0; i < groups.length; i++) {
+      var entries = groups[i] && Array.isArray(groups[i].entries) ? groups[i].entries : [];
+      for (var j = 0; j < entries.length; j++) {
+        if (entries[j] && entries[j].snippet && entries[j].snippet.id === snippetId) {
+          return groups[i].dayKey;
+        }
+      }
+    }
+    return null;
+  }
+
   /** Formats a signed UTC offset in minutes as "UTC", "UTC-6", or "UTC+5:30". */
   function formatUtcOffset(offsetMinutes) {
     if (!Number.isFinite(offsetMinutes)) {
@@ -3539,6 +3630,10 @@
     filterSnippetsByDayKey: filterSnippetsByDayKey,
     resolveDayArrowNavigation: resolveDayArrowNavigation,
     resolveVisibleDayKey: resolveVisibleDayKey,
+    DEFAULT_DAY_PAGE_SIZE: DEFAULT_DAY_PAGE_SIZE,
+    INITIAL_MIN_SNIPPETS: INITIAL_MIN_SNIPPETS,
+    computeDayWindowSlice: computeDayWindowSlice,
+    findDayKeyForSnippetId: findDayKeyForSnippetId,
     formatUtcOffset: formatUtcOffset,
     formatTimezoneParts: formatTimezoneParts,
     getLocalTimezoneInfo: getLocalTimezoneInfo,
@@ -3872,6 +3967,7 @@
     creatingTagParent: null,
     activeDayKey: null,
     dayViewAllowEmpty: false,
+    timelineDayLimit: DEFAULT_DAY_PAGE_SIZE,
     timelineNav: {
       dayKey: null,
       targetY: 0,
@@ -4788,6 +4884,7 @@
     state.editingTagsId = null;
     state.editingCardTagOldPath = null;
     state.dayViewAllowEmpty = false;
+    state.timelineDayLimit = DEFAULT_DAY_PAGE_SIZE;
     state.filter = { type: filterType, tagKey: null, tagDisplay: null };
     renderAll();
     closeMobileDrawer();
@@ -4815,6 +4912,7 @@
     state.editingTagsId = null;
     state.editingCardTagOldPath = null;
     state.dayViewAllowEmpty = false;
+    state.timelineDayLimit = DEFAULT_DAY_PAGE_SIZE;
     state.filter = { type: 'tag', tagKey: key, tagDisplay: tagPath };
     renderAll();
     closeMobileDrawer();
@@ -4822,6 +4920,7 @@
 
   function setPriorityFilter(priorities) {
     state.priorityFilter = normalizePriorityFilter(priorities);
+    state.timelineDayLimit = DEFAULT_DAY_PAGE_SIZE;
     renderToolbar();
     renderSnippets();
     syncComposerFloatingState();
@@ -10257,10 +10356,22 @@
     return card;
   }
 
+  var loadMoreObserver = null;
+  var activeTimelineWindow = null;
+
+  function disconnectLoadMoreObserver() {
+    if (loadMoreObserver) {
+      loadMoreObserver.disconnect();
+      loadMoreObserver = null;
+    }
+  }
+
   function renderSnippets() {
     closeCalendarPopover();
     closeStatusPopover();
     clearTimelineNav();
+    disconnectLoadMoreObserver();
+    activeTimelineWindow = null;
     var byDueDate = isUpcomingDueTimelineFilter();
     var activeSortOrder = getActiveSortOrder();
     var filtered = getFilteredSnippets();
@@ -10541,35 +10652,178 @@
       dayFooter.appendChild(scrollHint);
       dayFooter.appendChild(createDayFooterNavButton(prevDayKey, 'prev'));
       dom.snippetsContainer.appendChild(dayFooter);
-    } else if (state.prefs.viewMode === 'timeline') {
-      var dynamicGroups = groupForTimeline(filtered);
-
-      dynamicGroups.forEach(function (dayGroup, idx) {
-        dom.snippetsContainer.appendChild(
-          renderDynamicDaySection(dayGroup, buildSectionNavOptions(dynamicGroups, idx))
-        );
-      });
     } else {
-      // List View (still grouped cleanly by day)
-      var listGroups = groupForTimeline(filtered);
+      var isTimelineMode = state.prefs.viewMode === 'timeline';
+      var allGroups = groupForTimeline(filtered);
+      var activeCardId = state.editingId || state.editingTagsId || null;
+      var activeCardDayKey = activeCardId
+        ? findDayKeyForSnippetId(allGroups, activeCardId)
+        : null;
+      var windowSlice = computeDayWindowSlice(allGroups, {
+        dayLimit: state.timelineDayLimit,
+        minSnippets: INITIAL_MIN_SNIPPETS,
+        targetDayKey: activeCardDayKey
+      });
 
-      listGroups.forEach(function (dayGroup, idx) {
+      if (
+        state.timelineDayLimit !== Infinity &&
+        windowSlice.visibleDayCount > state.timelineDayLimit
+      ) {
+        state.timelineDayLimit = windowSlice.visibleDayCount;
+      }
+
+      function buildDaySectionForMode(dayGroup, idx) {
+        var navOpts = buildSectionNavOptions(allGroups, idx);
+        if (isTimelineMode) {
+          return renderDynamicDaySection(dayGroup, navOpts);
+        }
         var daySection = document.createElement('section');
         daySection.className = 'day-section';
         daySection.setAttribute('data-day-key', dayGroup.dayKey);
-
-        daySection.appendChild(createDayHeader(dayGroup, buildSectionNavOptions(listGroups, idx)));
+        daySection.appendChild(createDayHeader(dayGroup, navOpts));
 
         var listWrap = document.createElement('div');
         listWrap.className = 'list-cards';
-
         dayGroup.entries.forEach(function (entry) {
           listWrap.appendChild(createSnippetCard(entry.snippet));
         });
-
         daySection.appendChild(listWrap);
-        dom.snippetsContainer.appendChild(daySection);
-      });
+        return daySection;
+      }
+
+      function appendDaySectionsRange(startIdx, endIdx) {
+        var frag = document.createDocumentFragment();
+        for (var idx = startIdx; idx < endIdx; idx++) {
+          frag.appendChild(buildDaySectionForMode(allGroups[idx], idx));
+        }
+        dom.snippetsContainer.appendChild(frag);
+      }
+
+      var renderedCount = windowSlice.visibleDayCount;
+      var renderedSnippetCount = windowSlice.visibleSnippetCount;
+      var totalSnippetCount = windowSlice.totalSnippetCount;
+      var loadMoreEl = null;
+
+      function removeLoadMoreFooter() {
+        disconnectLoadMoreObserver();
+        if (loadMoreEl && loadMoreEl.parentNode) {
+          loadMoreEl.parentNode.removeChild(loadMoreEl);
+        }
+        loadMoreEl = null;
+      }
+
+      function expandToDayCount(nextCount, setInfinity) {
+        var clamped = Math.min(allGroups.length, Math.max(renderedCount, nextCount));
+        state.timelineDayLimit = setInfinity ? Infinity : clamped;
+        if (clamped <= renderedCount) {
+          if (renderedCount >= allGroups.length) {
+            removeLoadMoreFooter();
+          }
+          return;
+        }
+        removeLoadMoreFooter();
+        appendDaySectionsRange(renderedCount, clamped);
+        for (var k = renderedCount; k < clamped; k++) {
+          renderedSnippetCount += Number(allGroups[k] && allGroups[k].snippetCount) || 0;
+        }
+        renderedCount = clamped;
+        if (renderedCount < allGroups.length) {
+          mountLoadMoreFooter();
+        }
+        syncComposerFloatingState();
+      }
+
+      function mountLoadMoreFooter() {
+        var remainingDays = allGroups.length - renderedCount;
+        if (remainingDays <= 0) return;
+        var nextBatchDays = Math.min(remainingDays, DEFAULT_DAY_PAGE_SIZE);
+
+        loadMoreEl = document.createElement('div');
+        loadMoreEl.className = 'timeline-load-more';
+
+        var statusEl = document.createElement('span');
+        statusEl.className = 'timeline-load-more-status';
+        var itemUnit = byDueDate
+          ? totalSnippetCount === 1
+            ? 'task'
+            : 'tasks'
+          : totalSnippetCount === 1
+            ? 'snippet'
+            : 'snippets';
+        statusEl.textContent =
+          'Showing ' +
+          renderedCount +
+          ' of ' +
+          allGroups.length +
+          ' days (' +
+          renderedSnippetCount +
+          ' of ' +
+          totalSnippetCount +
+          ' ' +
+          itemUnit +
+          ')';
+
+        var actionsWrap = document.createElement('div');
+        actionsWrap.className = 'timeline-load-more-actions';
+
+        var moreBtn = document.createElement('button');
+        moreBtn.type = 'button';
+        moreBtn.className = 'btn btn-subtle btn-sm';
+        moreBtn.textContent =
+          'Load ' + nextBatchDays + ' more ' + (nextBatchDays === 1 ? 'day' : 'days');
+        moreBtn.addEventListener('click', function () {
+          expandToDayCount(renderedCount + DEFAULT_DAY_PAGE_SIZE, false);
+        });
+
+        var allBtn = document.createElement('button');
+        allBtn.type = 'button';
+        allBtn.className = 'btn btn-subtle btn-sm';
+        allBtn.textContent = 'Show all';
+        allBtn.addEventListener('click', function () {
+          expandToDayCount(allGroups.length, true);
+        });
+
+        actionsWrap.appendChild(moreBtn);
+        actionsWrap.appendChild(allBtn);
+        loadMoreEl.appendChild(statusEl);
+        loadMoreEl.appendChild(actionsWrap);
+        dom.snippetsContainer.appendChild(loadMoreEl);
+
+        if (typeof IntersectionObserver === 'function') {
+          var currentFooter = loadMoreEl;
+          loadMoreObserver = new IntersectionObserver(
+            function (entries) {
+              for (var eIdx = 0; eIdx < entries.length; eIdx++) {
+                if (entries[eIdx].isIntersecting && entries[eIdx].target === currentFooter) {
+                  expandToDayCount(renderedCount + DEFAULT_DAY_PAGE_SIZE, false);
+                  break;
+                }
+              }
+            },
+            { rootMargin: '250px 0px' }
+          );
+          loadMoreObserver.observe(currentFooter);
+        }
+      }
+
+      appendDaySectionsRange(0, renderedCount);
+      if (renderedCount < allGroups.length) {
+        mountLoadMoreFooter();
+      }
+
+      activeTimelineWindow = {
+        loadToDayKey: function (dayKey) {
+          for (var gIdx = 0; gIdx < allGroups.length; gIdx++) {
+            if (allGroups[gIdx].dayKey === dayKey) {
+              if (gIdx >= renderedCount) {
+                expandToDayCount(gIdx + 1, false);
+              }
+              return true;
+            }
+          }
+          return false;
+        }
+      };
     }
   }
 
@@ -11012,6 +11266,11 @@
       var section = dom.snippetsContainer.querySelector(
         '.day-section[data-day-key="' + dayKey + '"]'
       );
+      if (!section && activeTimelineWindow && activeTimelineWindow.loadToDayKey(dayKey)) {
+        section = dom.snippetsContainer.querySelector(
+          '.day-section[data-day-key="' + dayKey + '"]'
+        );
+      }
       if (section) {
         var firstSection = dom.snippetsContainer.querySelector('.day-section');
         var rawTop = section.getBoundingClientRect().top + window.scrollY;
@@ -11670,6 +11929,7 @@
     cancelPendingDayScroll(false);
     clearTimelineNav();
     state.prefs.viewMode = mode;
+    state.timelineDayLimit = DEFAULT_DAY_PAGE_SIZE;
     if (mode === 'day') {
       state.dayViewAllowEmpty = false;
     }
@@ -11711,6 +11971,7 @@
       return;
     }
     state.searchQuery = nextQuery;
+    state.timelineDayLimit = DEFAULT_DAY_PAGE_SIZE;
     renderToolbar();
     renderSnippets();
     syncComposerFloatingState();
@@ -11999,6 +12260,7 @@
       } else {
         state.prefs.sortOrder = val;
       }
+      state.timelineDayLimit = DEFAULT_DAY_PAGE_SIZE;
       persistPrefs();
       renderToolbar();
       renderSnippets();
@@ -12008,6 +12270,7 @@
     dom.dayTimeSort.addEventListener('change', function () {
       var val = dom.dayTimeSort.value;
       state.prefs.timeSortOrder = val === 'asc' || val === 'desc' ? val : 'match';
+      state.timelineDayLimit = DEFAULT_DAY_PAGE_SIZE;
       persistPrefs();
       renderToolbar();
       renderSnippets();

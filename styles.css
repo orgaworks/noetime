@@ -1838,6 +1838,29 @@ body.is-resizing-sidebar {
   cursor: default;
 }
 
+.timeline-load-more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+
+.timeline-load-more-status {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.timeline-load-more-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 /* Day View Scroll Delay Indicator */
 .day-scroll-indicator {
   position: fixed;
