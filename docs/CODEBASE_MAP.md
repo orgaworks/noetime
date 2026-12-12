@@ -11,7 +11,7 @@ Use these line numbers with bounded reads (StartLine/EndLine) instead of opening
 | demo-data.js | — | Generated demo bundle (NOETIME_DEMO_BUNDLE) |
 | index-demo-combinations.html | 487 | Separate demo page loading all 864 task combinations in isolated storage |
 | demo-combinations-data.js | — | Generated 864-combination demo bundle (NOETIME_DEMO_BUNDLE) |
-| styles.css | 3812 | All styling |
+| styles.css | 3891 | All styling |
 | app.js | 11990 | IIFE: pure core (NoetimeCore) then DOM app |
 | tests/core.test.js | 939 | jsc unit tests for NoetimeCore |
 | scripts/test.sh | — | Run unit tests: `scripts/test.sh [-q] [filter]` |
@@ -360,32 +360,32 @@ _(no top-level functions)_
 
 - App Shell — L146
 - Sidebar — L152
-- Buttons & Controls — L683
-- Main Workspace — L796
-- Timeline Filters & Ordering Toolbar — L967
-- Sticky Floating / Minified Toolbar (mirrors the composer) — L996
-- Sticky Floating / Minified Composer — L1237
-- Composer Card — L1265
-- Snippets Container & Day Sections — L1600
-- Day View Scroll Delay Indicator — L1760
-- Timeline — L1844
-- Dynamic Timeline — L1927
-- List View — L2016
-- Snippet Card — L2024
-- Markdown Typography (shared by live .md-editor and saved .md-rendered) — L2350
-- Inline Edit Form — L2607
-- Empty State — L2674
-- Toast — L2696
-- Tasks Sidebar & Alert Badge — L2732
-- Reminder Banner — L2774
-- Composer Task Controls — L2856
-- Task Card Elements — L2961
-- Inline Task Editor inside Card — L3168
-- Responsive — L3189
-- Wider timeline workspace on desktop screens — L3199
-- Date Calendar Popover — L3313
-- Task Status Popover — L3555
-- Color Palette Popover — L3648
+- Buttons & Controls — L762
+- Main Workspace — L875
+- Timeline Filters & Ordering Toolbar — L1046
+- Sticky Floating / Minified Toolbar (mirrors the composer) — L1075
+- Sticky Floating / Minified Composer — L1316
+- Composer Card — L1344
+- Snippets Container & Day Sections — L1679
+- Day View Scroll Delay Indicator — L1839
+- Timeline — L1923
+- Dynamic Timeline — L2006
+- List View — L2095
+- Snippet Card — L2103
+- Markdown Typography (shared by live .md-editor and saved .md-rendered) — L2429
+- Inline Edit Form — L2686
+- Empty State — L2753
+- Toast — L2775
+- Tasks Sidebar & Alert Badge — L2811
+- Reminder Banner — L2853
+- Composer Task Controls — L2935
+- Task Card Elements — L3040
+- Inline Task Editor inside Card — L3247
+- Responsive — L3268
+- Wider timeline workspace on desktop screens — L3278
+- Date Calendar Popover — L3392
+- Task Status Popover — L3634
+- Color Palette Popover — L3727
 
 ## index.html landmarks
 
