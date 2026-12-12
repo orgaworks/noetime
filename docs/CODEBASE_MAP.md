@@ -11,7 +11,7 @@ Use these line numbers with bounded reads (StartLine/EndLine) instead of opening
 | demo-data.js | — | Generated demo bundle (NOETIME_DEMO_BUNDLE) |
 | index-demo-combinations.html | 487 | Separate demo page loading all 864 task combinations in isolated storage |
 | demo-combinations-data.js | — | Generated 864-combination demo bundle (NOETIME_DEMO_BUNDLE) |
-| styles.css | 3893 | All styling |
+| styles.css | 3912 | All styling |
 | app.js | 12121 | IIFE: pure core (NoetimeCore) then DOM app |
 | tests/core.test.js | 984 | jsc unit tests for NoetimeCore |
 | scripts/test.sh | — | Run unit tests: `scripts/test.sh [-q] [filter]` |
@@ -378,23 +378,23 @@ _(no top-level functions)_
 - Snippets Container & Day Sections — L1681
 - Day View Scroll Delay Indicator — L1841
 - Timeline — L1925
-- Dynamic Timeline — L2008
-- List View — L2097
-- Snippet Card — L2105
-- Markdown Typography (shared by live .md-editor and saved .md-rendered) — L2431
-- Inline Edit Form — L2688
-- Empty State — L2755
-- Toast — L2777
-- Tasks Sidebar & Alert Badge — L2813
-- Reminder Banner — L2855
-- Composer Task Controls — L2937
-- Task Card Elements — L3042
-- Inline Task Editor inside Card — L3249
-- Responsive — L3270
-- Wider timeline workspace on desktop screens — L3280
-- Date Calendar Popover — L3394
-- Task Status Popover — L3636
-- Color Palette Popover — L3729
+- Dynamic Timeline — L2017
+- List View — L2106
+- Snippet Card — L2114
+- Markdown Typography (shared by live .md-editor and saved .md-rendered) — L2450
+- Inline Edit Form — L2707
+- Empty State — L2774
+- Toast — L2796
+- Tasks Sidebar & Alert Badge — L2832
+- Reminder Banner — L2874
+- Composer Task Controls — L2956
+- Task Card Elements — L3061
+- Inline Task Editor inside Card — L3268
+- Responsive — L3289
+- Wider timeline workspace on desktop screens — L3299
+- Date Calendar Popover — L3413
+- Task Status Popover — L3655
+- Color Palette Popover — L3748
 
 ## index.html landmarks
 
