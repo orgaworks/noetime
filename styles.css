@@ -22,6 +22,8 @@
   --accent-fg: #ffffff;
   --danger: #c92a2a;
   --danger-soft: #fff5f5;
+  --warning: #d9480f;
+  --warning-soft: rgba(217, 72, 15, 0.12);
   --success: #2b8a3e;
   --success-soft: rgba(43, 138, 62, 0.12);
   --wont-do: #78716c;
@@ -61,6 +63,8 @@
   --accent-fg: #141413;
   --danger: #ff6b6b;
   --danger-soft: rgba(255, 107, 107, 0.14);
+  --warning: #ff922b;
+  --warning-soft: rgba(255, 146, 43, 0.14);
   --success: #51cf66;
   --success-soft: rgba(81, 207, 102, 0.14);
   --wont-do: #78716c;
@@ -96,6 +100,8 @@
     --accent-fg: #141413;
     --danger: #ff6b6b;
     --danger-soft: rgba(255, 107, 107, 0.14);
+    --warning: #ff922b;
+    --warning-soft: rgba(255, 146, 43, 0.14);
     --success: #51cf66;
     --success-soft: rgba(81, 207, 102, 0.14);
     --wont-do: #78716c;
@@ -2734,7 +2740,12 @@ body.is-resizing-sidebar {
   padding: 2px 0 6px;
 }
 
-.count-badge.is-alert,
+.count-badge.is-alert {
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-weight: 600;
+}
+
 .count-badge.is-cancelled {
   background: var(--danger-soft);
   color: var(--danger);
