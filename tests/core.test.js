@@ -468,17 +468,17 @@
     var done12 = C.formatClosedTaskStatusBadge({ status: 'completed', completedAt: ts }, '12h');
     eq(done12.className, 'task-badge is-history');
     eq(done12.timestampMs, ts);
-    eq(done12.text, 'Done ' + expected12h);
+    eq(done12.text, 'Done on ' + expected12h);
 
     var cancelled24 = C.formatClosedTaskStatusBadge({ status: 'cancelled', closedAt: ts }, '24h');
     eq(cancelled24.className, 'task-badge is-status-cancelled');
     eq(cancelled24.timestampMs, ts);
-    eq(cancelled24.text, 'Cancelled ' + expected24h);
+    eq(cancelled24.text, 'Cancelled on ' + expected24h);
 
     var wontDo12 = C.formatClosedTaskStatusBadge({ status: 'wont_do', closedAt: ts }, '12h');
     eq(wontDo12.className, 'task-badge is-status-wont-do');
     eq(wontDo12.timestampMs, ts);
-    eq(wontDo12.text, "Won't do " + expected12h);
+    eq(wontDo12.text, "Won't do on " + expected12h);
 
     eq(C.formatClosedTaskStatusBadge({ status: 'cancelled', closedAt: null }, '12h').text, 'Cancelled');
     eq(C.formatClosedTaskStatusBadge({ status: 'wont_do', closedAt: null }, '12h').text, "Won't do");

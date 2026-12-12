@@ -2312,7 +2312,7 @@
       status: status,
       className: cfg.className,
       timestampMs: ts,
-      text: ts !== null ? cfg.label + ' ' + formatShortDateTime(ts, clockFormat) : cfg.label
+      text: ts !== null ? cfg.label + ' on ' + formatShortDateTime(ts, clockFormat) : cfg.label
     };
   }
 
