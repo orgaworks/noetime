@@ -933,6 +933,22 @@
     eq(C.clampSidebarWidth('invalid', 1440), C.SIDEBAR_DEFAULT_WIDTH);
   });
 
+  test('sidebar: canScrollVertically stops at boundaries and non-overflowing containers', function () {
+    eq(C.canScrollVertically(0, 400, 400, 10), false);
+    eq(C.canScrollVertically(0, 400, 401, 10), false);
+    eq(C.canScrollVertically(0, 400, 800, 0), false);
+    eq(C.canScrollVertically(0, 400, 800, -10), false);
+    eq(C.canScrollVertically(0, 400, 800, 10), true);
+    eq(C.canScrollVertically(200, 400, 800, 10), true);
+    eq(C.canScrollVertically(200, 400, 800, -10), true);
+    eq(C.canScrollVertically(399, 400, 800, 10), false);
+    eq(C.canScrollVertically(400, 400, 800, 10), false);
+    eq(C.canScrollVertically(399.5, 400, 800, 10), false);
+    eq(C.canScrollVertically(398.5, 400, 800, 10), true);
+    eq(C.canScrollVertically(400, 400, 800, -10), true);
+    eq(C.canScrollVertically(NaN, 400, 800, 10), false);
+  });
+
   print((failed ? 'FAILED' : 'PASSED') + ': ' + passed + ' passed, ' + failed + ' failed' +
     (skipped ? ', ' + skipped + ' skipped' : ''));
   if (failed) throw new Error(failed + ' test(s) failed');

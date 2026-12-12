@@ -2512,6 +2512,31 @@
     return normalized;
   }
 
+  /**
+   * Return whether a vertical scroll container can scroll further in the direction of deltaY.
+   */
+  function canScrollVertically(scrollTop, clientHeight, scrollHeight, deltaY) {
+    if (
+      typeof scrollTop !== 'number' ||
+      typeof clientHeight !== 'number' ||
+      typeof scrollHeight !== 'number' ||
+      typeof deltaY !== 'number' ||
+      !isFinite(scrollTop) ||
+      !isFinite(clientHeight) ||
+      !isFinite(scrollHeight) ||
+      !isFinite(deltaY)
+    ) {
+      return false;
+    }
+    if (deltaY === 0 || scrollHeight <= clientHeight + 1) {
+      return false;
+    }
+    if (deltaY < 0) {
+      return scrollTop > 0;
+    }
+    return scrollTop + clientHeight < scrollHeight - 1;
+  }
+
   function buildPaletteCssVariables(paletteId, themeMode) {
     var palette = resolveColorPalette(paletteId);
     var isDark = themeMode === 'dark';
@@ -3498,6 +3523,7 @@
     getMaxSidebarWidth: getMaxSidebarWidth,
     normalizeSidebarWidth: normalizeSidebarWidth,
     clampSidebarWidth: clampSidebarWidth,
+    canScrollVertically: canScrollVertically,
     sanitizeMarkdownUrl: sanitizeMarkdownUrl,
     getMarkdownCodeRanges: getMarkdownCodeRanges,
     parseMarkdownInline: parseMarkdownInline,
@@ -4547,6 +4573,53 @@
       e.preventDefault();
       commitSidebarWidth(nextWidth);
     });
+  }
+
+  function isVerticallyScrollableElement(el) {
+    if (!el || el.scrollHeight <= el.clientHeight + 1) {
+      return false;
+    }
+    var style = window.getComputedStyle(el);
+    var oy = style ? style.overflowY : '';
+    return oy === 'auto' || oy === 'scroll';
+  }
+
+  function findSidebarVerticalScrollContainer(target) {
+    var el = target && target.nodeType !== 1 ? target.parentElement : target;
+    while (el && el !== document.body && el !== document.documentElement) {
+      if (isVerticallyScrollableElement(el)) {
+        return el;
+      }
+      if (el === dom.sidebar) {
+        break;
+      }
+      el = el.parentElement;
+    }
+    return null;
+  }
+
+  function bindSidebarScrollContainment() {
+    if (!dom.sidebar) return;
+    dom.sidebar.addEventListener(
+      'wheel',
+      function (e) {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        if (Math.abs(e.deltaY) === 0 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+        var scrollEl = findSidebarVerticalScrollContainer(e.target);
+        if (
+          !scrollEl ||
+          !canScrollVertically(
+            scrollEl.scrollTop,
+            scrollEl.clientHeight,
+            scrollEl.scrollHeight,
+            e.deltaY
+          )
+        ) {
+          e.preventDefault();
+        }
+      },
+      { passive: false }
+    );
   }
 
   function closeMobileDrawer() {
@@ -10623,13 +10696,11 @@
       if (tag === 'TEXTAREA' || tag === 'SELECT') {
         return true;
       }
-      if (el.scrollHeight > el.clientHeight + 1) {
-        var style = window.getComputedStyle(el);
-        var oy = style ? style.overflowY : '';
-        if (oy === 'auto' || oy === 'scroll') {
-          if (deltaY < 0 && el.scrollTop > 0) return true;
-          if (deltaY > 0 && el.scrollTop + el.clientHeight < el.scrollHeight - 1) return true;
-        }
+      if (
+        isVerticallyScrollableElement(el) &&
+        canScrollVertically(el.scrollTop, el.clientHeight, el.scrollHeight, deltaY)
+      ) {
+        return true;
       }
       el = el.parentElement;
     }
@@ -11603,6 +11674,7 @@
     dom.sidebarClose.addEventListener('click', closeSidebar);
     dom.sidebarBackdrop.addEventListener('click', closeMobileDrawer);
     bindSidebarResize();
+    bindSidebarScrollContainment();
     window.addEventListener('resize', function () {
       applySidebarState();
       syncComposerFloatingState();

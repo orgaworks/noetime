@@ -163,6 +163,7 @@ button {
   z-index: 30;
   container-type: inline-size;
   container-name: sidebar;
+  overscroll-behavior: contain;
   transition: margin-left 0.2s ease, visibility 0.2s ease;
 }
 
@@ -445,6 +446,7 @@ body.is-resizing-sidebar {
 .tag-tree {
   flex: 1;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding-right: 2px;
 }
 
