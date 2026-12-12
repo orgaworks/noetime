@@ -907,6 +907,32 @@
     );
   });
 
+  // ---------------------------------------------------------------------------
+  // Sidebar width clamping & normalization
+  // ---------------------------------------------------------------------------
+  test('sidebar: normalizeSidebarWidth clamps bounds and handles invalid input', function () {
+    eq(C.normalizeSidebarWidth(undefined), C.SIDEBAR_DEFAULT_WIDTH);
+    eq(C.normalizeSidebarWidth(null), C.SIDEBAR_DEFAULT_WIDTH);
+    eq(C.normalizeSidebarWidth(''), C.SIDEBAR_DEFAULT_WIDTH);
+    eq(C.normalizeSidebarWidth('abc'), C.SIDEBAR_DEFAULT_WIDTH);
+    eq(C.normalizeSidebarWidth(0), C.SIDEBAR_DEFAULT_WIDTH);
+    eq(C.normalizeSidebarWidth(-100), C.SIDEBAR_DEFAULT_WIDTH);
+    eq(C.normalizeSidebarWidth(120), C.SIDEBAR_MIN_WIDTH);
+    eq(C.normalizeSidebarWidth(319.6), 320);
+    eq(C.normalizeSidebarWidth(900), C.SIDEBAR_MAX_WIDTH);
+  });
+
+  test('sidebar: getMaxSidebarWidth and clampSidebarWidth respect viewport space', function () {
+    eq(C.getMaxSidebarWidth(), C.SIDEBAR_MAX_WIDTH);
+    eq(C.getMaxSidebarWidth(1440), C.SIDEBAR_MAX_WIDTH);
+    eq(C.getMaxSidebarWidth(861), 481);
+    eq(C.getMaxSidebarWidth(500), C.SIDEBAR_MIN_WIDTH);
+    eq(C.clampSidebarWidth(500, 1440), 500);
+    eq(C.clampSidebarWidth(500, 861), 481);
+    eq(C.clampSidebarWidth(180, 1440), C.SIDEBAR_MIN_WIDTH);
+    eq(C.clampSidebarWidth('invalid', 1440), C.SIDEBAR_DEFAULT_WIDTH);
+  });
+
   print((failed ? 'FAILED' : 'PASSED') + ': ' + passed + ' passed, ' + failed + ' failed' +
     (skipped ? ', ' + skipped + ' skipped' : ''));
   if (failed) throw new Error(failed + ' test(s) failed');

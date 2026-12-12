@@ -2476,6 +2476,42 @@
     return 'system';
   }
 
+  var SIDEBAR_DEFAULT_WIDTH = 272;
+  var SIDEBAR_MIN_WIDTH = 220;
+  var SIDEBAR_MAX_WIDTH = 520;
+  var SIDEBAR_MIN_WORKSPACE_WIDTH = 380;
+
+  function getMaxSidebarWidth(viewportWidth) {
+    if (typeof viewportWidth === 'number' && isFinite(viewportWidth) && viewportWidth > 0) {
+      return Math.max(
+        SIDEBAR_MIN_WIDTH,
+        Math.min(SIDEBAR_MAX_WIDTH, Math.round(viewportWidth - SIDEBAR_MIN_WORKSPACE_WIDTH))
+      );
+    }
+    return SIDEBAR_MAX_WIDTH;
+  }
+
+  function normalizeSidebarWidth(value) {
+    if (value === null || value === undefined || value === '') {
+      return SIDEBAR_DEFAULT_WIDTH;
+    }
+    var num = Number(value);
+    if (!isFinite(num) || num <= 0) {
+      return SIDEBAR_DEFAULT_WIDTH;
+    }
+    var rounded = Math.round(num);
+    if (rounded < SIDEBAR_MIN_WIDTH) return SIDEBAR_MIN_WIDTH;
+    if (rounded > SIDEBAR_MAX_WIDTH) return SIDEBAR_MAX_WIDTH;
+    return rounded;
+  }
+
+  function clampSidebarWidth(width, viewportWidth) {
+    var normalized = normalizeSidebarWidth(width);
+    var maxWidth = getMaxSidebarWidth(viewportWidth);
+    if (normalized > maxWidth) return maxWidth;
+    return normalized;
+  }
+
   function buildPaletteCssVariables(paletteId, themeMode) {
     var palette = resolveColorPalette(paletteId);
     var isDark = themeMode === 'dark';
@@ -3456,6 +3492,12 @@
     getNextThemePref: getNextThemePref,
     buildPaletteCssVariables: buildPaletteCssVariables,
     getContrastRatio: getContrastRatio,
+    SIDEBAR_DEFAULT_WIDTH: SIDEBAR_DEFAULT_WIDTH,
+    SIDEBAR_MIN_WIDTH: SIDEBAR_MIN_WIDTH,
+    SIDEBAR_MAX_WIDTH: SIDEBAR_MAX_WIDTH,
+    getMaxSidebarWidth: getMaxSidebarWidth,
+    normalizeSidebarWidth: normalizeSidebarWidth,
+    clampSidebarWidth: clampSidebarWidth,
     sanitizeMarkdownUrl: sanitizeMarkdownUrl,
     getMarkdownCodeRanges: getMarkdownCodeRanges,
     parseMarkdownInline: parseMarkdownInline,
