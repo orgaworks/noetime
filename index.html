@@ -1,18 +1,17 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-noetime-mode="landing">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>noetime</title>
+  <title>noetime — Timestamped Notes &amp; Tasks</title>
   <link rel="stylesheet" href="styles.css">
   <script src="app.js" defer></script>
 </head>
-<body>
-  <div class="app-shell">
-    <!-- Sidebar -->
-    <aside id="sidebar" class="sidebar" aria-label="Navigation and Nested Tags">
-      <div class="sidebar-header">
-        <div class="brand">
+<body class="landing-page">
+  <header class="landing-header">
+    <div class="landing-container landing-header-inner">
+      <div class="landing-brand-group">
+        <a href="index.html" class="brand brand-link">
           <span class="brand-mark" aria-hidden="true">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="9"></circle>
@@ -20,467 +19,825 @@
             </svg>
           </span>
           <span class="brand-name">noetime</span>
-        </div>
-        <div class="sidebar-header-actions">
-          <button type="button" id="palette-toggle" class="icon-btn palette-toggle-btn" title="Color palette" aria-label="Choose color palette" aria-haspopup="menu" aria-expanded="false" aria-controls="palette-popover">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="13.5" cy="6.5" r=".5" fill="currentColor"></circle>
-              <circle cx="17.5" cy="10.5" r=".5" fill="currentColor"></circle>
-              <circle cx="8.5" cy="7.5" r=".5" fill="currentColor"></circle>
-              <circle cx="6.5" cy="12.5" r=".5" fill="currentColor"></circle>
-              <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"></path>
-            </svg>
-            <span class="palette-toggle-dot" aria-hidden="true"></span>
-          </button>
-          <button type="button" id="theme-toggle" class="icon-btn" title="Theme: Auto" aria-label="Theme: Auto">
-            <svg class="icon-system" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="9"></circle>
-              <path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" stroke="none"></path>
-            </svg>
-            <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="4"></circle>
-              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
-            </svg>
-            <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-            </svg>
-          </button>
-          <button type="button" id="sidebar-close" class="icon-btn" title="Collapse sidebar" aria-label="Collapse sidebar">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="18" y1="6" x2="6" y2="18"></line>
-              <line x1="6" y1="6" x2="18" y2="18"></line>
-            </svg>
-          </button>
-        </div>
+        </a>
+        <span id="landing-version" class="landing-version-pill">v1.0.0</span>
       </div>
 
-      <nav class="sidebar-nav" aria-label="Snippet filters">
-        <button type="button" id="nav-all" class="nav-item is-active">
-          <span class="nav-item-label">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <line x1="8" y1="6" x2="21" y2="6"></line>
-              <line x1="8" y1="12" x2="21" y2="12"></line>
-              <line x1="8" y1="18" x2="21" y2="18"></line>
-              <line x1="3" y1="6" x2="3.01" y2="6"></line>
-              <line x1="3" y1="12" x2="3.01" y2="12"></line>
-              <line x1="3" y1="18" x2="3.01" y2="18"></line>
-            </svg>
-            <span>All Snippets</span>
-          </span>
-          <span id="count-all" class="count-badge">0</span>
-        </button>
-
-        <button type="button" id="nav-untagged" class="nav-item">
-          <span class="nav-item-label">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-              <polyline points="14 2 14 8 20 8"></polyline>
-            </svg>
-            <span>Untagged</span>
-          </span>
-          <span id="count-untagged" class="count-badge">0</span>
-        </button>
+      <nav class="landing-nav" aria-label="Landing navigation">
+        <a href="#demos" class="landing-nav-link">App &amp; Demos</a>
+        <a href="#features" class="landing-nav-link">Features</a>
       </nav>
 
-      <div class="sidebar-nav-section">
-        <div class="sidebar-section-title">Tasks</div>
-        <nav class="sidebar-nav sidebar-nav-compact" aria-label="Task filters">
-          <button type="button" id="nav-tasks-all" class="nav-item">
-            <span class="nav-item-label">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <div class="landing-header-actions">
+        <button type="button" id="landing-palette-toggle" class="icon-btn palette-toggle-btn" title="Color palette" aria-label="Choose color palette" aria-haspopup="menu" aria-expanded="false" aria-controls="landing-palette-popover">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="13.5" cy="6.5" r=".5" fill="currentColor"></circle>
+            <circle cx="17.5" cy="10.5" r=".5" fill="currentColor"></circle>
+            <circle cx="8.5" cy="7.5" r=".5" fill="currentColor"></circle>
+            <circle cx="6.5" cy="12.5" r=".5" fill="currentColor"></circle>
+            <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"></path>
+          </svg>
+          <span class="palette-toggle-dot" aria-hidden="true"></span>
+        </button>
+
+        <button type="button" id="landing-theme-toggle" class="icon-btn" title="Theme: Auto" aria-label="Theme: Auto">
+          <svg class="icon-system" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"></circle>
+            <path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor" stroke="none"></path>
+          </svg>
+          <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+
+        <a href="app.html" class="btn btn-primary btn-sm landing-header-cta">Open App</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="landing-main">
+    <!-- Hero -->
+    <section class="landing-hero" aria-label="Introduction">
+      <div class="landing-container landing-hero-grid">
+        <div class="landing-hero-copy">
+          <div class="landing-clock-pill" aria-live="off">
+            <span class="landing-clock-dot" aria-hidden="true"></span>
+            <span id="landing-live-date">Today</span>
+            <span class="landing-clock-sep" aria-hidden="true">·</span>
+            <span id="landing-live-clock">--:--:--</span>
+          </div>
+
+          <h1 class="landing-hero-title">Notes and tasks, anchored in time.</h1>
+          <p class="landing-hero-subtitle">
+            A calm, local-first workspace for timestamped snippets, nested <code class="landing-inline-code">#tags with spaces</code>, dynamic timelines with elapsed gaps, and recurring tasks — built with zero dependencies to run anywhere, even over <code class="landing-inline-code">file://</code>.
+          </p>
+
+          <div class="landing-hero-actions">
+            <a href="app.html" class="btn btn-primary landing-btn-lg">Open noetime</a>
+            <a href="index-demo.html" class="btn btn-subtle landing-btn-lg">Try Live Demo</a>
+          </div>
+
+          <div class="landing-hero-meta">
+            <span>Zero dependencies</span>
+            <span class="landing-meta-dot" aria-hidden="true">·</span>
+            <span>Works offline &amp; file://</span>
+            <span class="landing-meta-dot" aria-hidden="true">·</span>
+            <span>Local-first storage</span>
+            <span class="landing-meta-dot" aria-hidden="true">·</span>
+            <span>JSON export</span>
+          </div>
+        </div>
+
+        <!-- Miniature noetime Timeline Preview -->
+        <aside class="landing-preview" aria-label="Dynamic timeline preview">
+          <div class="landing-preview-bar">
+            <div class="landing-preview-bar-left">
+              <span class="landing-preview-bar-dot" aria-hidden="true"></span>
+              <span>Timeline · Today</span>
+            </div>
+            <div class="landing-preview-bar-right">
+              <span id="landing-preview-clock">--:--</span>
+              <span class="landing-preview-chip">Dynamic</span>
+            </div>
+          </div>
+
+          <div class="landing-preview-body">
+            <div class="landing-mini-composer">
+              <div class="landing-mini-composer-top">
+                <span class="landing-mini-header-tag">#work/release 1.0</span>
+                <span class="landing-mini-shortcut">⌘/Ctrl + Enter</span>
+              </div>
+              <div class="landing-mini-composer-line">
+                Capture a thought or task right now<span class="landing-mini-cursor" aria-hidden="true"></span>
+              </div>
+            </div>
+
+            <div class="timeline-slots is-dynamic">
+              <div class="slot-row is-dynamic-entry">
+                <div class="slot-rail">
+                  <span class="slot-node" aria-hidden="true"></span>
+                  <span class="slot-time-badge">09:14 AM</span>
+                  <span class="slot-time-source">created</span>
+                </div>
+                <div class="slot-cards">
+                  <article class="snippet-card">
+                    <div class="snippet-card-top">
+                      <div class="snippet-meta-left">
+                        <span class="snippet-title">Zero-dependency static build</span>
+                      </div>
+                    </div>
+                    <div class="snippet-body md-rendered">
+                      <p>Shipped <code class="md-inline-code">file://</code> compatibility with safe DOM rendering and <span class="inline-tag">#architecture</span>.</p>
+                    </div>
+                    <div class="snippet-tags">
+                      <span class="tag-pill"><span>#work</span><span class="tag-pill-sep">/</span><span>release 1.0</span></span>
+                      <span class="tag-pill is-inline"><span>#architecture</span><span class="tag-pill-origin">inline</span></span>
+                    </div>
+                  </article>
+                </div>
+              </div>
+
+              <div class="timeline-gap-row" aria-hidden="true">
+                <div class="timeline-gap-rail"></div>
+                <div class="timeline-gap-label">+28m</div>
+              </div>
+
+              <div class="slot-row is-dynamic-entry">
+                <div class="slot-rail">
+                  <span class="slot-node is-due" aria-hidden="true"></span>
+                  <span class="slot-time-badge is-due">09:42 AM</span>
+                  <span class="slot-time-source">due</span>
+                </div>
+                <div class="slot-cards">
+                  <article class="snippet-card">
+                    <div class="snippet-card-top">
+                      <div class="snippet-meta-left landing-preview-task-head">
+                        <span class="task-checkbox" aria-hidden="true"></span>
+                        <span class="snippet-title">Review timeline gaps &amp; tag tree</span>
+                      </div>
+                    </div>
+                    <div class="task-meta-row">
+                      <span class="task-badge is-due-today">Today 09:42</span>
+                      <span class="task-badge is-priority-high">High</span>
+                      <span class="task-badge is-recurrence">Weekly</span>
+                    </div>
+                  </article>
+                </div>
+              </div>
+
+              <div class="timeline-gap-row" aria-hidden="true">
+                <div class="timeline-gap-rail"></div>
+                <div class="timeline-gap-label">+1h 15m</div>
+              </div>
+
+              <div class="slot-row is-dynamic-entry">
+                <div class="slot-rail">
+                  <span class="slot-node is-updated" aria-hidden="true"></span>
+                  <span class="slot-time-badge is-updated">10:57 AM</span>
+                  <span class="slot-time-source">updated</span>
+                </div>
+                <div class="slot-cards">
+                  <article class="snippet-card is-task-completed">
+                    <div class="snippet-card-top">
+                      <div class="snippet-meta-left landing-preview-task-head">
+                        <span class="task-checkbox is-checked" aria-hidden="true">✓</span>
+                        <span class="snippet-title">Export workspace backup JSON</span>
+                      </div>
+                    </div>
+                    <div class="snippet-tags">
+                      <span class="tag-pill"><span>#ops</span><span class="tag-pill-sep">/</span><span>backups</span></span>
+                    </div>
+                  </article>
+                </div>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- App & Demos -->
+    <section id="demos" class="landing-section" aria-labelledby="demos-heading">
+      <div class="landing-container">
+        <div class="landing-section-header">
+          <div class="landing-section-eyebrow">Workspaces</div>
+          <h2 id="demos-heading" class="landing-section-title">Open your workspace or explore a demo</h2>
+          <p class="landing-section-desc">
+            Your personal notes stay in your own browser storage. Each demo runs in an isolated sandboxed dataset so you can experiment freely without touching your workspace.
+          </p>
+        </div>
+
+        <a href="app.html" class="landing-app-card">
+          <div class="landing-app-card-main">
+            <div class="landing-card-badges">
+              <span class="brand-demo-badge">Local Workspace</span>
+              <span id="landing-workspace-status" class="landing-status-pill">Ready in your browser</span>
+            </div>
+            <h3 class="landing-card-title">Open noetime</h3>
+            <p class="landing-card-desc">
+              Start capturing timestamped notes and tasks immediately. Stored privately on your device via <code class="landing-inline-code">localStorage</code> &amp; <code class="landing-inline-code">IndexedDB</code> with full JSON export and import.
+            </p>
+          </div>
+          <span class="landing-app-card-cta">Launch App →</span>
+        </a>
+
+        <div class="landing-demos-grid">
+          <a href="index-demo.html" class="landing-demo-card">
+            <div class="landing-demo-card-top">
+              <div class="landing-card-badges">
+                <span class="brand-demo-badge">demo</span>
+                <span class="landing-status-pill">45 snippets · 16 days</span>
+              </div>
+              <h3 class="landing-demo-card-title">Realistic Workspace</h3>
+              <p class="landing-card-desc">
+                A rich 16-day sample covering notes, rich Markdown blocks, created/manual/updated timestamps, nested tags with spaces, priorities, reminders, and recurring tasks.
+              </p>
+            </div>
+            <div class="landing-demo-card-foot">
+              <span>Open demo →</span>
+              <span class="landing-demo-card-file">index-demo.html</span>
+            </div>
+          </a>
+
+          <a href="index-demo-combinations.html" class="landing-demo-card">
+            <div class="landing-demo-card-top">
+              <div class="landing-card-badges">
+                <span class="brand-demo-badge">demo · 864</span>
+                <span class="landing-status-pill">864 tasks</span>
+              </div>
+              <h3 class="landing-demo-card-title">Task Matrix (864)</h3>
+              <p class="landing-card-desc">
+                Every discrete task state generated across 4 statuses × 4 priorities × 6 reminder presets × 9 repeat rules — built to inspect task badges, status menus, and due timelines.
+              </p>
+            </div>
+            <div class="landing-demo-card-foot">
+              <span>Open 864 demo →</span>
+              <span class="landing-demo-card-file">index-demo-combinations.html</span>
+            </div>
+          </a>
+
+          <a href="index-demo-4608.html" class="landing-demo-card">
+            <div class="landing-demo-card-top">
+              <div class="landing-card-badges">
+                <span class="brand-demo-badge">demo · 4,608</span>
+                <span class="landing-status-pill">4,608 tasks</span>
+              </div>
+              <h3 class="landing-demo-card-title">Scale &amp; Tag Matrix (4,608)</h3>
+              <p class="landing-card-desc">
+                Full cartesian matrix of 864 scheduled + 288 unscheduled tasks × 4 tag placements (untagged, header, inline, both) showcasing paginated rendering and instant filtering.
+              </p>
+            </div>
+            <div class="landing-demo-card-foot">
+              <span>Open 4,608 demo →</span>
+              <span class="landing-demo-card-file">index-demo-4608.html</span>
+            </div>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features -->
+    <section id="features" class="landing-section" aria-labelledby="features-heading">
+      <div class="landing-container">
+        <div class="landing-section-header">
+          <div class="landing-section-eyebrow">Design</div>
+          <h2 id="features-heading" class="landing-section-title">Everything stays quiet until you need it</h2>
+          <p class="landing-section-desc">
+            Designed around fast keyboard capture, chronological clarity, and zero build steps.
+          </p>
+        </div>
+
+        <div class="landing-features-grid">
+          <article class="landing-feature-card">
+            <span class="landing-feature-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="9"></circle>
+                <polyline points="12 7 12 12 15.5 14"></polyline>
+              </svg>
+            </span>
+            <h3 class="landing-feature-title">Dynamic Timeline &amp; Gaps</h3>
+            <p class="landing-feature-desc">
+              Switch between Timeline, List, and focused Day views with exact timestamps, elapsed gap markers, 12h/24h toggle, and clickable calendar popovers.
+            </p>
+          </article>
+
+          <article class="landing-feature-card">
+            <span class="landing-feature-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="4" y1="9" x2="20" y2="9"></line>
+                <line x1="4" y1="15" x2="20" y2="15"></line>
+                <line x1="10" y1="3" x2="8" y2="21"></line>
+                <line x1="16" y1="3" x2="14" y2="21"></line>
+              </svg>
+            </span>
+            <h3 class="landing-feature-title">Nested #Tags with Spaces</h3>
+            <p class="landing-feature-desc">
+              Write <code class="landing-inline-code">#work/project 1/notes</code> in the pinned header or inline inside any body, with autocomplete and automatic parent inheritance.
+            </p>
+          </article>
+
+          <article class="landing-feature-card">
+            <span class="landing-feature-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="9 11 12 14 22 4"></polyline>
                 <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
               </svg>
-              <span>All Tasks</span>
             </span>
-            <span id="count-tasks-all" class="count-badge">0</span>
-          </button>
+            <h3 class="landing-feature-title">Tasks, Reminders &amp; Repeat</h3>
+            <p class="landing-feature-desc">
+              Toggle any snippet into a task with due dates, quick pills, 4 priorities, 4 statuses (<code class="landing-inline-code">Open</code>, <code class="landing-inline-code">Completed</code>, <code class="landing-inline-code">Cancelled</code>, <code class="landing-inline-code">Won't Do</code>), and flexible recurrence.
+            </p>
+          </article>
 
-          <button type="button" id="nav-tasks-today" class="nav-item">
-            <span class="nav-item-label">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="9"></circle>
-                <polyline points="12 7 12 12 15 15"></polyline>
+          <article class="landing-feature-card">
+            <span class="landing-feature-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                <polyline points="14 2 14 8 20 8"></polyline>
+                <line x1="8" y1="13" x2="16" y2="13"></line>
+                <line x1="8" y1="17" x2="13" y2="17"></line>
               </svg>
-              <span>Today &amp; Overdue</span>
             </span>
-            <span id="count-tasks-today" class="count-badge">0</span>
-          </button>
+            <h3 class="landing-feature-title">Live Markdown Editor</h3>
+            <p class="landing-feature-desc">
+              Supports headings, interactive checklists, code blocks, blockquotes, links, and inline formatting — rendered safely via DOM nodes without <code class="landing-inline-code">innerHTML</code>.
+            </p>
+          </article>
 
-          <button type="button" id="nav-tasks-upcoming" class="nav-item">
-            <span class="nav-item-label">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                <line x1="16" y1="2" x2="16" y2="6"></line>
-                <line x1="8" y1="2" x2="8" y2="6"></line>
-                <line x1="3" y1="10" x2="21" y2="10"></line>
+          <article class="landing-feature-card">
+            <span class="landing-feature-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="13.5" cy="6.5" r=".5" fill="currentColor"></circle>
+                <circle cx="17.5" cy="10.5" r=".5" fill="currentColor"></circle>
+                <circle cx="8.5" cy="7.5" r=".5" fill="currentColor"></circle>
+                <circle cx="6.5" cy="12.5" r=".5" fill="currentColor"></circle>
+                <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"></path>
               </svg>
-              <span>Upcoming</span>
             </span>
-            <span id="count-tasks-upcoming" class="count-badge">0</span>
-          </button>
+            <h3 class="landing-feature-title">7 Palettes &amp; Auto Theme</h3>
+            <p class="landing-feature-desc">
+              Try Original, Classic Slate, Warm Paper, Nordic Frost, Solarized Teal, Blossom Pink, or Ruby Claret right from the header above — persisted with your app preferences.
+            </p>
+          </article>
 
-          <button type="button" id="nav-tasks-completed" class="nav-item">
-            <span class="nav-item-label">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-                <polyline points="22 4 12 14.01 9 11.01"></polyline>
+          <article class="landing-feature-card">
+            <span class="landing-feature-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
               </svg>
-              <span>Completed</span>
             </span>
-            <span id="count-tasks-completed" class="count-badge">0</span>
-          </button>
+            <h3 class="landing-feature-title">Local-First &amp; Portable</h3>
+            <p class="landing-feature-desc">
+              Zero frameworks, zero trackers, zero network calls. Open directly from disk over <code class="landing-inline-code">file://</code> or any static host and back up anytime as JSON.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
 
-          <button type="button" id="nav-tasks-cancelled" class="nav-item">
-            <span class="nav-item-label">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="9"></circle>
-                <line x1="15" y1="9" x2="9" y2="15"></line>
-                <line x1="9" y1="9" x2="15" y2="15"></line>
-              </svg>
-              <span>Cancelled</span>
-            </span>
-            <span id="count-tasks-cancelled" class="count-badge">0</span>
-          </button>
-
-          <button type="button" id="nav-tasks-wont-do" class="nav-item">
-            <span class="nav-item-label">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="9"></circle>
-                <line x1="8" y1="12" x2="16" y2="12"></line>
-              </svg>
-              <span>Won't Do</span>
-            </span>
-            <span id="count-tasks-wont-do" class="count-badge">0</span>
-          </button>
-        </nav>
+  <footer class="landing-footer">
+    <div class="landing-container landing-footer-inner">
+      <div class="landing-footer-brand">
+        <span>noetime</span>
+        <span id="landing-footer-version" class="landing-version-pill">v1.0.0</span>
       </div>
 
-      <div class="sidebar-section">
-        <div class="sidebar-section-header">
-          <div class="sidebar-section-title">Nested Tags</div>
-          <button type="button" id="btn-new-tag" class="sidebar-section-action-btn" title="New tag" aria-label="Create new tag" aria-expanded="false">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <line x1="12" y1="5" x2="12" y2="19"></line>
-              <line x1="5" y1="12" x2="19" y2="12"></line>
-            </svg>
-          </button>
-        </div>
-        <div id="tag-tree" class="tag-tree" role="tree" aria-label="Nested tags"></div>
+      <nav class="landing-footer-links" aria-label="Footer links">
+        <a href="app.html">App</a>
+        <a href="index-demo.html">Demo</a>
+        <a href="index-demo-combinations.html">864 Demo</a>
+        <a href="index-demo-4608.html">4,608 Demo</a>
+        <a href="README.md">README</a>
+        <a href="LICENSE.md">License</a>
+      </nav>
+
+      <div class="landing-footer-meta">
+        PolyForm Shield 1.0.0 · Copyright 2026 orgaworks
       </div>
+    </div>
+  </footer>
 
-      <div class="sidebar-footer">
-        <div class="sidebar-footer-row">
-          <button type="button" id="btn-export" class="btn btn-subtle btn-sm">Export JSON</button>
-          <button type="button" id="btn-import" class="btn btn-subtle btn-sm">Import JSON</button>
-          <input type="file" id="import-file" accept=".json,application/json" hidden>
-        </div>
-        <div id="app-version" class="sidebar-version" aria-label="App version">v1.0.0</div>
-      </div>
-      <div
-        id="sidebar-resizer"
-        class="sidebar-resizer"
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Resize sidebar"
-        aria-valuemin="220"
-        aria-valuemax="520"
-        aria-valuenow="272"
-        tabindex="0"
-        title="Drag to resize sidebar (double-click to reset)"
-      ></div>
-    </aside>
+  <div id="landing-palette-popover" class="palette-popover" role="menu" aria-label="Color palette" hidden></div>
 
-    <!-- Mobile Backdrop -->
-    <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
+  <script>
+    (function () {
+      'use strict';
 
-    <!-- Main Workspace -->
-    <main class="workspace">
-      <button type="button" id="sidebar-open" class="icon-btn sidebar-reopen-btn" title="Expand sidebar" aria-label="Expand sidebar" aria-controls="sidebar" aria-expanded="false" hidden>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="3" y1="6" x2="21" y2="6"></line>
-          <line x1="3" y1="12" x2="21" y2="12"></line>
-          <line x1="3" y1="18" x2="21" y2="18"></line>
-        </svg>
-      </button>
+      var PREFS_KEY = 'noetime.prefs.v1';
+      var SNIPPETS_KEY = 'noetime.snippets.v1';
+      var SNIPPETS_INDEX_KEY = SNIPPETS_KEY + '.index';
 
-      <div class="workspace-content">
-        <!-- Live Due Reminders Banner -->
-        <section id="reminder-banner" class="reminder-banner" aria-live="polite" hidden></section>
+      function safeGet(key) {
+        try {
+          return window.localStorage.getItem(key);
+        } catch (_err) {
+          return null;
+        }
+      }
 
-        <!-- Immediate Snippet Composer (Sticky Minified on Scroll) -->
-        <div id="composer-sticky-wrap" class="composer-sticky-wrap">
-          <section id="composer-card" class="composer-card" aria-label="Create snippet">
-            <div
-              id="composer-minified-bar"
-              class="composer-minified-bar"
-              role="button"
-              tabindex="0"
-              aria-expanded="false"
-              aria-controls="composer-full"
-              aria-label="Expand snippet composer"
-              hidden
-            >
-              <div class="composer-minified-left">
-                <svg class="composer-minified-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <line x1="12" y1="5" x2="12" y2="19"></line>
-                  <line x1="5" y1="12" x2="19" y2="12"></line>
-                </svg>
-                <span id="composer-minified-text" class="composer-minified-text">Write a snippet…</span>
-              </div>
-              <div class="composer-minified-right">
-                <span id="composer-minified-tag" class="composer-minified-tag" hidden></span>
-                <span id="composer-minified-task" class="composer-minified-task" hidden>Task</span>
-                <span id="composer-minified-clock" class="composer-minified-clock"></span>
-              </div>
-            </div>
+      function safeSet(key, val) {
+        try {
+          window.localStorage.setItem(key, val);
+        } catch (_err) {
+          /* ignore storage quota/privacy restrictions */
+        }
+      }
 
-            <div id="composer-full" class="composer-full">
-              <div class="composer-header-wrap">
-                <div class="composer-header-row">
-                  <input
-                    type="text"
-                    id="composer-header"
-                    class="composer-header-input"
-                    autocomplete="off"
-                    placeholder="Optional header or direct tags — e.g. #work/project 1/etc"
-                    aria-label="Optional header or direct tags"
-                  >
-                  <button
-                    type="button"
-                    id="composer-minimize-btn"
-                    class="icon-btn composer-minimize-btn"
-                    title="Minimize composer (Esc)"
-                    aria-label="Minimize composer"
-                    hidden
-                  >
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <polyline points="18 15 12 9 6 15"></polyline>
-                    </svg>
-                  </button>
-                </div>
-                <div id="tag-autocomplete" class="tag-autocomplete" role="listbox" aria-label="Tag suggestions" hidden></div>
-                <div id="composer-tag-preview" class="composer-tag-preview" hidden></div>
-              </div>
+      function readPrefsRaw() {
+        var raw = safeGet(PREFS_KEY);
+        if (!raw) return {};
+        try {
+          var parsed = JSON.parse(raw);
+          return parsed && typeof parsed === 'object' ? parsed : {};
+        } catch (_err) {
+          return {};
+        }
+      }
 
-              <div class="composer-body-wrap">
-                <div
-                  id="composer-body"
-                  class="composer-body-input md-editor is-empty"
-                  contenteditable="true"
-                  role="textbox"
-                  aria-multiline="true"
-                  tabindex="0"
-                  data-placeholder="Write immediately… Markdown (# heading, **bold**, - list, `code`) + #tags (⌘/Ctrl + Enter to save)"
-                  aria-label="Snippet text"
-                ><p><br></p></div>
-                <div id="body-tag-autocomplete" class="tag-autocomplete" role="listbox" aria-label="Inline tag suggestions" hidden></div>
-              </div>
+      function getSystemPrefersDark() {
+        return Boolean(
+          window.matchMedia &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches
+        );
+      }
 
-              <!-- Task Configuration Panel -->
-              <div id="composer-task-panel" class="composer-task-panel" hidden>
-                <div class="task-panel-row">
-                  <div class="task-field">
-                    <label class="task-field-label" for="composer-due-date">Due</label>
-                    <input type="date" id="composer-due-date" class="task-input">
-                    <input type="time" id="composer-due-time" class="task-input" aria-label="Due time">
-                  </div>
+      function readWorkspaceCount() {
+        var idxRaw = safeGet(SNIPPETS_INDEX_KEY);
+        if (idxRaw) {
+          try {
+            var ids = JSON.parse(idxRaw);
+            if (Array.isArray(ids)) return ids.length;
+          } catch (_err) {
+            /* fall back to monolithic key */
+          }
+        }
+        var raw = safeGet(SNIPPETS_KEY);
+        if (raw) {
+          try {
+            var arr = JSON.parse(raw);
+            if (Array.isArray(arr)) return arr.length;
+          } catch (_err) {
+            /* ignore malformed storage */
+          }
+        }
+        return 0;
+      }
 
-                  <div class="task-quick-dates" role="group" aria-label="Quick due dates">
-                    <button type="button" id="composer-quick-today" class="quick-pill">Today</button>
-                    <button type="button" id="composer-quick-tomorrow" class="quick-pill">Tomorrow</button>
-                    <button type="button" id="composer-quick-nextweek" class="quick-pill">+7d</button>
-                    <button type="button" id="composer-quick-clear" class="quick-pill">Clear</button>
-                  </div>
+      function init() {
+        var core = globalThis.NoetimeCore;
+        if (!core) return;
 
-                  <div class="task-field">
-                    <label class="task-field-label" for="composer-priority">Priority</label>
-                    <select id="composer-priority" class="task-input">
-                      <option value="low">Low</option>
-                      <option value="normal" selected>Normal</option>
-                      <option value="medium">Medium</option>
-                      <option value="high">High</option>
-                    </select>
-                  </div>
-                </div>
+        var prefs = readPrefsRaw();
+        var themePref = core.normalizeThemePref(prefs.theme);
+        var paletteId = core.resolveColorPalette(prefs.palette).id;
+        var clockFormat = prefs.clockFormat === '24h' ? '24h' : '12h';
 
-                <div class="task-panel-row">
-                  <div class="task-field">
-                    <label class="task-field-label" for="composer-reminder-preset">Reminder</label>
-                    <select id="composer-reminder-preset" class="task-input">
-                      <option value="none">None</option>
-                      <option value="at_due">At due time</option>
-                      <option value="15m">15 min before</option>
-                      <option value="1h">1 hour before</option>
-                      <option value="1d">1 day before</option>
-                      <option value="custom">Custom date/time</option>
-                    </select>
-                    <input type="datetime-local" id="composer-reminder-custom" class="task-input" aria-label="Custom reminder date and time" hidden>
-                  </div>
+        var versionEl = document.getElementById('landing-version');
+        var footerVersionEl = document.getElementById('landing-footer-version');
+        var paletteToggle = document.getElementById('landing-palette-toggle');
+        var themeToggle = document.getElementById('landing-theme-toggle');
+        var palettePopover = document.getElementById('landing-palette-popover');
+        var liveClockEl = document.getElementById('landing-live-clock');
+        var liveDateEl = document.getElementById('landing-live-date');
+        var previewClockEl = document.getElementById('landing-preview-clock');
+        var workspaceStatusEl = document.getElementById('landing-workspace-status');
 
-                  <div class="task-field">
-                    <label class="task-field-label" for="composer-recur-freq">Repeat</label>
-                    <select id="composer-recur-freq" class="task-input">
-                      <option value="none">Does not repeat</option>
-                      <option value="daily">Daily</option>
-                      <option value="weekly">Weekly</option>
-                      <option value="monthly">Monthly</option>
-                      <option value="yearly">Yearly</option>
-                    </select>
-                    <div id="composer-recur-options" class="recur-options" hidden>
-                      <span class="recur-label">every</span>
-                      <input type="number" id="composer-recur-interval" class="task-input task-input-num" min="1" max="365" value="1" aria-label="Repeat interval">
-                      <span id="composer-recur-unit" class="recur-label">day(s)</span>
-                      <select id="composer-recur-mode" class="task-input" aria-label="Recurrence calculation basis">
-                        <option value="due_date">Based on due date</option>
-                        <option value="completed_date">Based on completed date</option>
-                      </select>
-                    </div>
-                  </div>
-                </div>
-              </div>
+        if (core.APP_VERSION) {
+          var verText = 'v' + core.APP_VERSION;
+          if (versionEl) versionEl.textContent = verText;
+          if (footerVersionEl) footerVersionEl.textContent = verText;
+        }
 
-              <div class="composer-footer">
-                <div class="composer-meta">
-                  <span class="live-dot" aria-hidden="true"></span>
-                  <span id="composer-clock" class="composer-clock"></span>
-                  <span id="composer-timezone" class="composer-timezone"></span>
-                </div>
-                <div class="composer-actions">
-                  <button type="button" id="composer-task-toggle" class="btn btn-subtle btn-sm composer-task-toggle" aria-pressed="false" title="Toggle task options (due date, reminder, recurring)">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <polyline points="9 11 12 14 22 4"></polyline>
-                      <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
-                    </svg>
-                    <span>Task</span>
-                  </button>
-                  <label class="pin-toggle" title="Keep header/tags after saving for rapid-fire notes">
-                    <input type="checkbox" id="pin-header">
-                    <span>Pin header</span>
-                  </label>
-                  <button type="button" id="btn-save" class="btn btn-primary">Save Snippet</button>
-                </div>
-              </div>
-            </div>
-          </section>
-        </div>
-        <div id="composer-spacer" class="composer-spacer" aria-hidden="true"></div>
+        if (workspaceStatusEl) {
+          var count = readWorkspaceCount();
+          if (count > 0) {
+            workspaceStatusEl.textContent =
+              count + (count === 1 ? ' snippet' : ' snippets') + ' in local workspace';
+          }
+        }
 
-        <!-- Timeline Filters & Ordering Toolbar (Sticky Minified on Scroll) -->
-        <div id="toolbar-sticky-wrap" class="toolbar-sticky-wrap">
-        <section id="timeline-toolbar" class="timeline-toolbar" aria-label="Filter and order timeline">
-          <div
-            id="toolbar-minified-bar"
-            class="toolbar-minified-bar"
-            role="button"
-            tabindex="0"
-            aria-expanded="false"
-            aria-controls="toolbar-full"
-            aria-label="Expand search, filters and ordering"
-            hidden
-          >
-            <div class="toolbar-minified-left">
-              <svg class="toolbar-minified-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="11" cy="11" r="8"></circle>
-                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-              </svg>
-              <span id="toolbar-minified-text" class="toolbar-minified-text">Search snippets or #tags…</span>
-            </div>
-            <div id="toolbar-minified-chips" class="toolbar-minified-right"></div>
-          </div>
+        function savePrefsPatch(patch) {
+          var next = readPrefsRaw();
+          if (Object.prototype.hasOwnProperty.call(patch, 'theme')) {
+            next.theme = patch.theme;
+          }
+          if (Object.prototype.hasOwnProperty.call(patch, 'palette')) {
+            next.palette = patch.palette;
+          }
+          safeSet(PREFS_KEY, JSON.stringify(next));
+        }
 
-          <div id="toolbar-full" class="toolbar-full">
-          <div class="timeline-toolbar-row">
-            <div class="search-wrap timeline-search-wrap">
-              <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="11" cy="11" r="8"></circle>
-                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-              </svg>
-              <input type="search" id="search-input" class="search-input" placeholder="Search snippets or #tags..." aria-label="Search snippets or tags">
-            </div>
+        function applyLandingTheme() {
+          themePref = core.normalizeThemePref(themePref);
+          var palette = core.resolveColorPalette(paletteId);
+          paletteId = palette.id;
+          var systemDark = getSystemPrefersDark();
+          var mode = core.resolveEffectiveTheme(themePref, systemDark);
 
-            <div class="segmented" role="group" aria-label="View mode">
-              <button type="button" id="view-timeline" class="segmented-btn is-active">Timeline</button>
-              <button type="button" id="view-list" class="segmented-btn">List</button>
-              <button type="button" id="view-day" class="segmented-btn">Day</button>
-            </div>
+          var root = document.documentElement;
+          root.setAttribute('data-theme', mode);
+          root.setAttribute('data-theme-pref', themePref);
+          root.setAttribute('data-palette', palette.id);
 
-            <button
-              type="button"
-              id="toolbar-minimize-btn"
-              class="icon-btn toolbar-minimize-btn"
-              title="Minimize filters (Esc)"
-              aria-label="Minimize filters"
-              hidden
-            >
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polyline points="18 15 12 9 6 15"></polyline>
-              </svg>
-            </button>
-          </div>
+          var vars = core.buildPaletteCssVariables(palette.id, mode);
+          var keys = Object.keys(vars);
+          for (var i = 0; i < keys.length; i++) {
+            root.style.setProperty(keys[i], vars[keys[i]]);
+          }
 
-          <div id="timeline-order-row" class="timeline-toolbar-row timeline-order-row">
-            <div id="priority-filter" class="priority-filter-group" role="group" aria-label="Filter by priority">
-              <button type="button" class="priority-filter-btn is-active" data-priority="all" aria-pressed="true" title="Show all priorities">All</button>
-              <button type="button" class="priority-filter-btn" data-priority="high" aria-pressed="false" title="Filter by high priority"><span class="priority-filter-dot is-priority-high" aria-hidden="true"></span><span>High</span></button>
-              <button type="button" class="priority-filter-btn" data-priority="medium" aria-pressed="false" title="Filter by medium priority"><span class="priority-filter-dot is-priority-medium" aria-hidden="true"></span><span>Medium</span></button>
-              <button type="button" class="priority-filter-btn" data-priority="normal" aria-pressed="false" title="Filter by normal priority"><span class="priority-filter-dot is-priority-normal" aria-hidden="true"></span><span>Normal</span></button>
-              <button type="button" class="priority-filter-btn" data-priority="low" aria-pressed="false" title="Filter by low priority"><span class="priority-filter-dot is-priority-low" aria-hidden="true"></span><span>Low</span></button>
-              <button type="button" class="priority-filter-btn" data-priority="none" aria-pressed="false" title="Filter by no priority"><span class="priority-filter-dot is-priority-none" aria-hidden="true"></span><span>No priority</span></button>
-            </div>
+          if (themeToggle) {
+            var sysLabel = systemDark ? 'Dark' : 'Light';
+            var themeLabel =
+              themePref === 'system'
+                ? 'Theme: Auto (' + sysLabel + ') — click to switch to Light'
+                : themePref === 'light'
+                  ? 'Theme: Light — click to switch to Dark'
+                  : 'Theme: Dark — click to switch to Auto (' + sysLabel + ')';
+            themeToggle.title = themeLabel;
+            themeToggle.setAttribute('aria-label', themeLabel);
+          }
 
-            <div class="timeline-display-controls">
-              <div id="sort-controls" class="timeline-sort-controls">
-                <label class="toolbar-control" for="sort-order">
-                  <span class="toolbar-control-label">Order</span>
-                  <select id="sort-order" class="toolbar-select" aria-label="Order whole timeline" title="Order dates across the whole timeline">
-                    <option value="desc" selected>Newest first</option>
-                    <option value="asc">Oldest first</option>
-                  </select>
-                </label>
+          if (paletteToggle) {
+            var pLabel = 'Color palette: ' + palette.name;
+            paletteToggle.title = pLabel;
+            paletteToggle.setAttribute('aria-label', pLabel);
+          }
+        }
 
-                <label class="toolbar-control" for="day-time-sort">
-                  <span class="toolbar-control-label">Day time</span>
-                  <select id="day-time-sort" class="toolbar-select" aria-label="Order times inside each date">
-                    <option value="match" selected>Match timeline</option>
-                    <option value="asc">Earliest → Latest</option>
-                    <option value="desc">Latest → Earliest</option>
-                  </select>
-                </label>
-              </div>
+        var popoverOpen = false;
 
-              <span class="toolbar-control">
-                <span id="clock-format-label" class="toolbar-control-label">Time format</span>
-                <button type="button" id="btn-clock-format" class="btn btn-subtle btn-sm clock-format-btn" aria-labelledby="clock-format-label btn-clock-format" title="Toggle 12-hour or 24-hour timestamps">12h</button>
-              </span>
+        function closePalettePopover() {
+          if (!palettePopover) return;
+          popoverOpen = false;
+          palettePopover.hidden = true;
+          palettePopover.textContent = '';
+          if (paletteToggle) {
+            paletteToggle.setAttribute('aria-expanded', 'false');
+          }
+        }
 
-              <span id="day-arrow-nav-control" class="toolbar-control">
-                <span id="day-arrow-nav-label" class="toolbar-control-label">Arrow keys</span>
-                <button type="button" id="btn-day-arrow-nav" class="btn btn-subtle btn-sm day-arrow-nav-btn" aria-labelledby="day-arrow-nav-label btn-day-arrow-nav" aria-pressed="true" title="Left/Right arrow keys switch days (click to turn off)">On</button>
-              </span>
-            </div>
-          </div>
-          </div>
-        </section>
-        </div>
-        <div id="toolbar-spacer" class="toolbar-spacer" aria-hidden="true"></div>
+        function positionPalettePopover() {
+          if (!palettePopover || !paletteToggle || !popoverOpen) return;
+          var rect = paletteToggle.getBoundingClientRect();
+          var popW = palettePopover.offsetWidth || 264;
+          var popH = palettePopover.offsetHeight || 320;
+          var margin = 10;
+          var left = Math.min(
+            Math.max(margin, rect.right - popW),
+            window.innerWidth - popW - margin
+          );
+          var top = rect.bottom + 8;
+          if (top + popH > window.innerHeight - margin) {
+            top = Math.max(margin, rect.top - popH - 8);
+          }
+          palettePopover.style.left = Math.round(left) + 'px';
+          palettePopover.style.top = Math.round(top) + 'px';
+        }
 
-        <!-- Snippets Display -->
-        <section id="snippets-container" class="snippets-container" aria-live="polite"></section>
-      </div>
-    </main>
-  </div>
+        function renderPalettePopover(focusTargetId, skipFocus) {
+          if (!palettePopover) return;
+          palettePopover.textContent = '';
 
-  <!-- Toast Container -->
-  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+          var mode = core.resolveEffectiveTheme(themePref, getSystemPrefersDark());
+          var currentPalette = core.resolveColorPalette(paletteId);
 
-  <!-- Date Calendar Popover -->
-  <div id="date-calendar-popover" class="calendar-popover" role="dialog" aria-label="Jump to date" hidden></div>
+          var header = document.createElement('div');
+          header.className = 'palette-popover-header';
+          var titleSpan = document.createElement('span');
+          titleSpan.textContent = 'Palette';
 
-  <!-- Task Status Popover -->
-  <div id="task-status-popover" class="task-status-popover" role="menu" aria-label="Set task status" hidden></div>
+          var modeSwitch = document.createElement('div');
+          modeSwitch.className = 'palette-mode-switch';
+          modeSwitch.setAttribute('role', 'group');
+          modeSwitch.setAttribute('aria-label', 'Color mode');
 
-  <!-- Color Palette Popover -->
-  <div id="palette-popover" class="palette-popover" role="menu" aria-label="Color palette" hidden></div>
+          var modeBtns = Object.create(null);
+          [
+            { value: 'system', label: 'Auto' },
+            { value: 'light', label: 'Light' },
+            { value: 'dark', label: 'Dark' }
+          ].forEach(function (opt) {
+            var isModeActive = themePref === opt.value;
+            var mBtn = document.createElement('button');
+            mBtn.type = 'button';
+            mBtn.className = 'palette-mode-btn' + (isModeActive ? ' is-active' : '');
+            mBtn.setAttribute('aria-pressed', isModeActive ? 'true' : 'false');
+            mBtn.textContent = opt.label;
+            mBtn.title =
+              opt.value === 'system'
+                ? 'Follow system theme (' + (mode === 'dark' ? 'Dark' : 'Light') + ')'
+                : opt.label + ' mode';
+            mBtn.addEventListener('click', function (e) {
+              e.stopPropagation();
+              themePref = opt.value;
+              savePrefsPatch({ theme: themePref });
+              applyLandingTheme();
+              renderPalettePopover('mode:' + opt.value);
+            });
+            modeBtns[opt.value] = mBtn;
+            modeSwitch.appendChild(mBtn);
+          });
+
+          header.appendChild(titleSpan);
+          header.appendChild(modeSwitch);
+          palettePopover.appendChild(header);
+
+          var optionBtns = [];
+          core.COLOR_PALETTES.forEach(function (palette, idx) {
+            var isCurrent = currentPalette.id === palette.id;
+            var tokens = mode === 'dark' ? palette.dark : palette.light;
+
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'palette-option' + (isCurrent ? ' is-current' : '');
+            btn.setAttribute('role', 'menuitemradio');
+            btn.setAttribute('aria-checked', isCurrent ? 'true' : 'false');
+            btn.setAttribute('data-palette-id', palette.id);
+
+            var swatch = document.createElement('span');
+            swatch.className = 'palette-swatch';
+            swatch.setAttribute('aria-hidden', 'true');
+            swatch.style.backgroundColor = tokens.bg;
+
+            var swatchSurface = document.createElement('span');
+            swatchSurface.className = 'palette-swatch-surface';
+            swatchSurface.style.backgroundColor = tokens.surface;
+
+            var swatchText = document.createElement('span');
+            swatchText.className = 'palette-swatch-text';
+            swatchText.style.backgroundColor = tokens.text;
+
+            var swatchAccent = document.createElement('span');
+            swatchAccent.className = 'palette-swatch-accent';
+            swatchAccent.style.backgroundColor = tokens.accent;
+
+            swatchSurface.appendChild(swatchText);
+            swatchSurface.appendChild(swatchAccent);
+            swatch.appendChild(swatchSurface);
+
+            var info = document.createElement('span');
+            info.className = 'palette-option-info';
+
+            var nameEl = document.createElement('span');
+            nameEl.className = 'palette-option-name';
+            nameEl.textContent = palette.name;
+
+            var descEl = document.createElement('span');
+            descEl.className = 'palette-option-desc';
+            descEl.textContent = palette.description;
+
+            info.appendChild(nameEl);
+            info.appendChild(descEl);
+
+            btn.appendChild(swatch);
+            btn.appendChild(info);
+
+            if (isCurrent) {
+              var checkEl = document.createElement('span');
+              checkEl.className = 'palette-option-check';
+              checkEl.setAttribute('aria-hidden', 'true');
+              checkEl.textContent = '✓';
+              btn.appendChild(checkEl);
+            }
+
+            btn.addEventListener('click', function (e) {
+              e.stopPropagation();
+              paletteId = palette.id;
+              savePrefsPatch({ palette: paletteId });
+              applyLandingTheme();
+              renderPalettePopover(palette.id);
+            });
+
+            btn.addEventListener('keydown', function (e) {
+              if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                optionBtns[(idx + 1) % optionBtns.length].focus();
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                optionBtns[(idx - 1 + optionBtns.length) % optionBtns.length].focus();
+              } else if (e.key === 'Home') {
+                e.preventDefault();
+                optionBtns[0].focus();
+              } else if (e.key === 'End') {
+                e.preventDefault();
+                optionBtns[optionBtns.length - 1].focus();
+              }
+            });
+
+            optionBtns.push(btn);
+            palettePopover.appendChild(btn);
+          });
+
+          palettePopover.hidden = false;
+          positionPalettePopover();
+
+          if (!skipFocus) {
+            if (focusTargetId && focusTargetId.indexOf('mode:') === 0) {
+              var modeTarget = modeBtns[focusTargetId.slice(5)];
+              if (modeTarget) {
+                modeTarget.focus();
+                return;
+              }
+            }
+            var targetId = focusTargetId || currentPalette.id;
+            var targetIdx = core.COLOR_PALETTES.findIndex(function (p) {
+              return p.id === targetId;
+            });
+            var focusTarget = optionBtns[targetIdx >= 0 ? targetIdx : 0];
+            if (focusTarget) focusTarget.focus();
+          }
+        }
+
+        function togglePalettePopover() {
+          if (popoverOpen) {
+            closePalettePopover();
+            return;
+          }
+          popoverOpen = true;
+          if (paletteToggle) {
+            paletteToggle.setAttribute('aria-expanded', 'true');
+          }
+          renderPalettePopover();
+        }
+
+        function updateClock() {
+          var now = new Date();
+          var use12h = clockFormat !== '24h';
+          if (liveDateEl) {
+            liveDateEl.textContent = now.toLocaleDateString([], {
+              weekday: 'short',
+              month: 'short',
+              day: 'numeric'
+            });
+          }
+          if (liveClockEl) {
+            liveClockEl.textContent = now.toLocaleTimeString([], {
+              hour: '2-digit',
+              minute: '2-digit',
+              second: '2-digit',
+              hour12: use12h
+            });
+          }
+          if (previewClockEl) {
+            previewClockEl.textContent = now.toLocaleTimeString([], {
+              hour: '2-digit',
+              minute: '2-digit',
+              hour12: use12h
+            });
+          }
+        }
+
+        if (themeToggle) {
+          themeToggle.addEventListener('click', function () {
+            themePref = core.getNextThemePref(themePref);
+            savePrefsPatch({ theme: themePref });
+            applyLandingTheme();
+            if (popoverOpen) {
+              renderPalettePopover(null, true);
+            }
+          });
+        }
+
+        if (paletteToggle) {
+          paletteToggle.addEventListener('click', function (e) {
+            e.stopPropagation();
+            togglePalettePopover();
+          });
+        }
+
+        document.addEventListener('click', function (e) {
+          if (!popoverOpen) return;
+          if (
+            (palettePopover && palettePopover.contains(e.target)) ||
+            (paletteToggle && paletteToggle.contains(e.target))
+          ) {
+            return;
+          }
+          closePalettePopover();
+        });
+
+        document.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape' && popoverOpen) {
+            closePalettePopover();
+            if (paletteToggle) paletteToggle.focus();
+          }
+        });
+
+        window.addEventListener('resize', function () {
+          if (popoverOpen) positionPalettePopover();
+        });
+
+        if (window.matchMedia) {
+          var mq = window.matchMedia('(prefers-color-scheme: dark)');
+          var onMediaChange = function () {
+            if (themePref === 'system') {
+              applyLandingTheme();
+              if (popoverOpen) {
+                renderPalettePopover(null, true);
+              }
+            }
+          };
+          if (mq.addEventListener) {
+            mq.addEventListener('change', onMediaChange);
+          } else if (mq.addListener) {
+            mq.addListener(onMediaChange);
+          }
+        }
+
+        applyLandingTheme();
+        updateClock();
+        setInterval(updateClock, 1000);
+      }
+
+      document.addEventListener('DOMContentLoaded', init);
+    })();
+  </script>
 </body>
 </html>

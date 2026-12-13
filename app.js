@@ -4021,7 +4021,12 @@
   }
 
   // Exit early in non-DOM environments (e.g. JavaScriptCore unit tests)
-  if (typeof document === 'undefined') {
+  // or on the landing page (which only consumes globalThis.NoetimeCore).
+  if (
+    typeof document === 'undefined' ||
+    (document.documentElement &&
+      document.documentElement.getAttribute('data-noetime-mode') === 'landing')
+  ) {
     return;
   }
 
