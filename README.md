@@ -47,6 +47,7 @@ scripts/gen-demo-4608.sh
 | `index-demo-4608.html` | Standalone demo page showing all 4,608 task combinations ((scheduled 864 + unscheduled 288) × 4 tag placements) |
 | `demo-4608-data.js` | Generated 4,608-combination dataset loaded by `index-demo-4608.html` |
 | `styles.css` | Styling, light/dark themes, and responsive layout |
+| `favicon.svg` | Timeline Nodes SVG favicon linked across all pages |
 | `app.js` | Pure core logic (`globalThis.NoetimeCore`) and DOM application |
 | `tests/core.test.js` | Pure-logic unit tests executed in JavaScriptCore (`jsc`) |
 | `scripts/test.sh` | Run `tests/core.test.js` (`scripts/test.sh [-q] [filter]`) |
