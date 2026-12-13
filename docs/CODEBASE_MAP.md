@@ -13,7 +13,7 @@ Use these line numbers with bounded reads (StartLine/EndLine) instead of opening
 | demo-combinations-data.js | — | Generated 864-combination demo bundle (NOETIME_DEMO_BUNDLE) |
 | index-demo-4608.html | 487 | Separate demo page loading all 4,608 task combinations in isolated storage |
 | demo-4608-data.js | — | Generated 4,608-combination demo bundle (NOETIME_DEMO_BUNDLE) |
-| styles.css | 3983 | All styling |
+| styles.css | 3988 | All styling |
 | app.js | 13397 | IIFE: pure core (NoetimeCore) then DOM app |
 | tests/core.test.js | 1267 | jsc unit tests for NoetimeCore |
 | scripts/test.sh | — | Run unit tests: `scripts/test.sh [-q] [filter]` |
@@ -428,10 +428,10 @@ _(no top-level functions)_
 - Inline Task Editor inside Card — L3297
 - Responsive — L3318
 - Wider timeline workspace on desktop screens — L3328
-- Prevent iOS Safari auto-zoom on input/editor focus (requires font-size >= 16px) — L3442
-- Date Calendar Popover — L3484
-- Task Status Popover — L3726
-- Color Palette Popover — L3819
+- Prevent iOS Safari auto-zoom on input/editor focus (requires font-size >= 16px) — L3449
+- Date Calendar Popover — L3489
+- Task Status Popover — L3731
+- Color Palette Popover — L3824
 
 ## index.html landmarks
 
