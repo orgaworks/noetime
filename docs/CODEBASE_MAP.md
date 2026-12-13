@@ -6,15 +6,16 @@ Use these line numbers with bounded reads (StartLine/EndLine) instead of opening
 
 | File | Lines | Purpose |
 |---|---|---|
-| index.html | 843 | Landing page linking to app.html and standalone demos |
-| app.html | 486 | Application markup; every element id referenced by app.js |
-| index-demo.html | 488 | Separate demo page loading demo-data.js in isolated storage |
+| index.html | 844 | Landing page linking to app.html and standalone demos |
+| app.html | 487 | Application markup; every element id referenced by app.js |
+| index-demo.html | 489 | Separate demo page loading demo-data.js in isolated storage |
 | demo-data.js | — | Generated demo bundle (NOETIME_DEMO_BUNDLE) |
-| index-demo-combinations.html | 488 | Separate demo page loading all 864 task combinations in isolated storage |
+| index-demo-combinations.html | 489 | Separate demo page loading all 864 task combinations in isolated storage |
 | demo-combinations-data.js | — | Generated 864-combination demo bundle (NOETIME_DEMO_BUNDLE) |
-| index-demo-4608.html | 488 | Separate demo page loading all 4,608 task combinations in isolated storage |
+| index-demo-4608.html | 489 | Separate demo page loading all 4,608 task combinations in isolated storage |
 | demo-4608-data.js | — | Generated 4,608-combination demo bundle (NOETIME_DEMO_BUNDLE) |
 | styles.css | 4700 | All styling |
+| favicon.svg | — | Timeline Nodes SVG favicon |
 | app.js | 13408 | IIFE: pure core (NoetimeCore) then DOM app |
 | tests/core.test.js | 1268 | jsc unit tests for NoetimeCore |
 | scripts/test.sh | — | Run unit tests: `scripts/test.sh [-q] [filter]` |
@@ -443,22 +444,22 @@ _(no top-level functions)_
 
 ## app.html landmarks
 
-- L13 `<aside>` sidebar Navigation and Nested Tags
-- L57 `<nav>`  Snippet filters
-- L87 `<nav>`  Task filters
-- L198 `<main>`
-- L209 `<section>` reminder-banner
-- L213 `<section>` composer-card Create snippet
-- L371 `<section>` timeline-toolbar Filter and order timeline
-- L469 `<section>` snippets-container
+- L14 `<aside>` sidebar Navigation and Nested Tags
+- L58 `<nav>`  Snippet filters
+- L88 `<nav>`  Task filters
+- L199 `<main>`
+- L210 `<section>` reminder-banner
+- L214 `<section>` composer-card Create snippet
+- L372 `<section>` timeline-toolbar Filter and order timeline
+- L470 `<section>` snippets-container
 
 ## index.html landmarks
 
-- L11 `<header>`
-- L26 `<nav>`  Landing navigation
-- L62 `<main>`
-- L64 `<section>`  Introduction
-- L204 `<section>` demos
-- L284 `<section>` features
-- L385 `<footer>`
-- L392 `<nav>`  Footer links
+- L12 `<header>`
+- L27 `<nav>`  Landing navigation
+- L63 `<main>`
+- L65 `<section>`  Introduction
+- L205 `<section>` demos
+- L285 `<section>` features
+- L386 `<footer>`
+- L393 `<nav>`  Footer links

@@ -24,6 +24,7 @@ mkdir -p docs
   echo "| index-demo-4608.html | $(wc -l < index-demo-4608.html | tr -d ' ') | Separate demo page loading all 4,608 task combinations in isolated storage |"
   echo "| demo-4608-data.js | — | Generated 4,608-combination demo bundle (NOETIME_DEMO_BUNDLE) |"
   echo "| styles.css | $(wc -l < styles.css | tr -d ' ') | All styling |"
+  echo "| favicon.svg | — | Timeline Nodes SVG favicon |"
   echo "| app.js | $(wc -l < app.js | tr -d ' ') | IIFE: pure core (NoetimeCore) then DOM app |"
   echo "| tests/core.test.js | $(wc -l < tests/core.test.js | tr -d ' ') | jsc unit tests for NoetimeCore |"
   echo "| scripts/test.sh | — | Run unit tests: \`scripts/test.sh [-q] [filter]\` |"
