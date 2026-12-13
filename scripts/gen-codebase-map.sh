@@ -1,5 +1,5 @@
 #!/bin/sh
-# Regenerate docs/CODEBASE_MAP.md from app.js, styles.css and index.html.
+# Regenerate docs/CODEBASE_MAP.md from app.js, styles.css, index.html, and app.html.
 # Usage: scripts/gen-codebase-map.sh
 set -e
 cd "$(dirname "$0")/.."
@@ -15,7 +15,8 @@ mkdir -p docs
   echo
   echo "| File | Lines | Purpose |"
   echo "|---|---|---|"
-  echo "| index.html | $(wc -l < index.html | tr -d ' ') | Markup; every element id referenced by app.js |"
+  echo "| index.html | $(wc -l < index.html | tr -d ' ') | Landing page linking to app.html and standalone demos |"
+  echo "| app.html | $(wc -l < app.html | tr -d ' ') | Application markup; every element id referenced by app.js |"
   echo "| index-demo.html | $(wc -l < index-demo.html | tr -d ' ') | Separate demo page loading demo-data.js in isolated storage |"
   echo "| demo-data.js | — | Generated demo bundle (NOETIME_DEMO_BUNDLE) |"
   echo "| index-demo-combinations.html | $(wc -l < index-demo-combinations.html | tr -d ' ') | Separate demo page loading all 864 task combinations in isolated storage |"
@@ -26,7 +27,7 @@ mkdir -p docs
   echo "| app.js | $(wc -l < app.js | tr -d ' ') | IIFE: pure core (NoetimeCore) then DOM app |"
   echo "| tests/core.test.js | $(wc -l < tests/core.test.js | tr -d ' ') | jsc unit tests for NoetimeCore |"
   echo "| scripts/test.sh | — | Run unit tests: \`scripts/test.sh [-q] [filter]\` |"
-  echo "| scripts/check-dom-ids.sh | — | Verify getElementById ids exist in index.html and demo HTML pages |"
+  echo "| scripts/check-dom-ids.sh | — | Verify getElementById ids exist in app.html and demo HTML pages |"
   echo "| scripts/gen-demo-data.sh | — | Delete and randomly regenerate demo-data.js |"
   echo "| scripts/gen-demo-combinations.sh | — | Delete and regenerate demo-combinations-data.js (864 combinations) |"
   echo "| scripts/gen-demo-4608.sh | — | Delete and regenerate demo-4608-data.js (4,608 combinations) |"
@@ -72,9 +73,15 @@ mkdir -p docs
   grep -nE '^/\* .* \*/$' styles.css | sed -E 's#^([0-9]+):/\* (.*) \*/$#- \2 — L\1#'
   echo
 
+  echo "## app.html landmarks"
+  echo
+  grep -nE '<(aside|main|nav|section|dialog|template)[ >]' app.html \
+    | sed -E 's#^([0-9]+):[[:space:]]*<([a-z]+)([^>]*id="([^"]+)")?([^>]*aria-label="([^"]+)")?.*#- L\1 `<\2>` \4 \6#' \
+    | sed -E 's/ +$//'
+  echo
   echo "## index.html landmarks"
   echo
-  grep -nE '<(aside|main|nav|section|dialog|template)[ >]' index.html \
+  grep -nE '<(header|main|nav|section|footer)[ >]' index.html \
     | sed -E 's#^([0-9]+):[[:space:]]*<([a-z]+)([^>]*id="([^"]+)")?([^>]*aria-label="([^"]+)")?.*#- L\1 `<\2>` \4 \6#' \
     | sed -E 's/ +$//'
 } > "$OUT"

@@ -1,10 +1,10 @@
 #!/bin/sh
-# Verify every getElementById('...') reference in app.js has a matching id in index.html (and index-demo.html if present).
+# Verify every getElementById('...') reference in app.js has a matching id in app.html (and index-demo*.html if present).
 # Usage: scripts/check-dom-ids.sh
 cd "$(dirname "$0")/.."
 missing=0
 total=0
-targets="index.html"
+targets="app.html"
 for demo_html in index-demo*.html; do
   if [ -f "$demo_html" ]; then
     targets="$targets $demo_html"

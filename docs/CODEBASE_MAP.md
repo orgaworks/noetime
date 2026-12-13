@@ -6,18 +6,19 @@ Use these line numbers with bounded reads (StartLine/EndLine) instead of opening
 
 | File | Lines | Purpose |
 |---|---|---|
-| index.html | 486 | Markup; every element id referenced by app.js |
+| index.html | 486 | Landing page linking to app.html and standalone demos |
+| app.html | 486 | Application markup; every element id referenced by app.js |
 | index-demo.html | 488 | Separate demo page loading demo-data.js in isolated storage |
 | demo-data.js | — | Generated demo bundle (NOETIME_DEMO_BUNDLE) |
 | index-demo-combinations.html | 488 | Separate demo page loading all 864 task combinations in isolated storage |
 | demo-combinations-data.js | — | Generated 864-combination demo bundle (NOETIME_DEMO_BUNDLE) |
 | index-demo-4608.html | 488 | Separate demo page loading all 4,608 task combinations in isolated storage |
 | demo-4608-data.js | — | Generated 4,608-combination demo bundle (NOETIME_DEMO_BUNDLE) |
-| styles.css | 3998 | All styling |
+| styles.css | 4013 | All styling |
 | app.js | 13403 | IIFE: pure core (NoetimeCore) then DOM app |
 | tests/core.test.js | 1268 | jsc unit tests for NoetimeCore |
 | scripts/test.sh | — | Run unit tests: `scripts/test.sh [-q] [filter]` |
-| scripts/check-dom-ids.sh | — | Verify getElementById ids exist in index.html and demo HTML pages |
+| scripts/check-dom-ids.sh | — | Verify getElementById ids exist in app.html and demo HTML pages |
 | scripts/gen-demo-data.sh | — | Delete and randomly regenerate demo-data.js |
 | scripts/gen-demo-combinations.sh | — | Delete and regenerate demo-combinations-data.js (864 combinations) |
 | scripts/gen-demo-4608.sh | — | Delete and regenerate demo-4608-data.js (4,608 combinations) |
@@ -405,37 +406,47 @@ _(no top-level functions)_
 
 - App Shell — L151
 - Sidebar — L157
-- Buttons & Controls — L779
-- Main Workspace — L892
-- Timeline Filters & Ordering Toolbar — L1064
-- Sticky Floating / Minified Toolbar (mirrors the composer) — L1093
-- Sticky Floating / Minified Composer — L1334
-- Composer Card — L1362
-- Snippets Container & Day Sections — L1697
-- Day View Scroll Delay Indicator — L1880
-- Timeline — L1964
-- Dynamic Timeline — L2056
-- List View — L2145
-- Snippet Card — L2153
-- Markdown Typography (shared by live .md-editor and saved .md-rendered) — L2489
-- Inline Edit Form — L2746
-- Empty State — L2813
-- Toast — L2835
-- Tasks Sidebar & Alert Badge — L2871
-- Reminder Banner — L2913
-- Composer Task Controls — L2995
-- Task Card Elements — L3100
-- Inline Task Editor inside Card — L3307
-- Responsive — L3328
-- Wider timeline workspace on desktop screens — L3338
-- Prevent iOS Safari auto-zoom on input/editor focus (requires font-size >= 16px) — L3459
-- Date Calendar Popover — L3499
-- Task Status Popover — L3741
-- Color Palette Popover — L3834
+- Buttons & Controls — L794
+- Main Workspace — L907
+- Timeline Filters & Ordering Toolbar — L1079
+- Sticky Floating / Minified Toolbar (mirrors the composer) — L1108
+- Sticky Floating / Minified Composer — L1349
+- Composer Card — L1377
+- Snippets Container & Day Sections — L1712
+- Day View Scroll Delay Indicator — L1895
+- Timeline — L1979
+- Dynamic Timeline — L2071
+- List View — L2160
+- Snippet Card — L2168
+- Markdown Typography (shared by live .md-editor and saved .md-rendered) — L2504
+- Inline Edit Form — L2761
+- Empty State — L2828
+- Toast — L2850
+- Tasks Sidebar & Alert Badge — L2886
+- Reminder Banner — L2928
+- Composer Task Controls — L3010
+- Task Card Elements — L3115
+- Inline Task Editor inside Card — L3322
+- Responsive — L3343
+- Wider timeline workspace on desktop screens — L3353
+- Prevent iOS Safari auto-zoom on input/editor focus (requires font-size >= 16px) — L3474
+- Date Calendar Popover — L3514
+- Task Status Popover — L3756
+- Color Palette Popover — L3849
+
+## app.html landmarks
+
+- L13 `<aside>` sidebar Navigation and Nested Tags
+- L57 `<nav>`  Snippet filters
+- L87 `<nav>`  Task filters
+- L198 `<main>`
+- L209 `<section>` reminder-banner
+- L213 `<section>` composer-card Create snippet
+- L371 `<section>` timeline-toolbar Filter and order timeline
+- L469 `<section>` snippets-container
 
 ## index.html landmarks
 
-- L13 `<aside>` sidebar Navigation and Nested Tags
 - L57 `<nav>`  Snippet filters
 - L87 `<nav>`  Task filters
 - L198 `<main>`
