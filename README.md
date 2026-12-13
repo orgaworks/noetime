@@ -1,6 +1,6 @@
 # noetime
 
-A zero-dependency, local-first timestamped snippet and task note-taking web app. Runs directly from `index.html` over `file://` or any static HTTP server, with all data persisted in `localStorage`.
+A zero-dependency, local-first timestamped snippet and task note-taking web app. Runs directly from [`index.html`](index.html) (landing page) and [`app.html`](app.html) over `file://` or any static HTTP server, with all data persisted in `localStorage` and `IndexedDB`.
 
 ## Features
 
@@ -15,7 +15,7 @@ A zero-dependency, local-first timestamped snippet and task note-taking web app.
 
 ## Quick Start
 
-Open [`index.html`](index.html) directly in a browser (or [`index-demo.html`](index-demo.html) for a separate sandboxed demo dataset), or serve the directory with any static server:
+Open [`index.html`](index.html) directly in a browser for the landing page (linking to [`app.html`](app.html) and the sandboxed demos, including [`index-demo.html`](index-demo.html)), or serve the directory with any static server:
 
 ```sh
 python3 -m http.server 8000
@@ -38,7 +38,8 @@ scripts/gen-demo-4608.sh
 
 | Path | Description |
 |---|---|
-| `index.html` | Application markup and UI structure |
+| `index.html` | Landing page linking to the app (`app.html`) and standalone demos |
+| `app.html` | Application markup and UI structure |
 | `index-demo.html` | Standalone demo page using isolated `localStorage` keys and `demo-data.js` |
 | `demo-data.js` | Generated demo dataset loaded by `index-demo.html` |
 | `index-demo-combinations.html` | Standalone demo page showing all 864 task combinations (status × priority × reminder × repeat) |
@@ -49,7 +50,7 @@ scripts/gen-demo-4608.sh
 | `app.js` | Pure core logic (`globalThis.NoetimeCore`) and DOM application |
 | `tests/core.test.js` | Pure-logic unit tests executed in JavaScriptCore (`jsc`) |
 | `scripts/test.sh` | Run `tests/core.test.js` (`scripts/test.sh [-q] [filter]`) |
-| `scripts/check-dom-ids.sh` | Verify every `getElementById` in `app.js` exists in `index.html` and demo HTML pages |
+| `scripts/check-dom-ids.sh` | Verify every `getElementById` in `app.js` exists in `app.html` and demo HTML pages |
 | `scripts/gen-demo-data.sh` | Delete and randomly regenerate `demo-data.js` |
 | `scripts/gen-demo-combinations.sh` | Delete and regenerate `demo-combinations-data.js` (864 combinations) |
 | `scripts/gen-demo-4608.sh` | Delete and regenerate `demo-4608-data.js` (4,608 combinations) |

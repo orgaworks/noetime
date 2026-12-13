@@ -5,7 +5,7 @@
 - Do not push to any remote unless explicitly requested.
 
 ## App Architecture
-- Keep noetime a zero-dependency static HTML/CSS/JS application (`index.html`, `styles.css`, `app.js`).
+- Keep noetime a zero-dependency static HTML/CSS/JS application (`index.html` landing page, `app.html` application, `styles.css`, `app.js`).
 - Ensure the app continues to work when opened directly via `file://` as well as over HTTP: do not use `<script type="module">` or local `fetch()` calls.
 - Render all user-supplied text (titles, tags, snippet bodies) safely using `textContent` / `document.createTextNode` rather than `innerHTML`.
 
@@ -16,7 +16,7 @@
 
 ## Verification
 - Before committing code changes, run pure-logic tests with `/System/Library/Frameworks/JavaScriptCore.framework/Versions/A/Helpers/jsc` loading `app.js`.
-- Verify that every `getElementById` reference in `app.js` exists in `index.html`.
+- Verify that every `getElementById` reference in `app.js` exists in `app.html` (and demo HTML pages).
 
 ## Token-Efficiency & Navigation Rules
 
