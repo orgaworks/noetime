@@ -1,6 +1,7 @@
 (function () {
   'use strict';
 
+  var APP_VERSION = '1.0.0';
   var STORAGE_KEY = 'noetime.snippets.v1';
   var PREFS_KEY = 'noetime.prefs.v1';
   var TAGS_KEY = 'noetime.tags.v1';
@@ -3911,6 +3912,7 @@
   }
 
   var coreApi = {
+    APP_VERSION: APP_VERSION,
     generateId: generateId,
     parseHeader: parseHeader,
     parseInlineTags: parseInlineTags,
@@ -4942,6 +4944,7 @@
     btnExport: document.getElementById('btn-export'),
     btnImport: document.getElementById('btn-import'),
     importFile: document.getElementById('import-file'),
+    appVersion: document.getElementById('app-version'),
     searchInput: document.getElementById('search-input'),
     priorityFilter: document.getElementById('priority-filter'),
     viewTimeline: document.getElementById('view-timeline'),
@@ -13383,6 +13386,9 @@
   });
 
   bindEvents();
+  if (dom.appVersion) {
+    dom.appVersion.textContent = 'v' + APP_VERSION;
+  }
   initSnippetIndexedDB();
   updateComposerClock();
   setInterval(updateComposerClock, 1000);

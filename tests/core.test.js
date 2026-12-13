@@ -47,6 +47,7 @@
   test('api: NoetimeCore is exposed with deprecated NoteTimeCore alias', function () {
     assert(C && typeof C === 'object', 'NoetimeCore missing');
     assert(globalThis.NoteTimeCore === C, 'alias mismatch');
+    eq(C.APP_VERSION, '1.0.0');
     ['parseHeader', 'parseInlineTags', 'buildTagTree',
       'groupByDynamicTimeline', 'formatElapsedGap'].forEach(function (k) {
       assert(typeof C[k] === 'function', k + ' not exported');

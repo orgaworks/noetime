@@ -681,11 +681,21 @@ body.is-resizing-sidebar {
 }
 
 .sidebar-footer {
-  padding: 12px;
+  padding: 12px 12px 8px;
   border-top: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.sidebar-version {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--text-faint);
+  text-align: center;
+  letter-spacing: 0.02em;
+  user-select: text;
 }
 
 .sidebar-footer-row {
@@ -751,7 +761,7 @@ body.is-resizing-sidebar {
   }
 
   .sidebar-footer {
-    padding: 10px;
+    padding: 10px 10px 7px;
   }
 
   .sidebar-footer-row .btn-sm {
