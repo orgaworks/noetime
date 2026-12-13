@@ -119,6 +119,11 @@
   box-sizing: border-box;
 }
 
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 html,
 body {
   margin: 0;
@@ -1031,6 +1036,7 @@ body.is-resizing-sidebar {
 
 .workspace-content {
   width: 100%;
+  min-width: 0;
   max-width: 880px;
   margin: 0 auto;
   padding: 16px 24px 64px;
@@ -3430,6 +3436,48 @@ button.task-badge.is-active-filter {
     background: transparent;
     box-shadow: none;
     justify-content: flex-end;
+  }
+}
+
+/* Prevent iOS Safari auto-zoom on input/editor focus (requires font-size >= 16px) */
+@media (max-width: 860px), (hover: none) and (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="button"]):not([type="submit"]):not([type="reset"]),
+  textarea,
+  select,
+  [contenteditable="true"],
+  .composer-header-input,
+  .composer-body-input,
+  .search-input,
+  .toolbar-select,
+  .task-input,
+  .tag-rename-input,
+  .snippet-edit-header,
+  .snippet-edit-body,
+  .card-tag-pill-input,
+  .card-tag-add-input {
+    font-size: 16px;
+  }
+
+  .md-editor .md-inline-code,
+  .md-editor .md-code-block {
+    font-size: 16px;
+  }
+
+  .tag-rename-input,
+  .card-tag-add-input {
+    height: auto;
+    min-height: 32px;
+  }
+
+  .task-input-num {
+    width: 68px;
+  }
+
+  .toolbar-select,
+  .task-input,
+  .card-tag-pill-input {
+    max-width: 100%;
+    min-width: 0;
   }
 }
 
