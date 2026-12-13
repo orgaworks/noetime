@@ -6,13 +6,13 @@ Use these line numbers with bounded reads (StartLine/EndLine) instead of opening
 
 | File | Lines | Purpose |
 |---|---|---|
-| index.html | 844 | Landing page linking to app.html and standalone demos |
-| app.html | 487 | Application markup; every element id referenced by app.js |
-| index-demo.html | 489 | Separate demo page loading demo-data.js in isolated storage |
+| index.html | 847 | Landing page linking to app.html and standalone demos |
+| app.html | 490 | Application markup; every element id referenced by app.js |
+| index-demo.html | 492 | Separate demo page loading demo-data.js in isolated storage |
 | demo-data.js | — | Generated demo bundle (NOETIME_DEMO_BUNDLE) |
-| index-demo-combinations.html | 489 | Separate demo page loading all 864 task combinations in isolated storage |
+| index-demo-combinations.html | 492 | Separate demo page loading all 864 task combinations in isolated storage |
 | demo-combinations-data.js | — | Generated 864-combination demo bundle (NOETIME_DEMO_BUNDLE) |
-| index-demo-4608.html | 489 | Separate demo page loading all 4,608 task combinations in isolated storage |
+| index-demo-4608.html | 492 | Separate demo page loading all 4,608 task combinations in isolated storage |
 | demo-4608-data.js | — | Generated 4,608-combination demo bundle (NOETIME_DEMO_BUNDLE) |
 | styles.css | 4700 | All styling |
 | favicon.svg | — | Timeline Nodes SVG favicon |
@@ -445,21 +445,21 @@ _(no top-level functions)_
 ## app.html landmarks
 
 - L14 `<aside>` sidebar Navigation and Nested Tags
-- L58 `<nav>`  Snippet filters
-- L88 `<nav>`  Task filters
-- L199 `<main>`
-- L210 `<section>` reminder-banner
-- L214 `<section>` composer-card Create snippet
-- L372 `<section>` timeline-toolbar Filter and order timeline
-- L470 `<section>` snippets-container
+- L61 `<nav>`  Snippet filters
+- L91 `<nav>`  Task filters
+- L202 `<main>`
+- L213 `<section>` reminder-banner
+- L217 `<section>` composer-card Create snippet
+- L375 `<section>` timeline-toolbar Filter and order timeline
+- L473 `<section>` snippets-container
 
 ## index.html landmarks
 
 - L12 `<header>`
-- L27 `<nav>`  Landing navigation
-- L63 `<main>`
-- L65 `<section>`  Introduction
-- L205 `<section>` demos
-- L285 `<section>` features
-- L386 `<footer>`
-- L393 `<nav>`  Footer links
+- L30 `<nav>`  Landing navigation
+- L66 `<main>`
+- L68 `<section>`  Introduction
+- L208 `<section>` demos
+- L288 `<section>` features
+- L389 `<footer>`
+- L396 `<nav>`  Footer links
