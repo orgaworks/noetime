@@ -56,6 +56,8 @@ scripts/gen-demo-4608.sh
 | `scripts/gen-codebase-map.sh` | Regenerate `docs/CODEBASE_MAP.md` |
 | `scripts/verify.sh` | Full pre-commit validation suite |
 | `docs/CODEBASE_MAP.md` | Generated line-number index for `app.js`, `styles.css`, and `index.html` |
+| `LICENSE.md` | PolyForm Shield License 1.0.0 terms |
+| `NOTICE` | Required copyright notice for redistributions |
 
 ## Development & Verification
 
@@ -64,4 +66,12 @@ Run the pure-logic unit tests (macOS JavaScriptCore) or the full verification su
 ```sh
 scripts/test.sh
 scripts/verify.sh
+```
+
+## License
+
+This project is licensed under the [PolyForm Shield License 1.0.0](LICENSE.md) (`PolyForm-Shield-1.0.0`).
+
+```text
+Required Notice: Copyright 2026 orgaworks (https://github.com/orgaworks/noetime)
 ```
